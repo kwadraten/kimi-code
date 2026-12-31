@@ -155,7 +155,11 @@ describe('TowerSpawnOp', () => {
         thinkingLevel: 'off',
         activeToolNames: TOWER_WORKER_PROFILE_DEF.tools,
         disallowedTools: [],
+        ...Object.assign({}, ...createdLoopUpdate.mock.calls.map(([changed]) => changed as object)),
       }),
+      getModel: () => callerModelAlias,
+      hasProvider: () => true,
+      resolveModelContext: () => ({ model: { provider: 'kimi', name: `${callerModelAlias}-served` } }),
       update: createdLoopUpdate,
       settledTools: () => undefined,
       getEffectiveThinkingLevel: () => createdThinkingEffort,
@@ -1293,8 +1297,8 @@ describe('TowerSpawnOp', () => {
       const result = await execute({ ...RTS_ARGS, instructions: 'Focus on tank rushes.' });
 
       expect(result.isError).toBeUndefined();
-      expect(result.output).toContain('role: strategy (claude-inspired-v1 v1)');
-      const layers = composeRtsLayers({ role: 'strategy', profile: 'claude-inspired-v1', version: '1' });
+      expect(result.output).toContain('role: strategy (claude-inspired-v1 v2)');
+      const layers = composeRtsLayers({ role: 'strategy', profile: 'claude-inspired-v1', version: '2' });
       const changed = createdLoopUpdate.mock.calls[0]![0];
       expect(changed.systemPrompt).toBe(`intro\n\n${TOWER_WORKER_ROLE}\n\n${layers}\n\noutro`);
       expect(changed.disallowedTools).toEqual(['CronCreate', 'CronDelete', 'CronList']);
@@ -1307,13 +1311,25 @@ describe('TowerSpawnOp', () => {
       expect(order).toEqual(order.toSorted((left, right) => left - right));
 
       expect((await store.load()).roster.agents[0]).toMatchObject({
-        role: 'strategy', promptProfile: 'claude-inspired-v1', promptVersion: '1',
+        role: 'strategy', promptProfile: 'claude-inspired-v1', promptVersion: '2',
       });
       const [run] = (await new RtsRegistry(store).load()).runs;
-      expect(run).toMatchObject({ agentId: 'agent-7', role: 'strategy', missionId: 'M1', model: 'kimi-code', thinking: 'off' });
+      expect(run).toMatchObject({
+        agentId: 'agent-7', role: 'strategy', missionId: 'M1', interfaceVersion: null,
+        model: 'kimi-code', providerModel: 'kimi-code-served', thinking: 'off',
+        tools: expect.arrayContaining(['Edit', 'TowerExec']), disallowedTools: ['CronCreate', 'CronDelete', 'CronList'],
+      });
+      expect(run!.tools).not.toContain('CronCreate');
+      expect(await readFile(store.abs(join(RTS_PROMPTS_DIR, `${run!.systemPromptHash}.md`)), 'utf8')).toBe(changed.systemPrompt);
       expect(await readFile(store.abs(join(RTS_PROMPTS_DIR, `${run!.briefingHash}.md`)), 'utf8')).toBe(prompt);
       expect(await readFile(store.abs(join(RTS_PROMPTS_DIR, `${run!.layersHash}.md`)), 'utf8')).toBe(layers);
       expect((await spawnLog()).join('\n')).toContain(`prompt_config=${run!.promptConfigHash}`);
+    });
+
+    it('records the thinking level the worker really runs with', async () => {
+      createdThinkingEffort = 'low';
+      await execute(RTS_ARGS);
+      expect((await new RtsRegistry(store).load()).runs[0]).toMatchObject({ thinking: 'low' });
     });
 
     it('takes the prompt profile for the A arm of an experiment', async () => {
@@ -1321,7 +1337,7 @@ describe('TowerSpawnOp', () => {
 
       const { systemPrompt } = createdLoopUpdate.mock.calls[0]![0];
       expect(systemPrompt).toContain(CORE_DISCIPLINES_PROMPT);
-      expect(systemPrompt).not.toContain(RTS_PROMPT_PACKAGES['claude-inspired-v1'].text);
+      expect(systemPrompt).not.toContain(RTS_PROMPT_PACKAGES['claude-inspired-v1']);
     });
 
     it('picks up the role of the mission when a later session respawns it, and pairs it with an RTS reviewer', async () => {

@@ -7,13 +7,16 @@ import {
   composeRtsBriefing,
   composeRtsLayers,
   CORE_DISCIPLINES_PROMPT,
+  CURRENT_RTS_PROMPT_VERSION,
   injectRtsLayers,
   promptConfigHash,
   resolvePromptConfig,
   RTS_PROMPT_PACKAGES,
   RTS_PROMPT_PROFILES,
+  RTS_PROMPT_VERSIONS,
   type RtsPromptConfig,
 } from '#/features/tower/rts/prompts/index';
+import { rtsHash } from '#/features/tower/rts/hash';
 import type { RtsRunRecord } from '#/features/tower/rts/registryState';
 import {
   narrowRoleToolPolicy,
@@ -30,8 +33,8 @@ import {
   TOWER_WORKER_ROLE,
 } from '#/features/tower/workerProfile';
 
-function config(role: (typeof RTS_ROLES)[number], profile?: string): RtsPromptConfig {
-  const resolved = resolvePromptConfig({ role, profile });
+function config(role: (typeof RTS_ROLES)[number], profile?: string, version?: string): RtsPromptConfig {
+  const resolved = resolvePromptConfig({ role, profile, version });
   if (!resolved.ok) throw new Error(resolved.reason);
   return resolved.config;
 }
@@ -63,15 +66,31 @@ describe('RTS prompt composer', () => {
     expect(system.includes('claude-inspired-v1')).toBe(profile === 'claude-inspired-v1');
   });
 
+  it.each([
+    ['1', '7a9906e95ebeb9dbae98c194fa72cd5c598362a26d1a380d7ff16da089803bb6'],
+    ['2', '50fa64d69debb8feb0ba983d37719ed77f385d3aeba7fa90a3d54df07c6db8aa'],
+  ])('never changes published prompt version %s — add a version instead', (version, expected) => {
+    const hashes = Object.fromEntries(
+      MATRIX.map(([role, profile]) => [`${role}/${profile}`, promptConfigHash(config(role, profile, version))]),
+    );
+    expect(rtsHash(hashes)).toBe(expected);
+  });
+
   it('keeps the composed layers of every role stable', () => {
     expect(
-      Object.fromEntries(MATRIX.map(([role, profile]) => [`${role}/${profile}`, promptConfigHash(config(role, profile))])),
+      Object.fromEntries(MATRIX.map(([role, profile]) => [`${role}/${profile}`, promptConfigHash(config(role, profile, '1'))])),
     ).toMatchSnapshot('prompt configuration hashes');
-    expect(composeRtsLayers(config('strategy', 'tower-core'))).toMatchSnapshot('strategy layers with tower-core');
+    expect(composeRtsLayers(config('strategy', 'tower-core', '1'))).toMatchSnapshot('strategy layers with tower-core');
+  });
+
+  it('pins only published versions, and starts new workers on the newest one', () => {
+    expect(RTS_PROMPT_VERSIONS.at(-1)).toBe(CURRENT_RTS_PROMPT_VERSION);
+    expect(composeRtsLayers(config('validation', undefined, '1'))).not.toContain('rts.validation-resolution.v1');
+    expect(composeRtsLayers(config('validation'))).toContain('rts.validation-resolution.v1');
   });
 
   it('defaults to claude-inspired-v1 and refuses profiles and versions it cannot reproduce', () => {
-    expect(config('strategy')).toEqual({ role: 'strategy', profile: 'claude-inspired-v1', version: '1' });
+    expect(config('strategy')).toEqual({ role: 'strategy', profile: 'claude-inspired-v1', version: '2' });
     expect(resolvePromptConfig({ role: 'strategy', profile: 'none' })).toMatchObject({ ok: false });
     expect(resolvePromptConfig({ role: 'strategy', version: '9' })).toMatchObject({ ok: false });
   });
@@ -102,7 +121,7 @@ describe('RTS prompt composer', () => {
 
   it('records where claude-inspired-v1 comes from and copies no product tool flow', () => {
     expect(CLAUDE_INSPIRED_V1_PROVENANCE.sources.map((source) => source.ccVersion)).toEqual(['2.1.358', null]);
-    const { text } = RTS_PROMPT_PACKAGES['claude-inspired-v1'];
+    const text = RTS_PROMPT_PACKAGES['claude-inspired-v1'];
     expect(text).toContain('take precedence over this section');
     expect(text).not.toMatch(/SendMessage|TaskStop|Claude Code|You are Claude/);
   });

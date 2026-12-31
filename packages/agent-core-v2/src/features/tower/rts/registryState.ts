@@ -185,8 +185,13 @@ const RunRecordSchema = z
     promptConfigHash: RtsHashSchema,
     layersHash: RtsHashSchema,
     briefingHash: RtsHashSchema,
-    model: z.string().optional(),
-    thinking: z.string().optional(),
+    interfaceVersion: z.string().nullable(),
+    model: z.string(),
+    providerModel: z.string().optional(),
+    thinking: z.string(),
+    tools: z.array(z.string()).nullable(),
+    disallowedTools: z.array(z.string()),
+    systemPromptHash: RtsHashSchema,
     spawnedAt: z.string(),
   })
   .strict();

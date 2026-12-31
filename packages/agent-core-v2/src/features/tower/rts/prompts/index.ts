@@ -16,14 +16,9 @@ export const RTS_PROMPT_PROFILES = ['tower-core', 'claude-inspired-v1'] as const
 export type RtsPromptProfile = (typeof RTS_PROMPT_PROFILES)[number];
 export const DEFAULT_RTS_PROMPT_PROFILE: RtsPromptProfile = 'claude-inspired-v1';
 
-interface PromptPackage {
-  readonly version: string;
-  readonly text: string;
-}
-
-export const RTS_PROMPT_PACKAGES: Readonly<Record<RtsPromptProfile, PromptPackage>> = {
-  'tower-core': { version: '1', text: '' },
-  'claude-inspired-v1': { version: '1', text: CLAUDE_INSPIRED_V1.trim() },
+export const RTS_PROMPT_PACKAGES: Readonly<Record<RtsPromptProfile, string>> = {
+  'tower-core': '',
+  'claude-inspired-v1': CLAUDE_INSPIRED_V1.trim(),
 };
 
 export const CLAUDE_INSPIRED_V1_PROVENANCE = {
@@ -49,7 +44,9 @@ export const CLAUDE_INSPIRED_V1_PROVENANCE = {
   ],
 } as const;
 
-const ROLE_CRITERIA: Readonly<Record<RtsRole, readonly string[]>> = {
+type RoleCriteria = Readonly<Record<RtsRole, readonly string[]>>;
+
+const ROLE_CRITERIA_V1: RoleCriteria = {
   architecture: [
     'Own the shared kernel only: the task model, compound decomposition interface, atomic executor, state and resource constraints, snapshots, and fixed replays. Atomic tasks, required state constraints, and required dependencies stay fixed structure.',
     'Publish an interface version with every contract change, keep a migration boundary, and say which methods it affects.',
@@ -78,12 +75,62 @@ const ROLE_CRITERIA: Readonly<Record<RtsRole, readonly string[]>> = {
   ],
 };
 
+const FIX_FAILURE =
+  'When an `rts.validation-failed.v1` is yours, fix the cause and report the commit with `rts.validation-resolution.v1` (`fixed`). Only a validation worker closes it, with evidence for that commit.';
+
+const ROLE_CRITERIA_V2: RoleCriteria = {
+  ...ROLE_CRITERIA_V1,
+  architecture: [
+    ...ROLE_CRITERIA_V1.architecture.slice(0, 2),
+    'Answer every `rts.architecture-gap.v1` you receive with an update. `accepted` says you are building it, `resolved` names the commit that delivers it, and `declined` gives the reason and what to use instead. `tower.complete` refuses while a blocker gap is open, or while one you accepted is not delivered.',
+    FIX_FAILURE,
+  ],
+  strategy: [...ROLE_CRITERIA_V1.strategy, FIX_FAILURE],
+  counter: [...ROLE_CRITERIA_V1.counter, FIX_FAILURE],
+  transition: [
+    ...ROLE_CRITERIA_V1.transition,
+    'A registered edge never changes. Give every change of guard, bridge, or code a new `version`.',
+    FIX_FAILURE,
+  ],
+  validation: [
+    ...ROLE_CRITERIA_V1.validation,
+    'Close a failure only with `rts.validation-resolution.v1` (`verified`), citing evidence for the fix commit on the failing map and seed.',
+    'An L1 result must show recorded states whose commands changed. A passed check is not a behavior change, and a behavior change is not strength.',
+  ],
+};
+
+interface PromptBundle {
+  readonly disciplines: string;
+  readonly disciplinesVersion: string;
+  readonly packages: Readonly<Record<RtsPromptProfile, string>>;
+  readonly roles: RoleCriteria;
+}
+
+export const RTS_PROMPT_VERSIONS = ['1', '2'] as const;
+export type RtsPromptVersion = (typeof RTS_PROMPT_VERSIONS)[number];
+export const CURRENT_RTS_PROMPT_VERSION: RtsPromptVersion = '2';
+
+const PROMPT_BUNDLES: Readonly<Record<RtsPromptVersion, PromptBundle>> = {
+  '1': {
+    disciplines: CORE_DISCIPLINES_PROMPT,
+    disciplinesVersion: '1',
+    packages: RTS_PROMPT_PACKAGES,
+    roles: ROLE_CRITERIA_V1,
+  },
+  '2': {
+    disciplines: CORE_DISCIPLINES_PROMPT,
+    disciplinesVersion: CORE_DISCIPLINES_VERSION,
+    packages: RTS_PROMPT_PACKAGES,
+    roles: ROLE_CRITERIA_V2,
+  },
+};
+
 export const REVIEW_DISCIPLINE_TAGS = ['[data-driven]', '[replay]', '[performance]', '[visual]'] as const;
 
 export interface RtsPromptConfig {
   readonly role: RtsRole;
   readonly profile: RtsPromptProfile;
-  readonly version: string;
+  readonly version: RtsPromptVersion;
 }
 
 export type PromptConfigResolution =
@@ -102,30 +149,33 @@ export function resolvePromptConfig(input: {
       reason: `unknown prompt_profile "${profile}" — known profiles: ${RTS_PROMPT_PROFILES.join(', ')}`,
     };
   }
-  const known = profile as RtsPromptProfile;
-  const current = RTS_PROMPT_PACKAGES[known].version;
-  if (input.version !== undefined && input.version !== current) {
+  const version = input.version ?? CURRENT_RTS_PROMPT_VERSION;
+  if (!(RTS_PROMPT_VERSIONS as readonly string[]).includes(version)) {
     return {
       ok: false,
-      reason: `prompt_profile "${known}" is at version "${current}" in this build, so version "${input.version}" cannot be reproduced`,
+      reason: `unknown prompt_version "${version}", which cannot be reproduced — known versions: ${RTS_PROMPT_VERSIONS.join(', ')}`,
     };
   }
-  return { ok: true, config: { role: input.role, profile: known, version: current } };
+  return {
+    ok: true,
+    config: { role: input.role, profile: profile as RtsPromptProfile, version: version as RtsPromptVersion },
+  };
 }
 
-function roleSection(role: RtsRole): string {
+function roleSection(role: RtsRole, criteria: readonly string[]): string {
   return [
     `# Your research role: ${RTS_ROLE_DEFINITIONS[role].title}`,
     '',
-    ...ROLE_CRITERIA[role].map((line) => `- ${line}`),
+    ...criteria.map((line) => `- ${line}`),
   ].join('\n');
 }
 
 export function composeRtsLayers(config: RtsPromptConfig): string {
+  const bundle = PROMPT_BUNDLES[config.version];
   return [
-    CORE_DISCIPLINES_PROMPT,
-    RTS_PROMPT_PACKAGES[config.profile].text,
-    roleSection(config.role),
+    bundle.disciplines,
+    bundle.packages[config.profile],
+    roleSection(config.role, bundle.roles[config.role]),
   ]
     .filter((layer) => layer.length > 0)
     .join('\n\n');
@@ -134,7 +184,7 @@ export function composeRtsLayers(config: RtsPromptConfig): string {
 export function promptConfigHash(config: RtsPromptConfig): string {
   return rtsHash({
     ...config,
-    disciplinesVersion: CORE_DISCIPLINES_VERSION,
+    disciplinesVersion: PROMPT_BUNDLES[config.version].disciplinesVersion,
     layersHash: textHash(composeRtsLayers(config)),
   });
 }

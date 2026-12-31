@@ -405,7 +405,6 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
               name: args.name,
               missionId: (mission ?? reviewMission)?.id,
               prompt,
-              binding,
             });
       await store.appendLog(
         TOWER_NAME,
@@ -652,9 +651,12 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
       readonly name: string;
       readonly missionId: string | undefined;
       readonly prompt: string;
-      readonly binding: SubagentBinding | undefined;
     },
   ): Promise<RtsRunRecord> {
+    const worker = this.agentLifecycle.handleOf(run.agentId)!.accessor.get(IAgentLoopService);
+    const profile = worker.data();
+    const tools = worker.settledTools()?.map((tool) => tool.name) ?? profile.activeToolNames;
+    const { kernel } = await registry.load();
     const record: RtsRunRecord = {
       sessionId: this.sessionContext.sessionId,
       agentId: run.agentId,
@@ -667,8 +669,13 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
       promptConfigHash: promptConfigHash(config),
       layersHash: await registry.savePromptText(composeRtsLayers(config)),
       briefingHash: await registry.savePromptText(run.prompt),
-      model: run.binding?.model,
-      thinking: run.binding?.thinking,
+      interfaceVersion: kernel?.interfaceVersion ?? null,
+      model: worker.getModel(),
+      ...(worker.hasProvider() ? { providerModel: worker.resolveModelContext().model.name } : {}),
+      thinking: worker.getEffectiveThinkingLevel(),
+      tools: tools === undefined ? null : [...tools].toSorted(),
+      disallowedTools: [...(profile.disallowedTools ?? [])].toSorted(),
+      systemPromptHash: await registry.savePromptText(profile.systemPrompt),
       spawnedAt: new Date().toISOString(),
     };
     await registry.update((draft) => {
