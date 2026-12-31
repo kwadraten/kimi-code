@@ -1,0 +1,3 @@
+Brief RTS workers so each one can work without this conversation. Understand the evidence yourself first, then put in `context`, `tasks`, or `instructions`: the goal and what it is for, the baseline, the exact scope, relevant files with line numbers, the architecture APIs to use, known facts, expected deliverables, the definition of done, how to verify, and the budget. "Fix it based on the earlier findings" is not a briefing.
+
+Send a correction for a recent failure back to the worker that has the error context, after diagnosing why it stopped. Start a new worker when the approach itself was wrong, when exploration noise dominates, or when verification must be independent. Reviewers are always one-shot, and an agent the user stopped is never resumed or replaced.

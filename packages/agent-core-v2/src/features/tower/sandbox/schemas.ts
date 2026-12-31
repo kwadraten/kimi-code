@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+import { RTS_PROMPT_PROFILES } from '../rts/prompts/index';
+import { RTS_ROLES } from '../rts/roles';
+
 export const TowerInitInputSchema = z
   .object({
     base: z.string().min(1).optional(),
@@ -35,6 +38,9 @@ export const TowerSpawnInputSchema = z
     mission_id: z.string().optional(),
     review_target: z.string().optional(),
     instructions: z.string().optional(),
+    role: z.enum(RTS_ROLES).optional(),
+    prompt_profile: z.enum(RTS_PROMPT_PROFILES).optional(),
+    prompt_version: z.string().optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -50,6 +56,13 @@ export const TowerSpawnInputSchema = z
         code: 'custom',
         path: ['review_target'],
         message: 'reviewer spawns require review_target',
+      });
+    }
+    if (value.role !== undefined && (value.role === 'reviewer') !== (value.kind === 'reviewer')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['role'],
+        message: 'role "reviewer" is for kind "reviewer", and every other role is for kind "worker"',
       });
     }
   });

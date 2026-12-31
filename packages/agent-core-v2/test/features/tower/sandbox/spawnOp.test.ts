@@ -14,7 +14,13 @@ import { IAgentPermissionModeService } from '#/agent/permissionMode/permissionMo
 import type { PermissionMode } from '#/agent/permissionPolicy/types';
 import type { AgentContext } from '#/agent/agentContext/agentContext';
 import { IAgentScopeContext } from '#/agent/scopeContext/scopeContext';
-import { STATE_FILE, TowerProtocolError, TowerStore } from '#/features/tower/protocol/index';
+import {
+  ACTIVITY_LOG,
+  RTS_PROMPTS_DIR,
+  STATE_FILE,
+  TowerProtocolError,
+  TowerStore,
+} from '#/features/tower/protocol/index';
 import type { TowerState } from '#/features/tower/protocol/index';
 import { IAgentTowerService } from '#/features/tower/tower';
 import { ITowerRateLimitService } from '#/features/tower/towerRateLimit';
@@ -28,7 +34,13 @@ import type { ToolExecutionResponse } from '@moonshot-ai/core/tool/types';
 import { runNativeTool } from '../../../tools/fixtures/execute-tool';
 import type { TowerSpawnInput } from '#/features/tower/sandbox/schemas';
 import { TowerSpawnOp } from '#/features/tower/sandbox/ops/spawn';
-import { TOWER_WORKER_PROFILE_DEF } from '#/features/tower/workerProfile';
+import {
+  composeRtsLayers,
+  CORE_DISCIPLINES_PROMPT,
+  RTS_PROMPT_PACKAGES,
+} from '#/features/tower/rts/prompts/index';
+import { RtsRegistry } from '#/features/tower/rts/registry';
+import { TOWER_WORKER_PROFILE_DEF, TOWER_WORKER_ROLE } from '#/features/tower/workerProfile';
 import { TOWER_MODE_USER_ENABLED_ONLY } from '#/features/tower/sandbox/ops/support';
 import { IConfigService } from '#/app/config/config';
 import { IEventBus } from '#/app/event/eventBus';
@@ -99,6 +111,7 @@ describe('TowerSpawnOp', () => {
   let createdThinkingEffort: string;
   let createdLoopStub: unknown;
   let liveRunningAgentIds: string[];
+  let createdSystemPrompt: string;
 
   async function git(cwd: string, ...args: string[]): Promise<void> {
     await execFileAsync('git', args, { cwd });
@@ -133,9 +146,11 @@ describe('TowerSpawnOp', () => {
     callerDisallowedTools = [];
     createdThinkingEffort = 'off';
     liveRunningAgentIds = [];
+    createdSystemPrompt = `intro\n\n${TOWER_WORKER_ROLE}\n\noutro`;
     createdLoopStub = {
       data: () => ({
         profileName: 'tower-worker',
+        systemPrompt: createdSystemPrompt,
         modelAlias: callerModelAlias,
         thinkingLevel: 'off',
         activeToolNames: TOWER_WORKER_PROFILE_DEF.tools,
@@ -1256,6 +1271,97 @@ describe('TowerSpawnOp', () => {
     expect(task?.kind === 'agent' ? task.stopReason : undefined).toBe('worker lost');
     expect(cancellations).toContainEqual({ promptId: 'queued-steer' });
     expect(cancellations).toContain(undefined);
+  });
+
+  describe('with an RTS role', () => {
+    const RTS_ARGS: TowerSpawnInput = { ...WORKER_ARGS, role: 'strategy' };
+    const spawnLog = async () =>
+      (await readFile(store.abs(ACTIVITY_LOG), 'utf8')).split('\n').filter((line) => line.includes(' spawn '));
+
+    it('changes nothing for a worker without a role', async () => {
+      await execute(WORKER_ARGS);
+
+      expect(createdLoopUpdate).not.toHaveBeenCalled();
+      expect(lastPrompt()).not.toContain('RTS');
+      expect(new RtsRegistry(store).exists()).toBe(false);
+      const [entry] = (await store.load()).roster.agents;
+      expect(entry).not.toHaveProperty('role');
+      expect((await spawnLog()).join('\n')).not.toContain('prompt_profile');
+    });
+
+    it('puts the disciplines into the system prompt and records the exact prompt', async () => {
+      const result = await execute({ ...RTS_ARGS, instructions: 'Focus on tank rushes.' });
+
+      expect(result.isError).toBeUndefined();
+      expect(result.output).toContain('role: strategy (claude-inspired-v1 v1)');
+      const layers = composeRtsLayers({ role: 'strategy', profile: 'claude-inspired-v1', version: '1' });
+      const changed = createdLoopUpdate.mock.calls[0]![0];
+      expect(changed.systemPrompt).toBe(`intro\n\n${TOWER_WORKER_ROLE}\n\n${layers}\n\noutro`);
+      expect(changed.disallowedTools).toEqual(['CronCreate', 'CronDelete', 'CronList']);
+      expect(changed.activeToolNames).toEqual(expect.arrayContaining(['TowerExec', 'Edit', 'Write']));
+      expect(createdLoopUpdate.mock.invocationCallOrder[0]).toBeLessThan(runAgent.mock.invocationCallOrder[0]!);
+
+      const prompt = lastPrompt();
+      const order = ['# RTS research context', '# Additional instructions from the tower', '# Precedence'].map((part) => prompt.indexOf(part));
+      expect(order[0]).toBeGreaterThan(0);
+      expect(order).toEqual(order.toSorted((left, right) => left - right));
+
+      expect((await store.load()).roster.agents[0]).toMatchObject({
+        role: 'strategy', promptProfile: 'claude-inspired-v1', promptVersion: '1',
+      });
+      const [run] = (await new RtsRegistry(store).load()).runs;
+      expect(run).toMatchObject({ agentId: 'agent-7', role: 'strategy', missionId: 'M1', model: 'kimi-code', thinking: 'off' });
+      expect(await readFile(store.abs(join(RTS_PROMPTS_DIR, `${run!.briefingHash}.md`)), 'utf8')).toBe(prompt);
+      expect(await readFile(store.abs(join(RTS_PROMPTS_DIR, `${run!.layersHash}.md`)), 'utf8')).toBe(layers);
+      expect((await spawnLog()).join('\n')).toContain(`prompt_config=${run!.promptConfigHash}`);
+    });
+
+    it('takes the prompt profile for the A arm of an experiment', async () => {
+      await execute({ ...RTS_ARGS, prompt_profile: 'tower-core', prompt_version: '1' });
+
+      const { systemPrompt } = createdLoopUpdate.mock.calls[0]![0];
+      expect(systemPrompt).toContain(CORE_DISCIPLINES_PROMPT);
+      expect(systemPrompt).not.toContain(RTS_PROMPT_PACKAGES['claude-inspired-v1'].text);
+    });
+
+    it('picks up the role of the mission when a later session respawns it, and pairs it with an RTS reviewer', async () => {
+      await execute(RTS_ARGS);
+      completion.resolve({ summary: 'stopped' });
+      await lastHandler?.wait();
+      await store.markAgentDied('agent-7', 'failed', 'connection lost');
+
+      ix.stub(ISessionContext, { cwd: repo, sessionId: 'session-2' } as unknown as ISessionContext);
+      executor = new HandlerToolExecutor<AgentToolContext>([]);
+      executor.addExecute(ix.createInstance(TowerSpawnOp));
+      await store.adopt('session-2');
+      const respawned = await execute({ ...WORKER_ARGS, name: 'agent-build-2' });
+      expect(respawned.output).toContain('role: strategy — picked up from mission M1');
+      expect((await new RtsRegistry(store).load()).runs.map((run) => [run.sessionId, run.agentId, run.role])).toEqual([
+        ['session-spawn-test', 'agent-7', 'strategy'],
+        ['session-2', 'agent-7', 'strategy'],
+      ]);
+
+      const reviewer = await execute({ name: 'critic', kind: 'reviewer', review_target: 'feat/build-gemm' });
+      expect(reviewer.output).toContain('role: reviewer');
+      expect(createdLoopUpdate.mock.calls.at(-1)![0].disallowedTools).toEqual(expect.arrayContaining(['Edit', 'Write']));
+    });
+
+    it.each([
+      [{ ...WORKER_ARGS, prompt_profile: 'tower-core' }, 'need a role'],
+      [{ ...RTS_ARGS, prompt_profile: 'other' }, 'prompt_profile must be equal to one of the allowed values'],
+      [{ ...RTS_ARGS, prompt_version: '9' }, 'version'],
+    ] as [TowerSpawnInput, string][])('refuses %o before any side effect', async (args, reason) => {
+      const result = await execute(args);
+      expect(result.isError).toBe(true);
+      expect(result.output).toContain(reason);
+      await expectNoWorkerSpawnSideEffects();
+    });
+
+    it('refuses a role that does not fit the kind', async () => {
+      const result = await execute({ ...WORKER_ARGS, role: 'reviewer' });
+      expect(result.isError).toBe(true);
+      await expectNoWorkerSpawnSideEffects();
+    });
   });
 
   it('registers a reviewer without a worktree', async () => {

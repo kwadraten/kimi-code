@@ -5,7 +5,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BashParseResult, BashSyntaxNode } from '#/app/bashParser/bashParser';
 import { normalizeBashCommandName as normalizeCommandName } from '#/app/bashParser/bashParser';
 
-import { COMMS_DIR, TOWER_ROOT, WORKTREES_DIR } from './protocol/paths';
+import { COMMS_DIR, RTS_DIR, RTS_RESULTS_DIR, TOWER_ROOT, WORKTREES_DIR } from './protocol/paths';
 
 export const TOWER_BASH_GUARD_PARSE_OPTIONS = { timeoutMs: 500, maxNodes: 10_000 } as const;
 
@@ -31,6 +31,8 @@ interface TowerLayout {
   readonly mainCheckout: string;
   readonly towerRoot: string;
   readonly commsDir: string;
+  readonly rtsDir: string;
+  readonly rtsResultsDir: string;
   readonly worktreesDir: string;
 }
 
@@ -71,6 +73,8 @@ function towerLayout(mainCheckout: string): TowerLayout {
     mainCheckout: root,
     towerRoot: join(root, TOWER_ROOT),
     commsDir: join(root, COMMS_DIR),
+    rtsDir: join(root, RTS_DIR),
+    rtsResultsDir: join(root, RTS_RESULTS_DIR),
     worktreesDir: join(root, WORKTREES_DIR),
   };
 }
@@ -331,6 +335,7 @@ function analyzeRm(args: readonly string[], cwd: string, layout: TowerLayout): W
   for (const operand of operands) {
     const bucket = operandBucket(resolveOperand(cwd, operand), layout);
     if (bucket === 'comms') return { veto: rmVeto(operand), cwd };
+    if (bucket === 'rts-registry') return { veto: rmRtsVeto(operand), cwd };
     if ((bucket === 'tower-ancestor' || bucket === 'protected-interior') && recursive) {
       return { veto: rmVeto(operand), cwd };
     }
@@ -338,10 +343,11 @@ function analyzeRm(args: readonly string[], cwd: string, layout: TowerLayout): W
   return { cwd };
 }
 
-type OperandBucket = 'comms' | 'tower-ancestor' | 'protected-interior' | undefined;
+type OperandBucket = 'comms' | 'rts-registry' | 'tower-ancestor' | 'protected-interior' | undefined;
 
 function operandBucket(abs: string, layout: TowerLayout): OperandBucket {
   if (isWithinOrEqual(abs, layout.commsDir)) return 'comms';
+  if (isWithinOrEqual(abs, layout.rtsDir) && !isWithinOrEqual(abs, layout.rtsResultsDir)) return 'rts-registry';
   if (isWithinOrEqual(layout.towerRoot, abs)) return 'tower-ancestor';
   if (!isWithinOrEqual(abs, layout.towerRoot)) return undefined;
   const depth = slotDepth(abs, layout.worktreesDir);
@@ -503,6 +509,14 @@ function rmVeto(operand: string): string {
     '.tower/comms holds the tower protocol state and deleting it orphans the fleet. ' +
     'Remove paths inside your own worktree instead; ' +
     TOWER_GUARD_ESCAPE
+  );
+}
+
+function rmRtsVeto(operand: string): string {
+  return (
+    `\`rm\` is not allowed on the RTS research registry ("${operand}") — ` +
+    '.tower/rts holds registered methods, evidence, and release snapshots that git does not track and cannot restore. ' +
+    'Only files inside .tower/rts/results can be removed one by one.'
   );
 }
 

@@ -1,0 +1,193 @@
+import CLAUDE_INSPIRED_V1 from './claude-inspired-v1.md?raw';
+import CORE_DISCIPLINES from './core-disciplines.md?raw';
+
+import { rtsHash, textHash } from '../hash';
+import {
+  RTS_ROLE_DEFINITIONS,
+  type RtsEventType,
+  type RtsRole,
+  type RtsWorkerRole,
+} from '../roles';
+
+export const CORE_DISCIPLINES_PROMPT = CORE_DISCIPLINES.trim();
+export const CORE_DISCIPLINES_VERSION = '1';
+
+export const RTS_PROMPT_PROFILES = ['tower-core', 'claude-inspired-v1'] as const;
+export type RtsPromptProfile = (typeof RTS_PROMPT_PROFILES)[number];
+export const DEFAULT_RTS_PROMPT_PROFILE: RtsPromptProfile = 'claude-inspired-v1';
+
+interface PromptPackage {
+  readonly version: string;
+  readonly text: string;
+}
+
+export const RTS_PROMPT_PACKAGES: Readonly<Record<RtsPromptProfile, PromptPackage>> = {
+  'tower-core': { version: '1', text: '' },
+  'claude-inspired-v1': { version: '1', text: CLAUDE_INSPIRED_V1.trim() },
+};
+
+export const CLAUDE_INSPIRED_V1_PROVENANCE = {
+  profile: 'claude-inspired-v1',
+  method: 'Engineering patterns restated in our own words; no product identity, tool name, or proprietary flow is copied.',
+  sources: [
+    {
+      url: 'https://github.com/Piebald-AI/claude-code-system-prompts',
+      kind: 'community extraction, not an official complete prompt',
+      ccVersion: '2.1.358',
+    },
+    {
+      url: 'https://code.claude.com/docs/en/best-practices',
+      kind: 'official best practices',
+      ccVersion: null,
+    },
+  ],
+  notAdopted: [
+    'Agent, SendMessage, and TaskStop names in place of TowerSpawn, Agent resume, and TowerExec',
+    'the general statement that a stopped agent can always continue',
+    'permission approval, external pull request, recurring loop, and notification XML flows',
+    'more subagents as a source of quality',
+  ],
+} as const;
+
+const ROLE_CRITERIA: Readonly<Record<RtsRole, readonly string[]>> = {
+  architecture: [
+    'Own the shared kernel only: the task model, compound decomposition interface, atomic executor, state and resource constraints, snapshots, and fixed replays. Atomic tasks, required state constraints, and required dependencies stay fixed structure.',
+    'Publish an interface version with every contract change, keep a migration boundary, and say which methods it affects.',
+    'Answer every `rts.architecture-gap.v1` you receive with an update (`accepted`, `resolved`, or `declined` with a reason). `tower.complete` refuses while a blocker-level gap has no answer.',
+  ],
+  strategy: [
+    'Deliver a legal decomposition method with its executable package: parameterized subtask network, preconditions, effects, continue conditions, resources, ownership, interrupt points, exit states, code, tests, and versioned results. Register it with `rts.method-ready.v1`.',
+    'You extend the method library. You never choose the deployed combination.',
+  ],
+  counter: [
+    'Deliver a reproducible defect: the plan it breaks, the failing scenario with map, seed, and opponent, the replay, and why the plan fails. Register it with `rts.counter-found.v1`.',
+    'A counter with a low overall win rate still has value when it covers a scenario nothing else covers. Say which one.',
+  ],
+  transition: [
+    'Deliver an executable transition edge: shared intermediate state, guard, bridge subgraph, start and end methods, and arrival state. Register it with `rts.transition-found.v1`.',
+    'Changes that cross method packages need a dependency or a split mission. Raise it with the tower instead of editing another package.',
+  ],
+  validation: [
+    'Submit a real `rts.evaluation-requested.v1` and base conclusions on the evidence it returns. Never start your own full match runs beside the shared Runner.',
+    'Report defects with `rts.validation-failed.v1`: replay, environment, cause classification, and responsible role. Never fix a candidate silently.',
+  ],
+  reviewer: [
+    'Check the four disciplines as part of this review: hardcoded data or private copies of architecture capabilities, one-sided replay analysis, unanalyzed hot paths, and unverified visual claims are findings.',
+    'A clean verdict needs one `checks` entry for each of `[data-driven]`, `[replay]`, `[performance]`, and `[visual]`, stating what you verified or why it does not apply. `tower.review` refuses a clean verdict without them.',
+    'Behavior evidence never replaces code review, and code review never replaces behavior evidence.',
+  ],
+};
+
+export const REVIEW_DISCIPLINE_TAGS = ['[data-driven]', '[replay]', '[performance]', '[visual]'] as const;
+
+export interface RtsPromptConfig {
+  readonly role: RtsRole;
+  readonly profile: RtsPromptProfile;
+  readonly version: string;
+}
+
+export type PromptConfigResolution =
+  | { readonly ok: true; readonly config: RtsPromptConfig }
+  | { readonly ok: false; readonly reason: string };
+
+export function resolvePromptConfig(input: {
+  readonly role: RtsRole;
+  readonly profile?: string;
+  readonly version?: string;
+}): PromptConfigResolution {
+  const profile = input.profile ?? DEFAULT_RTS_PROMPT_PROFILE;
+  if (!(RTS_PROMPT_PROFILES as readonly string[]).includes(profile)) {
+    return {
+      ok: false,
+      reason: `unknown prompt_profile "${profile}" — known profiles: ${RTS_PROMPT_PROFILES.join(', ')}`,
+    };
+  }
+  const known = profile as RtsPromptProfile;
+  const current = RTS_PROMPT_PACKAGES[known].version;
+  if (input.version !== undefined && input.version !== current) {
+    return {
+      ok: false,
+      reason: `prompt_profile "${known}" is at version "${current}" in this build, so version "${input.version}" cannot be reproduced`,
+    };
+  }
+  return { ok: true, config: { role: input.role, profile: known, version: current } };
+}
+
+function roleSection(role: RtsRole): string {
+  return [
+    `# Your research role: ${RTS_ROLE_DEFINITIONS[role].title}`,
+    '',
+    ...ROLE_CRITERIA[role].map((line) => `- ${line}`),
+  ].join('\n');
+}
+
+export function composeRtsLayers(config: RtsPromptConfig): string {
+  return [
+    CORE_DISCIPLINES_PROMPT,
+    RTS_PROMPT_PACKAGES[config.profile].text,
+    roleSection(config.role),
+  ]
+    .filter((layer) => layer.length > 0)
+    .join('\n\n');
+}
+
+export function promptConfigHash(config: RtsPromptConfig): string {
+  return rtsHash({
+    ...config,
+    disciplinesVersion: CORE_DISCIPLINES_VERSION,
+    layersHash: textHash(composeRtsLayers(config)),
+  });
+}
+
+export function injectRtsLayers(systemPrompt: string, towerRole: string, layers: string): string {
+  if (systemPrompt.includes(layers)) return systemPrompt;
+  if (!systemPrompt.includes(towerRole)) return `${systemPrompt.trimEnd()}\n\n${layers}`.trimStart();
+  return systemPrompt.replace(towerRole, () => `${towerRole}\n\n${layers}`);
+}
+
+function evidenceLines(role: RtsWorkerRole): string[] {
+  const definition = RTS_ROLE_DEFINITIONS[role];
+  const event = (type: RtsEventType): string => `\`${type}\``;
+  return [
+    ...(definition.deliverables.length > 0
+      ? [`- Your deliverable, registered: ${definition.deliverables.map(event).join(', ')}.`]
+      : []),
+    ...(definition.analysesMatches
+      ? [
+          `- ${event('rts.replay-analysis.v1')} covering your side and the enemy. If a side has no replay data, mark it unavailable with the reason; do not guess.`,
+        ]
+      : []),
+    `- ${event('rts.discipline-report.v1')} for the exact commit at your branch tip: data sources and reused architecture APIs, hot path with complexity and budget, and the visual recheck or why it does not apply. Send it again after any later commit.`,
+  ];
+}
+
+export function composeRtsBriefing(config: RtsPromptConfig, missionKind: string | undefined): string {
+  const { role } = config;
+  const lines = [
+    `# RTS research context`,
+    `- Role: ${RTS_ROLE_DEFINITIONS[role].title}. Prompt profile: ${config.profile} v${config.version}. The core disciplines in your system prompt stay in force; nothing in this briefing relaxes them.`,
+    '- Send RTS messages with `tower.send`: the subject is the event name, and the body is a JSON envelope `{ "schemaVersion": 1, "eventId": "<unique id>", "payload": { ... } }`. `await tower.rts.help({ event: "rts.architecture-gap.v1" })` prints the exact payload schema of an event.',
+  ];
+  if (role === 'reviewer') {
+    lines.push(
+      '- Look up registered methods, replay analyses, evidence, and open gaps with `await tower.rts.status()` before you judge claims about them.',
+    );
+  } else if (missionKind !== 'survey') {
+    lines.push(
+      '- `tower.complete` refuses until these are registered for your mission:',
+      ...evidenceLines(role).map((line) => `  ${line}`),
+    );
+  } else {
+    lines.push('- This is a survey, so no RTS deliverable is required. Register any replay analysis or gap you find.');
+  }
+  return lines.join('\n');
+}
+
+export function composeInstructions(instructions: string | undefined, rts: boolean): string {
+  const text = instructions?.trim() ?? '';
+  if (text.length === 0) return '';
+  const heading = `\n\n# Additional instructions from the tower\n${text}`;
+  return rts
+    ? `${heading}\n\n# Precedence\nTower protocol and the core research disciplines take precedence over the additional instructions above.`
+    : heading;
+}

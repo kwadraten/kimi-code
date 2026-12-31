@@ -60,7 +60,14 @@ import {
   TowerWorkerTranscriptInputSchema,
 } from './schemas';
 import { TowerMergeOp, TowerRebaseOp } from './ops/integration';
-import { TowerCompleteOp, TowerReviewOp, TowerSendOp } from './ops/messaging';
+import {
+  callRts,
+  isRtsMethod,
+  isRtsMutation,
+  RTS_MAIN_METHODS,
+  RTS_WORKER_METHODS,
+} from '../rts/service';
+import { deliverTowerMessage, TowerCompleteOp, TowerReviewOp, TowerSendOp } from './ops/messaging';
 import { TowerSpawnOp } from './ops/spawn';
 import { TowerFindingOp, TowerMissionOp } from './ops/tracking';
 import { TowerInitOp, TowerPlanOp, TowerTeardownOp } from './ops/workspace';
@@ -69,6 +76,7 @@ import { readTowerWorkerTranscript } from './ops/transcript';
 import {
   callerName,
   newTowerStore,
+  runningTowerAgentIds,
   runTowerTool,
   TOWER_MODE_USER_ENABLED_ONLY,
 } from './ops/support';
@@ -89,8 +97,15 @@ const MAIN_READ_METHODS = [
   'worker.transcript',
   'inbox.list',
   'inbox.ack',
+  ...RTS_MAIN_METHODS,
 ] as const;
-const WORKER_READ_METHODS = ['status', 'missions', 'inbox.list', 'inbox.ack'] as const;
+const WORKER_READ_METHODS = [
+  'status',
+  'missions',
+  'inbox.list',
+  'inbox.ack',
+  ...RTS_WORKER_METHODS,
+] as const;
 const PROGRESS_ACTIONS: ReadonlySet<string> = new Set([
   'plan',
   'spawn',
@@ -107,6 +122,7 @@ const PASSIVE_READ_METHODS: ReadonlySet<string> = new Set([
   'gate',
   'worker.transcript',
   'inbox.list',
+  'rts.status',
 ]);
 type ReadMethod = (typeof MAIN_READ_METHODS)[number];
 
@@ -353,6 +369,27 @@ export class TowerExecTool implements ITowerExecTool {
     const store = newTowerStore(this.sessionContext);
     const state = await store.load();
     const caller = callerName(this.scopeContext.agentId, store, state);
+    if (isRtsMethod(method)) {
+      const value = await callRts(method, input, {
+        store,
+        caller,
+        runningAgentIds: runningTowerAgentIds(this.toolExecutor),
+        notify: async (to, subject, body) => {
+          const sent = await store.sendDetailed(caller, { to, subject, body });
+          deliverTowerMessage(
+            {
+              sessionBus: undefined,
+              toolExecutor: this.toolExecutor,
+              agentLifecycle: this.agentLifecycle,
+              state,
+            },
+            sent,
+          );
+        },
+      });
+      if (!this.isWorker && isRtsMutation(method)) this.tower.noteProgress();
+      return value;
+    }
     if (method === 'inbox.list') {
       const options = parseTowerInput(method, TowerInboxListInputSchema, input);
       const limit = options.limit ?? 20;

@@ -1,0 +1,531 @@
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { DisposableStore } from '#/_base/di/lifecycle';
+import { createServices, type TestInstantiationService } from '#/_base/di/test';
+import { IAgentScopeContext } from '#/agent/scopeContext/scopeContext';
+import { IAgentToolExecutorService, type AgentCoreTool } from '#/agent/toolExecutor/toolExecutor';
+import { ISessionEventBus } from '#/app/event/eventBus';
+import { EventBusService } from '#/app/event/eventBusService';
+import { RTS_REGISTRY_FILE, RTS_RESULTS_DIR, TowerStore, type TowerMission } from '#/features/tower/protocol/index';
+import {
+  plannedMatches,
+  type EvaluationKey,
+  type EvidenceBody,
+  type ReleaseSnapshot,
+} from '#/features/tower/rts/contracts';
+import { RtsRegistry } from '#/features/tower/rts/registry';
+import type { RtsEventType, RtsRole } from '#/features/tower/rts/roles';
+import type { ClaimResult } from '#/features/tower/rts/runner';
+import { callRts, RTS_MAIN_METHODS, RTS_METHOD_INPUTS, type RtsMethod } from '#/features/tower/rts/service';
+import { TowerCompleteOp, TowerReviewOp, TowerSendOp } from '#/features/tower/sandbox/ops/messaging';
+import { IAgentLifecycleService } from '#/session/agentLifecycle/agentLifecycle';
+import { ISessionContext } from '#/session/sessionContext/sessionContext';
+
+import { stubAgentContext } from '../../../agent/agentContext/stubs';
+import { runNativeTool } from '../../../tools/fixtures/execute-tool';
+import { FAST_OPEN, KERNEL, playPanel, ROOT, RUSH, RUSH_TO_SIEGE, SIEGE } from './fixtures';
+
+const execFileAsync = promisify(execFile);
+const signal = new AbortController().signal;
+
+const IDLE = { activeAgentIds: new Set<string>() };
+
+let repo: string;
+let store: TowerStore;
+let disposables: DisposableStore;
+let ix: TestInstantiationService;
+let agentId: string;
+let events: number;
+
+async function git(...args: string[]): Promise<string> {
+  return (await execFileAsync('git', args, { cwd: repo })).stdout.trim();
+}
+
+async function commitOn(branch: string, files: Record<string, string>): Promise<string> {
+  const exists = await git('branch', '--list', branch);
+  await git('checkout', ...(exists.length > 0 ? [branch] : ['-b', branch]));
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(repo, path)), { recursive: true });
+    await writeFile(join(repo, path), content);
+  }
+  await git('add', '.');
+  await git('commit', '-m', `work on ${branch}`);
+  const tip = await git('rev-parse', 'HEAD');
+  await git('checkout', 'main');
+  return tip;
+}
+
+beforeEach(async () => {
+  events = 0;
+  agentId = 'main';
+  repo = await mkdtemp(join(tmpdir(), 'tower-rts-'));
+  await git('init', '-b', 'main');
+  await git('config', 'user.email', 'tower-test@example.com');
+  await git('config', 'user.name', 'Tower Test');
+  await writeFile(join(repo, 'README.md'), '# fixture\n');
+  await git('add', '.');
+  await git('commit', '-m', 'initial');
+  store = new TowerStore(repo);
+  await store.init('session-1');
+  disposables = new DisposableStore();
+  ix = createServices(disposables, {
+    additionalServices: (reg) => {
+      reg.defineInstance(ISessionEventBus, disposables.add(new EventBusService()));
+      reg.definePartialInstance(ISessionContext, { sessionId: 'session-1', cwd: repo });
+      reg.defineInstance(IAgentScopeContext, {
+        _serviceBrand: undefined,
+        get agentId() {
+          return agentId;
+        },
+        get agentContext() {
+          return stubAgentContext(agentId, 0);
+        },
+        scope: (subKey?: string) => subKey ?? '',
+      });
+      reg.definePartialInstance(IAgentToolExecutorService, { handlers: () => [] });
+      reg.definePartialInstance(IAgentLifecycleService, { handleOf: () => undefined });
+    },
+  });
+});
+
+afterEach(async () => {
+  disposables.dispose();
+  await rm(repo, { recursive: true, force: true });
+});
+
+async function run<Input>(tool: AgentCoreTool<Input>, args: Input) {
+  const result = await runNativeTool(tool, { turnId: 0, toolCallId: 'call_1', args, signal });
+  return { ok: result.isError !== true, output: typeof result.output === 'string' ? result.output : JSON.stringify(result.output) };
+}
+
+async function as<T>(name: string, body: () => Promise<T>): Promise<T> {
+  agentId = name === 'tower' ? 'main' : `id-${name}`;
+  try {
+    return await body();
+  } finally {
+    agentId = 'main';
+  }
+}
+
+async function plan(title: string, scope: string): Promise<TowerMission> {
+  const [mission] = await store.plan([{ title, scope: [scope] }]);
+  return mission!;
+}
+
+async function enlist(name: string, role: RtsRole | undefined, mission: TowerMission): Promise<void> {
+  await store.registerSpawnedAgent(
+    {
+      name,
+      agentId: `id-${name}`,
+      sessionId: 'session-1',
+      kind: role === 'reviewer' ? 'reviewer' : 'worker',
+      ...(role === 'reviewer'
+        ? { reviewMissionId: mission.id, reviewTarget: mission.branch }
+        : { missionId: mission.id, branch: mission.branch }),
+      role,
+      spawnedAt: new Date().toISOString(),
+    },
+    role === 'reviewer' ? undefined : { id: mission.id, owner: name },
+  );
+}
+
+function send(from: string, type: RtsEventType, payload: unknown, options: { to?: string; eventId?: string } = {}) {
+  events += 1;
+  const eventId = options.eventId ?? `event-${String(events)}`;
+  return as(from, () =>
+    run(ix.createInstance(TowerSendOp), {
+      to: options.to ?? 'tower',
+      subject: type,
+      body: JSON.stringify({ schemaVersion: 1, eventId, payload }),
+    }),
+  );
+}
+
+const complete = (name: string) => as(name, () => run(ix.createInstance(TowerCompleteOp), { report: 'done' }));
+
+const ANALYSIS = {
+  analysisId: 'a1',
+  replays: [{ path: 'replays/1.bin' }],
+  own: { available: true, timeline: [{ frame: 100, fact: 'first refinery' }] },
+  enemy: { available: true, timeline: [{ frame: 90, fact: 'two barracks' }] },
+  keyEvents: [{ frame: 4000, event: 'enemy push' }],
+  hypotheses: [
+    { enemyPlay: 'infantry rush', verdict: 'PLAUSIBLE', support: ['two barracks'], counterEvidence: [], response: 'early towers' },
+  ],
+};
+const report = (commit: string, override: object = {}) => ({
+  commit,
+  dataDriven: { dataSources: ['rules.ini'], reusedApis: ['world.query'], dynamicDecisions: 'reads unit costs from rules' },
+  performance: { hotPath: 'plan step', complexity: 'O(n)', callFrequency: 'every 16 frames', budgetMs: 5, measuredMs: 2, regression: 'no change' },
+  visual: { applies: false, reason: 'no placement or formation' },
+  ...override,
+});
+const GAP = {
+  action: 'report', gapId: 'gap-1', capability: 'enemy tech query', inputs: ['player'], outputs: ['tech list'],
+  useCase: 'counter selection', performanceBudget: '1ms', level: 'blocker',
+};
+
+function rts<T>(method: RtsMethod, input: unknown = {}, caller = 'tower'): Promise<T> {
+  return callRts(method, input, {
+    store,
+    caller,
+    runningAgentIds: new Set(),
+    notify: async (to, subject, body) => {
+      await store.send(caller, { to, subject, body });
+    },
+  }) as Promise<T>;
+}
+
+describe('RTS messages', () => {
+  it('refuses malformed events and events outside the sender role, leaving no trace', async () => {
+    const mission = await plan('Rush method', 'src/methods/**');
+    await enlist('strategist', 'strategy', mission);
+    await enlist('generic', undefined, await plan('Other work', 'docs/**'));
+
+    const bad = await as('strategist', () =>
+      run(ix.createInstance(TowerSendOp), { to: 'tower', subject: 'rts.method-ready.v1', body: 'done!' }),
+    );
+    expect(bad).toMatchObject({ ok: false, output: expect.stringContaining('not JSON') });
+    expect((await send('strategist', 'rts.method-ready.v1', { method: { ...RUSH, extra: 1 } })).output).toContain('payload is invalid');
+    expect((await send('strategist', 'rts.unknown.v1' as RtsEventType, {})).output).toContain('unknown RTS event');
+    expect((await send('strategist', 'rts.transition-found.v1', { transition: RUSH_TO_SIEGE })).output).toContain('role "strategy" cannot send');
+    expect((await send('generic', 'rts.replay-analysis.v1', ANALYSIS)).output).toContain('needs an RTS role');
+    expect((await send('strategist', 'rts.genome-proposed.v1', { genomeHash: 'a'.repeat(64), parents: [], generation: 0, evidence: [] })).ok).toBe(false);
+
+    expect(new RtsRegistry(store).exists()).toBe(false);
+    expect(await store.readInbox('tower', 10)).toEqual([]);
+  });
+
+  it('delivers an ordinary message unchanged', async () => {
+    const mission = await plan('Rush method', 'src/methods/**');
+    await enlist('strategist', 'strategy', mission);
+    const sent = await as('strategist', () =>
+      run(ix.createInstance(TowerSendOp), { to: 'tower', subject: 'clarify-request', body: 'which map?' }),
+    );
+    expect(sent.ok).toBe(true);
+    expect((await store.readInbox('tower', 10)).map((item) => item.subject)).toEqual(['clarify-request']);
+    expect(new RtsRegistry(store).exists()).toBe(false);
+  });
+
+  it('registers a repeated event once and rejects a reused event id', async () => {
+    const mission = await plan('Rush method', 'src/methods/**');
+    await enlist('strategist', 'strategy', mission);
+    expect((await send('strategist', 'rts.method-ready.v1', { method: RUSH }, { eventId: 'm1' })).ok).toBe(true);
+    const again = await send('strategist', 'rts.method-ready.v1', { method: RUSH }, { eventId: 'm1' });
+    expect(again.output).toContain('already registered');
+    expect(await store.readInbox('tower', 10)).toHaveLength(1);
+    const reused = await send('strategist', 'rts.method-ready.v1', { method: SIEGE }, { eventId: 'm1' });
+    expect(reused).toMatchObject({ ok: false, output: expect.stringContaining('already used') });
+    const changed = await send('strategist', 'rts.method-ready.v1', { method: { ...RUSH, exitStates: ['done'] } });
+    expect(changed).toMatchObject({ ok: false, output: expect.stringContaining('new version') });
+  });
+
+  it('routes a gap to the architecture worker and the tower, and its answer back to the reporter', async () => {
+    await enlist('architect', 'architecture', await plan('Kernel', 'src/kernel/**'));
+    await enlist('strategist', 'strategy', await plan('Rush method', 'src/methods/**'));
+
+    expect((await send('strategist', 'rts.architecture-gap.v1', GAP)).output).toContain('message sent to architect');
+    expect((await store.readInbox('tower', 10)).map((item) => item.to).toSorted()).toEqual(['architect', 'tower']);
+
+    const own = await send('strategist', 'rts.architecture-gap.v1', { action: 'update', gapId: 'gap-1', status: 'resolved', resolution: 'worked around' });
+    expect(own).toMatchObject({ ok: false, output: expect.stringContaining('only the architecture worker or the tower') });
+
+    expect((await complete('architect')).output).toContain('blocker gap(s) have no answer: gap-1');
+    await send('architect', 'rts.architecture-gap.v1', { action: 'update', gapId: 'gap-1', status: 'accepted', resolution: 'adding world.tech' });
+    expect(await store.readInbox('strategist', 10)).toHaveLength(1);
+    expect((await rts<{ openIssues: unknown[] }>('rts.status')).openIssues).toEqual([
+      expect.objectContaining({ issueId: 'gap-1', status: 'accepted', responsible: 'architecture' }),
+    ]);
+  });
+
+  it('routes a validation failure to the responsible worker', async () => {
+    await enlist('strategist', 'strategy', await plan('Rush method', 'src/methods/**'));
+    await enlist('validator', 'validation', await plan('Validate', 'tests/**'));
+    await send('validator', 'rts.validation-failed.v1', {
+      failureId: 'F1', subject: 'rush', replays: [{ path: 'replays/f1.bin' }], cause: 'method', detail: 'stalls at frame 900',
+      environment: { engineVersion: 'vera-0.5.0', map: 'm1', seed: 3 }, responsible: 'strategy', level: 'blocker',
+    });
+    expect((await store.readInbox('strategist', 10)).map((item) => item.subject)).toEqual(['rts.validation-failed.v1']);
+  });
+});
+
+describe('RTS completion and review gates', () => {
+  it('holds back completion until deliverable, two-sided analysis, and current discipline report exist', async () => {
+    const mission = await plan('Rush method', 'src/methods/**');
+    const tip = await commitOn(mission.branch, { 'src/methods/rush.rs': 'one' });
+    await enlist('strategist', 'strategy', mission);
+
+    const first = await complete('strategist');
+    expect(first.ok).toBe(false);
+    for (const type of ['rts.method-ready.v1', 'rts.replay-analysis.v1', 'rts.discipline-report.v1']) {
+      expect(first.output).toContain(`no ${type}`);
+    }
+    expect((await store.load()).missions[0]!.status).toBe('active');
+
+    await send('strategist', 'rts.method-ready.v1', { method: { ...RUSH, code: { ...RUSH.code, commit: tip } } });
+    const oneSided = await send('strategist', 'rts.replay-analysis.v1', { ...ANALYSIS, enemy: undefined });
+    expect(oneSided).toMatchObject({ ok: false, output: expect.stringContaining('enemy') });
+    const noHypothesis = await send('strategist', 'rts.replay-analysis.v1', { ...ANALYSIS, hypotheses: [] });
+    expect(noHypothesis).toMatchObject({ ok: false, output: expect.stringContaining('enemy-play hypothesis') });
+    await send('strategist', 'rts.replay-analysis.v1', ANALYSIS);
+    await send('strategist', 'rts.discipline-report.v1', report(tip));
+
+    const moved = await commitOn(mission.branch, { 'src/methods/rush.rs': 'two' });
+    expect((await complete('strategist')).output).toContain(`covers ${tip.slice(0, 7)}, but the branch tip is ${moved.slice(0, 7)}`);
+    await send('strategist', 'rts.discipline-report.v1', report(moved, { visual: { applies: true, available: false, gap: 'gap-frames' } }));
+    expect((await complete('strategist')).output).toContain('no rts.architecture-gap.v1 reported it');
+    await send('strategist', 'rts.architecture-gap.v1', { ...GAP, gapId: 'gap-frames', capability: 'frame extraction', level: 'degraded' });
+    expect(await complete('strategist')).toMatchObject({ ok: true });
+    expect((await store.load()).missions[0]!.status).toBe('completed');
+  });
+
+  it('refuses a visual claim without frames and a report without an architecture API or gap', async () => {
+    const mission = await plan('Rush method', 'src/methods/**');
+    await enlist('strategist', 'strategy', mission);
+    const commit = await git('rev-parse', 'HEAD');
+    const visual = await send('strategist', 'rts.discipline-report.v1', report(commit, {
+      visual: { applies: true, available: true, frames: [], observations: ['looks fine'], assertions: ['x'], corrections: [] },
+    }));
+    expect(visual.ok).toBe(false);
+    const apis = await send('strategist', 'rts.discipline-report.v1', report(commit, {
+      dataDriven: { dataSources: ['rules.ini'], reusedApis: [], dynamicDecisions: 'none' },
+    }));
+    expect(apis.output).toContain('name the architecture APIs you reused');
+  });
+
+  it('does not gate generic workers', async () => {
+    const mission = await plan('Docs', 'docs/**');
+    await commitOn(mission.branch, { 'docs/a.md': 'a' });
+    await enlist('writer', undefined, mission);
+    expect(await complete('writer')).toMatchObject({ ok: true });
+  });
+
+  it('refuses a clean RTS review without the four discipline checks', async () => {
+    const mission = await plan('Rush method', 'src/methods/**');
+    const tip = await commitOn(mission.branch, { 'src/methods/rush.rs': 'one' });
+    await enlist('critic', 'reviewer', mission);
+    const review = (checks?: string[]) =>
+      as('critic', () =>
+        run(ix.createInstance(TowerReviewOp), {
+          target: mission.branch, reviewed_tip: tip, status: 'clean', merge: 'merge', findings: 'None', decision: 'ok', checks,
+        }),
+      );
+    expect((await review(['[data-driven] reads rules.ini', '[replay]'])).output).toContain('[replay], [performance], [visual]');
+    expect(
+      (await review(['[data-driven] reads rules.ini', '[replay] both sides cited', '[performance] O(n)', '[visual] not applicable: no placement'])).ok,
+    ).toBe(true);
+  });
+});
+
+describe('RTS registry', () => {
+  it('refuses to overwrite an unreadable registry', async () => {
+    await mkdir(dirname(store.abs(RTS_REGISTRY_FILE)), { recursive: true });
+    await writeFile(store.abs(RTS_REGISTRY_FILE), '{"version": 1');
+    await expect(rts('rts.budget', { matches: 1, wallClockMs: 1 })).rejects.toThrow(/unreadable/);
+    expect(await readFile(store.abs(RTS_REGISTRY_FILE), 'utf8')).toBe('{"version": 1');
+  });
+
+  it('keeps every concurrent update and leaves the tower state file alone', async () => {
+    const before = await readFile(store.abs('.tower/comms/state.json'), 'utf8');
+    const registries = Array.from({ length: 8 }, () => new RtsRegistry(new TowerStore(repo)));
+    await Promise.all(
+      registries.map((registry) => registry.update((draft) => {
+        draft.budget.limitMatches += 1;
+      })),
+    );
+    const state = await new RtsRegistry(store).load();
+    expect(state).toMatchObject({ revision: 8, budget: { limitMatches: 8 } });
+    expect(await readFile(store.abs('.tower/comms/state.json'), 'utf8')).toBe(before);
+  });
+
+  it('writes nothing when a mutation fails or changes nothing', async () => {
+    const registry = new RtsRegistry(store);
+    await registry.update(() => undefined);
+    expect(registry.exists()).toBe(false);
+    await expect(registry.update((draft) => {
+      draft.budget.limitMatches = 5;
+      throw new Error('boom');
+    })).rejects.toThrow('boom');
+    expect(registry.exists()).toBe(false);
+  });
+
+  it('survives losing the tower state, and still invents no mission status', async () => {
+    const mission = await plan('Rush method', 'src/methods/**');
+    await enlist('strategist', 'strategy', mission);
+    await send('strategist', 'rts.method-ready.v1', { method: RUSH });
+    await rm(store.abs('.tower/comms'), { recursive: true, force: true });
+    const recovered = await store.loadOrRecover();
+    expect(recovered.recoveredAt).toBeDefined();
+    const status = await rts<{ methods: string[]; recovery: { scenario: string } }>('rts.status');
+    expect(status.methods).toEqual(['rush@1']);
+    expect(status.recovery.scenario).toBe('state-lost');
+    expect((await store.load()).missions).toEqual([]);
+  });
+
+  it('gives workers read methods only', async () => {
+    await expect(rts('rts.budget', { matches: 1, wallClockMs: 1 }, 'strategist')).rejects.toThrow(/only available to the main agent/);
+    await expect(rts('rts.status', {}, 'strategist')).resolves.toMatchObject({ revision: 0 });
+    await expect(rts('rts.help', { event: 'rts.architecture-gap.v1' }, 'strategist')).resolves.toMatchObject({
+      payloadSchema: expect.any(Object),
+      roles: expect.arrayContaining(['strategy', 'reviewer']),
+    });
+  });
+
+  it('documents every method and every input field in the guide', async () => {
+    const guide = await rts<string>('rts.help');
+    for (const method of RTS_MAIN_METHODS) expect(guide).toContain(`tower.${method}(`);
+    for (const field of Object.keys(RTS_METHOD_INPUTS['rts.evolve'].shape)) expect(guide).toContain(field);
+  });
+});
+
+describe('first slice: from a registered method to a release snapshot', () => {
+  const SEEDS = Array.from({ length: 64 }, (_, seed) => seed);
+  const CHECKS = ['[data-driven] ok, reads rules', '[replay] both sides', '[performance] measured', '[visual] not applicable'];
+
+  async function deliver(
+    role: 'architecture' | 'strategy' | 'transition',
+    title: string,
+    scope: string,
+    files: Record<string, string>,
+    publish: (name: string, tip: string) => Promise<void>,
+  ): Promise<TowerMission> {
+    const mission = await plan(title, scope);
+    const tip = await commitOn(mission.branch, files);
+    const name = `${role}-worker`;
+    await enlist(name, role, mission);
+    await publish(name, tip);
+    if (role !== 'architecture') await send(name, 'rts.replay-analysis.v1', { ...ANALYSIS, analysisId: `analysis-${role}` });
+    await send(name, 'rts.discipline-report.v1', report(tip));
+    const done = await complete(name);
+    expect(done.output).toContain('persisted as completed');
+    const reviewer = `${role}-reviewer`;
+    await enlist(reviewer, 'reviewer', mission);
+    const review = await as(reviewer, () =>
+      run(ix.createInstance(TowerReviewOp), {
+        target: mission.branch, reviewed_tip: tip, status: 'clean', merge: 'merge', findings: 'None', decision: 'ok', checks: CHECKS,
+      }),
+    );
+    expect(review.ok, review.output).toBe(true);
+    return mission;
+  }
+
+  async function writeResult(name: string, key: EvaluationKey, body: Partial<EvidenceBody>): Promise<void> {
+    await mkdir(store.abs(RTS_RESULTS_DIR), { recursive: true });
+    await writeFile(
+      store.abs(join(RTS_RESULTS_DIR, name)),
+      JSON.stringify({ scope: 'scripted engine', matchesPlayed: plannedMatches(key), wallClockMs: 10, ...body }),
+    );
+  }
+
+  it('passes L0, Runner reuse, screening, official L4, review, merge, and the release gate', async () => {
+    const kernelMission = await deliver('architecture', 'Kernel', 'src/kernel/**', { 'src/kernel/k0.rs': 'k0' }, async () => {});
+    const methods = [ROOT, FAST_OPEN, RUSH, SIEGE];
+    await deliver(
+      'strategy', 'Methods', 'src/methods/**',
+      Object.fromEntries(methods.map((item) => [`src/methods/${item.methodId}.rs`, item.methodId])),
+      async (name, tip) => {
+        for (const item of methods) {
+          const sent = await send(name, 'rts.method-ready.v1', { method: { ...item, code: { ...item.code, commit: tip } } });
+          expect(sent.ok, sent.output).toBe(true);
+        }
+      },
+    );
+    await deliver('transition', 'Edges', 'src/transitions/**', { 'src/transitions/rush-to-siege.rs': 'edge' }, async (name, tip) => {
+      await send(name, 'rts.transition-found.v1', { transition: { ...RUSH_TO_SIEGE, code: { ...RUSH_TO_SIEGE.code, commit: tip } } });
+    });
+
+    const frozen = await rts<{ methods: number; transitions: number }>('rts.freeze', { kernel: KERNEL, kernelMission: kernelMission.id });
+    expect(frozen).toMatchObject({ methods: 4, transitions: 1, skipped: [] });
+
+    await rts('rts.budget', { matches: 20_000, wallClockMs: 10_000_000 });
+    const evolved = await rts<{ proposals: { genomeHash: string; job: { outcome: string } }[] }>('rts.evolve', {
+      seed: 11,
+      size: 1,
+      wallClockMsPerJob: 1_000,
+      evaluate: {
+        baseline: 'k0', botBuild: 'build-1', engineVersion: 'vera-0.5.0', engineMode: 'approx-fast', fidelity: 'L2',
+        maps: ['m1'], opponents: ['o1'], seeds: SEEDS,
+      },
+    });
+    const [proposal] = evolved.proposals;
+    expect(proposal!.job.outcome).toBe('queued');
+    const { genomeHash } = proposal!;
+    const { genome } = await rts<{ genome: { transitions: string[]; methods: Record<string, string[]> } }>('rts.get', { kind: 'genome', id: genomeHash });
+    expect(genome.methods['fight']).toEqual(['rush', 'siege']);
+    expect(genome.transitions).toEqual(['rush-to-siege']);
+
+    const settleNext = async (body: (key: EvaluationKey) => Partial<EvidenceBody>) => {
+      const { claimed } = await rts<ClaimResult>('rts.claim');
+      const [job] = claimed;
+      await writeResult(`${job!.jobId}.json`, job!.request.key, body(job!.request.key));
+      return rts<{ nextLevel: string }>('rts.settle', { jobId: job!.jobId, leaseId: job!.leaseId, resultsFile: `${job!.jobId}.json` });
+    };
+    const wins = (key: EvaluationKey) => ({
+      pairs: playPanel(key, () => ({ baseline: 'loss', candidate: 'win' })),
+      performance: { decisionP95Ms: 12, decisionMaxMs: 40, timeouts: 0 },
+    });
+    expect(await settleNext(wins)).toMatchObject({ nextLevel: 'L3' });
+    const { key: screened } = (await new RtsRegistry(store).load()).jobs[Object.keys((await new RtsRegistry(store).load()).jobs)[0]!]!.request;
+    const repeated = { key: screened, budget: { matches: plannedMatches(screened), wallClockMs: 1_000 }, reason: 'again' };
+    expect(await rts('rts.request', repeated)).toMatchObject({ outcome: 'cached' });
+
+    const gateFor = (commit: string) => ({ genomeHash, candidateCommit: commit, botBuild: 'build-1', baseline: 'k0', engineVersion: 'vera-0.5.0' });
+    const early = await rts<{ promoted: boolean; blocks: { reason: string }[] }>('rts.promote', gateFor(await git('rev-parse', 'HEAD')));
+    expect(early.promoted).toBe(false);
+    expect(new Set(early.blocks.map((item) => item.reason))).toEqual(
+      new Set(['mission-not-merged', 'code-not-on-base', 'level-unaccounted', 'evidence-missing', 'holdout-missing', 'regression-missing']),
+    );
+
+    for (const mission of (await store.load()).missions) {
+      const { branch } = (await store.load()).missions.find((item) => item.id === mission.id)!;
+      if (!(await git('merge-base', '--is-ancestor', 'main', branch).then(() => true, () => false))) {
+        await git('worktree', 'add', store.abs(join('.tower/worktrees', mission.worktree)), branch);
+        await store.rebaseMission('tower', mission.id, IDLE);
+      }
+      await store.merge(branch, IDLE);
+    }
+    expect((await store.load()).missions.map((mission) => mission.status)).toEqual(['merged', 'merged', 'merged']);
+
+    const tip = await git('rev-parse', 'HEAD');
+    for (const level of ['L1', 'L3']) {
+      await rts('rts.decide', { genomeHash, level, decision: 'skip', reason: 'no replay corpus or engine snapshot in this test' });
+    }
+    for (const panel of ['training', 'holdout', 'full-regression'] as const) {
+      const key: EvaluationKey = {
+        ...screened, fidelity: 'L4', engineMode: 'official', candidateCommit: tip, panel, maps: panel === 'holdout' ? ['hidden'] : ['m1'],
+      };
+      await rts('rts.request', { key, budget: { matches: plannedMatches(key), wallClockMs: 1_000 }, reason: panel });
+      await settleNext((claimed) => ({
+        ...wins(claimed),
+        checks: claimed.panel === 'full-regression' ? [{ name: 'complete-ai', passed: true, detail: '' }] : [],
+      }));
+    }
+
+    expect(await rts('rts.gate', gateFor(tip))).toMatchObject({ ready: true, blocks: [] });
+    const promoted = await rts<{ promoted: boolean; snapshot: ReleaseSnapshot }>('rts.promote', { ...gateFor(tip), notes: 'K1' });
+    expect(promoted).toMatchObject({ promoted: true, snapshot: { genomeHash, candidateCommit: tip, missions: ['M1', 'M2', 'M3'] } });
+    expect(await rts('rts.promote', gateFor(tip))).toMatchObject({ snapshot: { snapshotId: promoted.snapshot.snapshotId } });
+    await expect(rts('rts.rollback', { reason: 'test' })).rejects.toThrow(/no earlier snapshot/);
+
+    await writeFile(join(repo, 'README.md'), '# moved\n');
+    await git('commit', '-am', 'base moved');
+    const moved = await rts<{ blocks: { reason: string }[] }>('rts.gate', gateFor(await git('rev-parse', 'HEAD')));
+    expect(moved.blocks.map((item) => item.reason)).toContain('evidence-stale');
+  }, 60_000);
+
+  it('reads results only from the results directory', async () => {
+    await writeFile(join(repo, 'outside.json'), '{}');
+    await mkdir(store.abs(RTS_RESULTS_DIR), { recursive: true });
+    await symlink(join(repo, 'outside.json'), store.abs(join(RTS_RESULTS_DIR, 'link.json')));
+    const lease = { jobId: 'a'.repeat(64), leaseId: 'lease' };
+    await expect(rts('rts.settle', { ...lease, resultsFile: '../../../outside.json' })).rejects.toThrow(/outside/);
+    await expect(rts('rts.settle', { ...lease, resultsFile: 'link.json' })).rejects.toThrow(/outside/);
+    await expect(rts('rts.settle', { ...lease, resultsFile: 'missing.json' })).rejects.toThrow(/does not exist/);
+  });
+});

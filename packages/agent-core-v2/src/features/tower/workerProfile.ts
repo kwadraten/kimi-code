@@ -34,7 +34,7 @@ const TOWER_WORKER_TOOLS = [
   'mcp__*',
 ] as const;
 
-const CODER_ROLE =
+export const TOWER_EXECUTION_LAYER =
   `${TASK_AGENT_ROLE_PREFIX}\n\n` +
   'Your final message is the entire handoff. ' +
   'Make it technically complete: what you changed and why, the path of every file you touched, ' +
@@ -42,7 +42,9 @@ const CODER_ROLE =
   'or worth follow-up. If you are stopped before finishing, the parent receives only what ' +
   'you have written so far, so keep the handoff current.';
 
-const TOWER_WORKER_ROLE = `${CODER_ROLE}\n\n${TOWER_WORKER_ROLE_OVERLAY.trim()}`;
+export const TOWER_PROTOCOL_LAYER = TOWER_WORKER_ROLE_OVERLAY.trim();
+
+export const TOWER_WORKER_ROLE = `${TOWER_EXECUTION_LAYER}\n\n${TOWER_PROTOCOL_LAYER}`;
 
 export const TOWER_WORKER_PROFILE_DEF: AgentProfile = normalizeAgentProfile({
   name: TOWER_WORKER_PROFILE,
