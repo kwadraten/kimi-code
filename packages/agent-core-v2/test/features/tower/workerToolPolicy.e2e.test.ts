@@ -15,8 +15,10 @@ import { IAgentToolExecutorService } from '#/agent/toolExecutor/toolExecutor';
 import { IEventBus } from '#/app/event/eventBus';
 import { IFlagService } from '#/app/flag/flag';
 import { TowerStore, WORKTREES_DIR } from '#/features/tower/protocol/index';
+import { composeRtsLayers, CORE_DISCIPLINES_PROMPT } from '#/features/tower/rts/prompts/index';
 import { IAgentTowerService, TOWER_FLAG_ID } from '#/features/tower/tower';
 import { _setTowerFeatureAssembledForTests } from '#/features/tower/towerFeature';
+import { TOWER_WORKER_ROLE } from '#/features/tower/workerProfile';
 import { TaskTerminatedNotice } from '#/features/task/agent/taskOps';
 import type { AgentTaskInfo } from '#/features/task/agent/types';
 import { createAgentAwaitingClose } from '#/session/agentLifecycle/createAwaitingClose';
@@ -150,12 +152,12 @@ async function withTowerSession(
   }
 }
 
-async function spawnWorker(session: TowerSession, name: string): Promise<string> {
+async function spawnWorker(session: TowerSession, name: string, role?: string): Promise<string> {
   const output = await runMainTool(
     session.agent,
     'TowerExec',
     {
-      code: `const r = await tower.spawn({ name: ${JSON.stringify(name)}, kind: 'worker', mission_id: ${JSON.stringify(session.missionId)} }); if (!r.detached) throw new Error(JSON.stringify(r)); console.log('detached=true');`,
+      code: `const r = await tower.spawn({ name: ${JSON.stringify(name)}, kind: 'worker', mission_id: ${JSON.stringify(session.missionId)}${role === undefined ? '' : `, role: ${JSON.stringify(role)}`} }); if (!r.detached) throw new Error(JSON.stringify(r)); console.log('detached=true');`,
     },
     `spawn-${name}`,
   );
@@ -328,6 +330,55 @@ describe('tower worker tool policy inheritance', () => {
       const toolResults = workerRequests.flatMap((r) => r.texts('tool')).join('\n');
       expect(toolResults).not.toContain(DISABLED_BASH);
       expect(await pathExists(bashMarker), toolResults).toBe(true);
+    });
+  }, 90_000);
+
+  it('sends the core disciplines in the system prompt of an RTS worker and keeps them after a rebuild', async (context) => {
+    await withTowerSession(context, async (session) => {
+      const { agent, model } = session;
+      model.lane('subagent').script(
+        call('CronList', {}, { id: 'rts-cron', invalid: true }),
+        call('TowerExec', { code: "console.log(JSON.stringify(await tower.rts.status()))" }, { id: 'rts-status' }),
+        say('done'),
+      );
+
+      const workerAgentId = await spawnWorker(session, 'w-rts', 'strategy');
+      await waitForWorkerDone(session, workerAgentId);
+
+      const requests = model.requests('subagent');
+      const layers = composeRtsLayers({ role: 'strategy', profile: 'claude-inspired-v1', version: '1' });
+      for (const request of requests) {
+        expect(request.view.system).toContain(TOWER_WORKER_ROLE);
+        expect(request.view.system).toContain(layers);
+        expect(request.view.system.split(CORE_DISCIPLINES_PROMPT)).toHaveLength(2);
+      }
+      expect(requests[0]!.view.tools.map((tool) => tool.name)).not.toContain('CronList');
+      expect(requests.flatMap((request) => request.texts('tool')).join('\n')).toContain('"openIssues":[]');
+
+      const main = await runMainTool(agent, 'TowerExec', {
+        code: 'await tower.rts.budget({ matches: 8, wallClockMs: 1000 }); console.log(JSON.stringify(await tower.rts.status()));',
+      }, 'main-rts');
+      expect(main).toContain('"limitMatches":8');
+      expect(main).toContain('"scenario":"same-session"');
+
+      const lifecycle = agent.get(IAgentLifecycleService);
+      const meta = (await agent.get(ISessionMetadata).read()).agents?.[workerAgentId];
+      await lifecycle.removeById!(workerAgentId);
+      await createAgentAwaitingClose(lifecycle, { agentId: workerAgentId, labels: meta?.labels });
+      const rebuilt = lifecycle.handleOf(workerAgentId)!.accessor.get(IAgentLoopService);
+      expect(rebuilt.data().systemPrompt).toContain(layers);
+      expect(rebuilt.data().disallowedTools).toContain('CronList');
+    });
+  }, 90_000);
+
+  it('sends the original prompt to a worker without a role', async (context) => {
+    await withTowerSession(context, async (session) => {
+      session.model.lane('subagent').script(say('done'));
+      await waitForWorkerDone(session, await spawnWorker(session, 'w-plain'));
+
+      const [request] = session.model.requests('subagent');
+      expect(request!.view.system).toContain(TOWER_WORKER_ROLE);
+      expect(request!.view.system).not.toContain(CORE_DISCIPLINES_PROMPT);
     });
   }, 90_000);
 });

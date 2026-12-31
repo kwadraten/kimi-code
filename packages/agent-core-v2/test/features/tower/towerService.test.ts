@@ -5222,6 +5222,26 @@ describe('AgentTowerService', () => {
       expect(permissionGateRan).toBe(false);
     });
 
+    it.each([
+      'rm -rf .tower/rts',
+      'rm -f .tower/rts/registry.json',
+      'rm .tower/rts/prompts/a.md',
+    ])('vetoes "%s" on the RTS registry', async (command) => {
+      ix.get(IAgentTowerService);
+
+      const decision = await fire(bashHookContext(command));
+
+      expect(vetoOf(decision)?.output).toContain('RTS research registry');
+      expect(permissionGateRan).toBe(false);
+    });
+
+    it('allows removing one RTS result file, but not the results directory', async () => {
+      ix.get(IAgentTowerService);
+
+      expect(await fire(bashHookContext('rm .tower/rts/results/run-1.json'))).toBeUndefined();
+      expect(vetoOf(await fire(bashHookContext('rm -rf .tower/rts/results')))?.isError).toBe(true);
+    });
+
     it('vetoes recursive rm of the main checkout root (an ancestor of .tower)', async () => {
       ix.get(IAgentTowerService);
 
