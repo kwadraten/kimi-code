@@ -102,7 +102,7 @@ update_channel = "stable"
 - **Highest priority**: a managed value overrides user `config.toml` and the CLI `KIMI_CODE_UPDATE_CHANNEL` environment variable (the environment variable itself accepts only `"latest"` and `"canary"`).
 - **No automatic downgrade**: after a device enters the `"stable"` channel, if its installed version is newer than or equal to the stable pointer, the client waits until the stable channel publishes a newer version instead of downgrading automatically.
 - **Unpublished pointer**: if the `"stable"` channel pointer has not been published yet (HTTP 404), clients treat it as no available update instead of reporting a check error or falling back to `"latest"`.
-- **Scope**: the CLI (startup update checks, background installs, `kimi upgrade`) and Desktop (update checks on packaged latest builds and the forced-upgrade dialog) both read the merged value through the standard configuration interfaces. Desktop Canary and Preview builds keep their build-defined behavior.
+- **Scope**: the CLI (startup update checks, background installs, `kimi upgrade`) reads the merged value through the standard configuration interfaces.
 - **Forced upgrades**: the cloud `client_upgrade_policy` can configure `channels.stable.cli_min_version` / `channels.stable.desktop_min_version` separately for the stable channel. When unset, stable devices do not fall back to the global minimum version and are not forced to upgrade. The CLI starts from the policy it fetched last and refreshes it in the background, so a newly published minimum version takes effect on the next launch. The CLI waits for this request when the device has no policy fetched from the same service within the last 7 days.
 
 ### Managed hooks (`[[hooks]]`)
@@ -366,7 +366,7 @@ To confirm whether a policy is active or why an action was blocked:
 
 - **Block messages**: all runtime rejections start with `Blocked by managed policy:` followed by the reason (for example `model is pinned to "ACME Final K2" (org-final-model)` — when a `display_name` is configured, both the display name and the alias are shown — or `tool "..." is disabled`).
 - **Configuration inspection**: `config.inspect` (or `GET /api/v1/config`) exposes `managedValue` per section so you can tell which values came from the managed layer.
-- **Diagnostics**: `GET /api/v1/config` returns active diagnostics in its optional `warnings` field (such as skipped untrusted files or ignored unknown `policy.toml` keys). Desktop App and Web surface these as bottom-right `Configuration warning` toasts on startup and hot reload (deduplicated while active; re-shown if they clear and recur). TUI shows them in the transcript and CLI `-p` writes them to stderr. `ManagedPolicyService` also exposes `loadedFiles`, `skippedFiles`, `pinnedKeys`, and `diagnostics`.
+- **Diagnostics**: `GET /api/v1/config` returns active diagnostics in its optional `warnings` field (such as skipped untrusted files or ignored unknown `policy.toml` keys). Web surfaces these as bottom-right `Configuration warning` toasts on startup and hot reload (deduplicated while active; re-shown if they clear and recur). TUI shows them in the transcript and CLI `-p` writes them to stderr. `ManagedPolicyService` also exposes `loadedFiles`, `skippedFiles`, `pinnedKeys`, and `diagnostics`.
 
 ## Test bundle
 

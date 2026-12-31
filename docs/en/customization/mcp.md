@@ -80,7 +80,7 @@ Only a full user or organization-managed server entry can enable this setting. A
 
 Pass static credentials with `headers` or `bearerTokenEnvVar`. For OAuth, run `/mcp-config login <server-name>` to authorize in the browser.
 
-After you approve an MCP authentication tool call in chat, you still need to confirm access on the provider's website: the desktop app opens your system browser, and the web UI shows an **Open authorization page** button in the chat card. If the browser does not open or you close the tab, click the same button to continue without resending the message.
+After you approve an MCP authentication tool call in chat, you still need to confirm access on the provider's website: the web UI shows an **Open authorization page** button in the chat card. If the browser does not open or you close the tab, click the same button to continue without resending the message.
 
 ## Workspace trust
 

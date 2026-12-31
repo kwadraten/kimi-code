@@ -144,9 +144,9 @@ Set `KIMI_CODE_AGENT_SWARM_MAX_CONCURRENCY` to a positive integer to cap how man
 
 In the TUI, updates appear in the `Updates` panel above the input box, grouped by agent. Press `Ctrl+N` (or click the panel in fullscreen mode) to browse them. The panel folds when the turn ends and resets for the next main-agent turn.
 
-In the desktop app and the web UI (`kimi web`), each update appears in the conversation as a progress row showing its title; click it to read the message.
+In the web UI (`kimi web`), each update appears in the conversation as a progress row showing its title; click it to read the message.
 
-The feature is experimental and off by default across surfaces, with separate profile buckets so CLI (`kimi` and `kimi web`) and Desktop toggles do not overwrite each other: in the TUI or `kimi web`, enable **NotifyUser tool** / **Progress updates** in `/lab` or Settings > Lab, set `[experimental.cli] notify_user = true` in `config.toml`, or set `KIMI_CODE_EXPERIMENTAL_NOTIFY_USER=1`; in the desktop app, enable **Progress updates** in Settings > Lab or set `[experimental.desktop] notify_user = true` in `config.toml`. Changes apply to sessions created afterwards; sessions created while it is disabled have neither the tool nor its prompt guidance.
+The feature is experimental and off by default: in the TUI or `kimi web`, enable **NotifyUser tool** / **Progress updates** in `/lab` or Settings > Lab, set `[experimental.cli] notify_user = true` in `config.toml`, or set `KIMI_CODE_EXPERIMENTAL_NOTIFY_USER=1`. Changes apply to sessions created afterwards; sessions created while it is disabled have neither the tool nor its prompt guidance.
 
 Existing sessions keep their notification tool availability and prompt unchanged, including after reopening. Turning the feature off hides the progress UI; any existing `NotifyUser` calls finish normally and report that the update was not displayed. Turning it back on restores display for sessions that already have the tool. If a session was created with the feature disabled, start a new session to use updates.
 

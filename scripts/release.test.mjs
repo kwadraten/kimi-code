@@ -8,16 +8,14 @@ import { fileURLToPath } from 'node:url';
 
 import { parse } from 'yaml';
 
-const desktop = true;
 const releaseScript = fileURLToPath(new URL('./release.mjs', import.meta.url));
 const versionScript = fileURLToPath(new URL('./version-release.mjs', import.meta.url));
 const dirs = [];
 const sha = 'a'.repeat(40);
 const otherSha = 'b'.repeat(40);
 const branch = 'release/test';
-const name = desktop ? 'kimi-code-app' : '@moonshot-ai/kimi-code';
-const path = desktop ? 'apps/desktop' : 'apps/kimi-code';
-const tag = desktop ? `kimi-code-desktop@1.0.1` : `${name}@1.0.1`;
+const name = 'kimi-code-app';
+const path = 'apps/desktop';
 
 function fixture(overrides = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'release-test-'));
@@ -26,7 +24,7 @@ function fixture(overrides = {}) {
   mkdirSync(join(dir, '.changeset'));
   mkdirSync(join(dir, 'bin'));
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'release-fixture', private: true }));
-  const pkg = { name, version: '1.0.1', private: desktop };
+  const pkg = { name, version: '1.0.1', private: true };
   writeFileSync(join(dir, path, 'package.json'), JSON.stringify(pkg));
   writeFileSync(join(dir, path, 'CHANGELOG.md'), '# Changelog\n\n## 1.0.1\n\nFix a bug.\n\n## 1.0.0\n\nOld notes.\n');
   writeFileSync(join(dir, '.changeset/README.md'), '# Changesets');
@@ -119,40 +117,16 @@ test('rejects an old plan and unconsumed changesets', () => {
   writeFileSync(join(f.dir, '.changeset/fix.md'), '---\n---\n');
   assert.match(run(f, 'check').stderr, /Unconsumed changesets/);
   rmSync(join(f.dir, '.changeset/fix.md'));
-  writeFileSync(join(f.dir, path, 'package.json'), JSON.stringify({ name, version: '1.0.2', private: desktop }));
+  writeFileSync(join(f.dir, path, 'package.json'), JSON.stringify({ name, version: '1.0.2', private: true }));
   assert.match(run(f, 'check').stderr, /no longer matches/);
   const next = fixture();
   assert.match(run(next, 'check', { GITHUB_REF: 'refs/heads/release/next', GITHUB_REF_NAME: 'release/next' }).stderr, /version PR/);
 });
 
 void test('release plan checks do not depend on a separate CI run', () => {
-  const f = fixture({ tags: { [tag]: sha } });
+  const f = fixture();
   assert.equal(run(f, 'check').status, 0);
   assert.equal(f.state().calls.some(args => args[1]?.includes('/actions/workflows/')), false);
-});
-
-test('API failure and existing tags on another commit stop publication', () => {
-  assert.match(run(fixture({ apiError: true }), 'prepare').stderr, /Forbidden/);
-  assert.match(run(fixture({ tags: { [tag]: otherSha } }), 'prepare').stderr, /another commit/);
-});
-
-test('prepares a draft and retries an interrupted release from the same SHA', () => {
-  const f = fixture();
-  assert.equal(run(f, 'prepare').status, 0);
-  assert.equal(f.state().tags[tag], sha);
-  assert.equal(f.state().releases[tag].draft, true);
-  assert.equal(f.state().releases[tag].title, 'Kimi Code Desktop 1.0.1');
-  assert.match(f.state().releases[tag].notes, /Fix a bug/);
-  assert.ok(f.state().releases[tag].notes.includes(`/releases/download/${tag}/Windows-Bash-Sources.tar`));
-  assert.doesNotMatch(f.state().releases[tag].notes, /Old notes/);
-  assert.match(readFileSync(join(f.dir, 'output'), 'utf8'), /build=true/);
-  assert.equal(run(f, 'prepare').status, 0);
-  assert.equal(f.state().calls.filter(x => x[0] === 'release' && x[1] === 'create').length, 1);
-  assert.equal(run(f, 'finish').status, 0);
-  assert.equal(f.state().releases[tag].draft, false);
-  writeFileSync(join(f.dir, 'output'), '');
-  assert.equal(run(f, 'prepare').status, 0);
-  assert.match(readFileSync(join(f.dir, 'output'), 'utf8'), /build=false/);
 });
 
 function addCliToPlan(f) {
@@ -187,6 +161,10 @@ void test('CLI draft release is prepared from the release tag and changelog with
   const moved = fixture({ tags: { [releaseTag]: otherSha } });
   addCliToPlan(moved);
   assert.match(run(moved, 'prepare-cli', { RELEASE_TAG: releaseTag }).stderr, /another commit/);
+
+  const forbidden = fixture({ apiError: true });
+  addCliToPlan(forbidden);
+  assert.match(run(forbidden, 'prepare-cli', { RELEASE_TAG: releaseTag }).stderr, /Forbidden/);
 });
 
 void test('native asset recovery checks the draft release assets on the release tag without requiring npm first', () => {
@@ -234,7 +212,7 @@ process.exit(9);
   assert.match(check().stderr, /Missing tag/);
 });
 
-void test('desktop only defers pnpm cache writes for a new CLI release, not a previously tagged version', () => {
+void test('only defers pnpm cache writes for a new CLI release, not a previously tagged version', () => {
   const f = fixture();
   const git = (...args) => {
     const result = spawnSync('git', args, { cwd: f.dir, encoding: 'utf8' });
@@ -462,7 +440,7 @@ test('version command records the consumed changesets and changed package versio
   const plan = JSON.parse(readFileSync(join(f.dir, '.changeset/release-plan.json'), 'utf8'));
   assert.equal(plan.branch, branch);
   assert.deepEqual(plan.changesets, ['fix.md']);
-  assert.deepEqual(plan.packages, [{ name, path, version: '1.0.2', private: desktop }]);
+  assert.deepEqual(plan.packages, [{ name, path, version: '1.0.2', private: true }]);
 });
 
 test('a later version PR retains earlier packages from the same release cycle', () => {
@@ -477,7 +455,7 @@ test('a later version PR retains earlier packages from the same release cycle', 
   const result = spawnSync(process.execPath, [versionScript], { cwd: f.dir, env: f.env, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   const next = JSON.parse(readFileSync(planFile, 'utf8'));
-  assert.deepEqual(next.packages, [{ name, path, version: '1.0.2', private: desktop }, earlier]);
+  assert.deepEqual(next.packages, [{ name, path, version: '1.0.2', private: true }, earlier]);
   assert.deepEqual(next.changesets, ['fix.md', 'earlier.md']);
 });
 
@@ -493,29 +471,24 @@ test('the next release cycle discards the old package plan', () => {
   assert.deepEqual(next.changesets, ['fix.md']);
 });
 
-void test('skips desktop publication when the plan has no desktop package', () => {
-  const f = fixture();
-  mkdirSync(join(f.dir, 'packages/sdk'), { recursive: true });
-  writeFileSync(join(f.dir, 'packages/sdk/package.json'), JSON.stringify({ name: '@example/sdk', version: '2.0.0' }));
-  writeFileSync(join(f.dir, '.changeset/release-plan.json'), JSON.stringify({
-    branch,
-    packages: [{ name: '@example/sdk', path: 'packages/sdk', version: '2.0.0', private: false }],
-  }));
-  assert.equal(run(f, 'check').status, 0);
-  assert.equal(run(f, 'prepare').status, 0);
-  assert.match(readFileSync(join(f.dir, 'output'), 'utf8'), /build=false/);
-  assert.equal(run(f, 'finish').status, 0);
-  assert.deepEqual(f.state().tags, {});
-  assert.deepEqual(f.state().releases, {});
-});
-
 test('publishes the triggering commit without querying CI runs', () => {
   const f = fixture();
-  for (const command of ['check', 'prepare', 'finish']) {
-    const result = run(f, command);
+  const { cli } = addCliToPlan(f);
+  const releaseTag = `${cli.name}@${cli.version}`;
+  for (const command of ['check', 'prepare-cli']) {
+    const result = run(f, command, { RELEASE_TAG: releaseTag });
     assert.equal(result.status, 0, result.stderr);
   }
-  assert.equal(f.state().tags[tag], sha);
-  assert.equal(f.state().releases[tag].draft, false);
+  assert.equal(f.state().tags[releaseTag], sha);
   assert.equal(f.state().calls.some(args => args[1]?.includes('/actions/workflows/')), false);
+});
+
+test('the web interface package never gets a tag or a release of its own', () => {
+  const f = fixture();
+  assert.equal(run(f, 'check').status, 0);
+  for (const command of ['prepare', 'finish']) {
+    assert.match(run(f, command).stderr, /Unknown release command/);
+  }
+  assert.deepEqual(f.state().tags, {});
+  assert.deepEqual(f.state().releases, {});
 });

@@ -18,7 +18,7 @@ TOML field names always use snake_case, for example `default_model` and `max_con
 
 ### When a section is invalid
 
-If a section fails validation, for example `rules` under `[permission]` is a string instead of a list of rules, Kimi Code ignores what that whole section now says and keeps running. Which values apply depends on when the section broke: if it was already invalid at startup, the section uses its defaults; if you break a section that was valid while Kimi Code is running, it keeps using the last valid version of that section until you fix the file. After a restart, a section that is still invalid uses its defaults. A warning names the section and the key at fault, such as `Ignored invalid config section [permission]: rules[0]: Invalid input: expected object, received string`. The terminal UI prints it in the conversation at startup and when you break the file while it is running; the desktop app and the web UI show it as a notice that stays until you close it; with `kimi acp`, your editor shows it in each session.
+If a section fails validation, for example `rules` under `[permission]` is a string instead of a list of rules, Kimi Code ignores what that whole section now says and keeps running. Which values apply depends on when the section broke: if it was already invalid at startup, the section uses its defaults; if you break a section that was valid while Kimi Code is running, it keeps using the last valid version of that section until you fix the file. After a restart, a section that is still invalid uses its defaults. A warning names the section and the key at fault, such as `Ignored invalid config section [permission]: rules[0]: Invalid input: expected object, received string`. The terminal UI prints it in the conversation at startup and when you break the file while it is running; the web UI shows it as a notice that stays until you close it; with `kimi acp`, your editor shows it in each session.
 
 ## Complete example
 
@@ -105,17 +105,17 @@ Fields in the config file fall into two categories: **top-level scalars** that d
 | `extra_skill_dirs` | `array<string>` | — | Extra skill search directories, layered on top of the default directories |
 | `extra_agent_dirs` | `array<string>` | — | Extra custom agent search directories, layered on top of the default directories |
 | `builtin_product_skills` | `boolean` | `true` | Whether the built-in skills that document Kimi Code itself are offered to the model |
-| `cloud_instructions` | `boolean` | `true` | Whether the main agent, on a Kimi Code model you are signed in to in the CLI or the desktop app, uses built-in instructions tuned for that model and delivered from the cloud in place of the bundled ones when such instructions exist; set to `false` to always use the bundled instructions. A `SYSTEM.md` or agent file that does not reference `${base_prompt}` keeps its own text either way |
+| `cloud_instructions` | `boolean` | `true` | Whether the main agent, on a Kimi Code model you are signed in to in the CLI, uses built-in instructions tuned for that model and delivered from the cloud in place of the bundled ones when such instructions exist; set to `false` to always use the bundled instructions. A `SYSTEM.md` or agent file that does not reference `${base_prompt}` keeps its own text either way |
 | `telemetry` | `boolean` | `true` | Whether anonymous telemetry is enabled; disabled only when explicitly set to `false` |
 | `auto_session_title` | `boolean` | `true` | Whether clients may automatically generate session titles; disabled only when explicitly set to `false` |
-| `disable_feedback_survey` | `boolean` | `false` | Turn off the occasional session rating prompt in the CLI and the desktop app |
+| `disable_feedback_survey` | `boolean` | `false` | Turn off the occasional session rating prompt in the CLI |
 | `update_channel` | `"latest" \| "canary" \| "stable"` | — | Update channel; `stable` receives verified releases on a slower cadence and never downgrades automatically when the installed version is newer |
 | [`providers`](#providers) | `table` | `{}` | API provider table |
 | [`models`](#models) | `table` | — | Model alias table |
 | [`thinking`](#thinking) | `table` | — | Default parameters for Thinking mode |
 | [`loop_control`](#loop-control) | `table` | — | Agent loop control parameters |
 | [`auto_review`](#auto-review) | `table` | — | Experimental LLM review in Ask When Needed and Never Ask modes |
-| [`prompt_prediction`](#prompt-prediction) | `table` | `{ enabled: true }` (TUI / web / desktop only) | Next-prompt suggestions shown as an input-box placeholder |
+| [`prompt_prediction`](#prompt-prediction) | `table` | `{ enabled: true }` (TUI / web only) | Next-prompt suggestions shown as an input-box placeholder |
 | [`task`](#task) | `table` | — | Background task and Tower agent runtime parameters; `background` is the legacy section name |
 | [`tools`](#tools) | `table` | — | Global tool switch |
 | [`skills`](#skills) | `table` | — | Disable Skills by name or path |
@@ -134,7 +134,7 @@ Each entry in the `providers` table defines an API provider, keyed by a unique n
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `type` | `string` | Yes | Provider type: `kimi`, `anthropic`, `openai`, `openai_responses`, `bedrock`, `google-genai`, `vertexai` |
-| `display_name` | `string` | No | Name shown in the desktop app, Web, TUI and VS Code; the key is shown when unset. Renaming a provider in the desktop settings changes only this name, so the key and the model aliases stay the same |
+| `display_name` | `string` | No | Name shown in Web, TUI and VS Code; the key is shown when unset. Renaming a provider in the Web settings changes only this name, so the key and the model aliases stay the same |
 | `api_key` | `string` | No | API key, written in plain text in the config file |
 | `api_key_env` | `string` | No | Name of a shell environment variable to read the API key from instead of storing it in the config file; re-read on every request. Mutually exclusive with `api_key` and `oauth`; an unset or empty variable fails the request with an error naming the variable |
 | `base_url` | `string` | No | API base URL |
@@ -157,7 +157,7 @@ Priority: `api_key` or `api_key_env` (mutually exclusive alternatives — set ex
 
 ## `provider_registries`
 
-Each entry describes one custom registry (an `api.json` document listing several providers) imported with `kimi provider add`, the TUI or the desktop settings. The import creates the entry and points every provider it lists at it through `registry`. The registry key here is the one that counts, so rotating it once updates every provider of the registry. Importing, refreshing and changing the key in the desktop settings also copy the same key onto each provider's `api_key` (or `api_key_env`) for older versions that have not been upgraded; the current version ignores that copy, so editing it by hand has no effect.
+Each entry describes one custom registry (an `api.json` document listing several providers) imported with `kimi provider add`, the TUI or the Web settings. The import creates the entry and points every provider it lists at it through `registry`. The registry key here is the one that counts, so rotating it once updates every provider of the registry. Importing, refreshing and changing the key in the Web settings also copy the same key onto each provider's `api_key` (or `api_key_env`) for older versions that have not been upgraded; the current version ignores that copy, so editing it by hand has no effect.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -177,7 +177,7 @@ base_url = "https://llm.corp.example.com/openai/v1"
 registry = "llm-corp-example-com"
 ```
 
-The entry id is derived from the registry host. Deleting one provider of a registry in the desktop settings adds it to `exclude`; deleting its last provider, or choosing **Remove api.json source**, removes the whole entry together with its providers. Configurations written by earlier versions, where each imported provider carried its own `api_key` and a `source` table, are migrated to this layout automatically on the next startup or refresh. Earlier versions cannot read the migrated layout; after downgrading, import the registry again.
+The entry id is derived from the registry host. Deleting one provider of a registry in the Web settings adds it to `exclude`; deleting its last provider, or choosing **Remove api.json source**, removes the whole entry together with its providers. Configurations written by earlier versions, where each imported provider carried its own `api_key` and a `source` table, are migrated to this layout automatically on the next startup or refresh. Earlier versions cannot read the migrated layout; after downgrading, import the registry again.
 
 ## `models`
 
@@ -272,11 +272,11 @@ rule = "Prefer lightweight models for routine search and summaries, and higher-t
 "kimi-code/kimi-for-coding-highspeed" = "Fast, good for small edits and summaries."
 ```
 
-Pool aliases and `providers` reference the current provider and `[models]` configuration: if a provider is later deleted or logged out, or its refreshed model list no longer contains an alias listed in `models`, sessions still start and the main agent keeps working, but every spawn that binds the broken alias fails with a configuration error naming it; when it is the only candidate, that is every spawn. Fix or remove the entry to recover. The `[secondary_model]` section itself is never rewritten automatically. In the Desktop or Web settings, a model that no longer resolves is marked Unavailable and a deleted provider stays listed under Available models, so either can be removed there.
+Pool aliases and `providers` reference the current provider and `[models]` configuration: if a provider is later deleted or logged out, or its refreshed model list no longer contains an alias listed in `models`, sessions still start and the main agent keeps working, but every spawn that binds the broken alias fails with a configuration error naming it; when it is the only candidate, that is every spawn. Fix or remove the entry to recover. The `[secondary_model]` section itself is never rewritten automatically. In the Web settings, a model that no longer resolves is marked Unavailable and a deleted provider stays listed under Available models, so either can be removed there.
 
 In the interactive TUI, the [`/secondary-model`](../reference/slash-commands.md) command (alias `/subagent-model`) makes subagents use a single model: run it with no argument or a model alias to open the model selector; picking a model sets `[secondary_model.models]` to that model alone and removes the other candidates (with their descriptions), `providers`, and `follow_main`. The picked model's own description and effort and the `rule` are kept. When several candidates are configured, the selector title warns that picking one replaces the candidate pool, and Esc cancels. Run `/secondary-model follow` (synonyms `reset`, `clear`, `off`) to clear the section and follow the primary model.
 
-In Desktop or Web settings under "Agent & Sessions → Subagents", the "Available models" multi-select lets you check "Follow current session" (which maps to `follow_main`) together with concrete models. Each provider group also has an "All models" option: checking it adds the provider's current and future refreshed models to the candidates and checks every model in that group. You can still edit a row's description and thinking effort (saved as an override in `models`); unchecking "All models" removes all models in that provider group. Removing one model of an "All models" provider (with a confirmation prompt when removing from the list below for a multi-model provider) turns the provider checkbox indeterminate and keeps its other models selected individually with their descriptions and efforts, while models the provider adds later are no longer included automatically. Each concrete model row lets you pick the effective thinking effort (models without Thinking support show "Thinking not supported"; single-effort models show a static effort label; a row without its own effort shows the model's own default). Removing a model or a provider group takes effect immediately and removes its descriptions with it; removing the last concrete model from the list below switches back to following the current session only and keeps an existing rule, while inside the dropdown you can uncheck every item before picking new candidates (pressing Esc or leaving the tab while nothing is checked discards the empty state and keeps the previous selection). Description and rule edits are saved when the editor loses focus or the settings close; press Esc or click Cancel to discard them. The peer "Model selection rule" card is always visible and editable, so you can add, click to edit, or clear the rule at any time; the rule takes effect when at least two candidates are selected (including "Follow current session" plus one concrete model). When SSH hosts are configured, the section notes that these settings apply to projects on this machine only. Changes take effect immediately for the next spawn in the current session, with no restart needed.
+In Web settings under "Agent & Sessions → Subagents", the "Available models" multi-select lets you check "Follow current session" (which maps to `follow_main`) together with concrete models. Each provider group also has an "All models" option: checking it adds the provider's current and future refreshed models to the candidates and checks every model in that group. You can still edit a row's description and thinking effort (saved as an override in `models`); unchecking "All models" removes all models in that provider group. Removing one model of an "All models" provider (with a confirmation prompt when removing from the list below for a multi-model provider) turns the provider checkbox indeterminate and keeps its other models selected individually with their descriptions and efforts, while models the provider adds later are no longer included automatically. Each concrete model row lets you pick the effective thinking effort (models without Thinking support show "Thinking not supported"; single-effort models show a static effort label; a row without its own effort shows the model's own default). Removing a model or a provider group takes effect immediately and removes its descriptions with it; removing the last concrete model from the list below switches back to following the current session only and keeps an existing rule, while inside the dropdown you can uncheck every item before picking new candidates (pressing Esc or leaving the tab while nothing is checked discards the empty state and keeps the previous selection). Description and rule edits are saved when the editor loses focus or the settings close; press Esc or click Cancel to discard them. The peer "Model selection rule" card is always visible and editable, so you can add, click to edit, or clear the rule at any time; the rule takes effect when at least two candidates are selected (including "Follow current session" plus one concrete model). When SSH hosts are configured, the section notes that these settings apply to projects on this machine only. Changes take effect immediately for the next spawn in the current session, with no restart needed.
 
 Once a pool is configured, subagents only run on the candidates: when there is only one effective candidate, new subagents bind that model automatically, and the system reminder only tells the main agent which model that is (with its description and effort) without asking for `model`; when there are two or more candidates, the available models are injected into context via a system reminder and the main agent must name one through the `model` parameter of `Agent`, `AgentSwarm` (with `items`), and Tower's `tower.spawn` (inside `TowerExec`, for workers) for every new subagent (Tower reviewers may omit `model` and then inherit Tower's current model). In the system reminder, `follow_main` is listed as the `inherit` entry (naming the main agent's current model), per-entry efforts are marked `[effort: ...]`, and `rule` is appended under `Selection rule:`, keeping tool definitions static when `[secondary_model]` changes mid-session. Pool keys can only reference configured [`[models]`](#models) entries. The `kimi-code/*` aliases below are provisioned by `/login`:
 
@@ -347,7 +347,7 @@ Configuration errors fail loudly instead of falling back silently. They do not b
 - The reserved alias `inherit` becomes a pool candidate (written in `models` or expanded from `providers`).
 - `follow_main` is not enabled and `models` and `providers` expand to zero candidates (for example, every selected provider currently has no configured models); the error names any `providers` entry that is not a configured provider.
 
-Every spawn checks the current configuration, so an edit made mid-session applies from the next spawn. A `providers` entry that is not a configured provider is otherwise skipped; in the Desktop or Web settings it stays listed under Available models so it can be unchecked.
+Every spawn checks the current configuration, so an edit made mid-session applies from the next spawn. A `providers` entry that is not a configured provider is otherwise skipped; in the Web settings it stays listed under Available models so it can be unchecked.
 :::
 
 ## `model_overrides`
@@ -414,7 +414,7 @@ Retries only apply to transient failures: connection errors, timeouts, HTTP 429 
 
 ## `auto_review`
 
-`auto_review` configures experimental tool approval review for `Bash` and MCP tool calls in Ask When Needed and Never Ask modes. It is disabled by default. Set `KIMI_CODE_EXPERIMENTAL_AUTO_REVIEW=1`, set `auto_review = true` under `[experimental.cli]` / `[experimental.desktop]`, or turn on **Tool approval review** in `/lab` or Settings > Lab to enable it.
+`auto_review` configures experimental tool approval review for `Bash` and MCP tool calls in Ask When Needed and Never Ask modes. It is disabled by default. Set `KIMI_CODE_EXPERIMENTAL_AUTO_REVIEW=1`, set `auto_review = true` under `[experimental.cli]`, or turn on **Tool approval review** in `/lab` or Settings > Lab to enable it.
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -422,7 +422,7 @@ Retries only apply to transient failures: connection errors, timeouts, HTTP 429 
 | `effort` | `string` | — | Thinking effort for review requests; must be an effort the review model supports, or a configuration error is reported |
 | `timeout_ms` | `integer` | `30000` | Review deadline in milliseconds, from `1000` to `120000` |
 
-When no explicit permission rule applies, [trusted read-only MCP tools](../customization/mcp.md#trusting-read-only-tools) skip model review. The built-in desktop browser also skips review for device profiles, browser and tab state, and page text, element, and visual snapshots. Navigation, clicks, typing, uploads, browsing history, and download records still go through review.
+When no explicit permission rule applies, [trusted read-only MCP tools](../customization/mcp.md#trusting-read-only-tools) skip model review. The built-in browser also skips review for device profiles, browser and tab state, and page text, element, and visual snapshots. Navigation, clicks, typing, uploads, browsing history, and download records still go through review.
 
 Only `Bash` and MCP tool calls that no explicit rule approves and static analysis cannot prove safe are reviewed, including unmatched dangerous commands and ordinary write commands; other built-in tools such as `Edit` and `Write` skip review and keep the current permission mode's static result. Calls approved by your `allow` rules, approved for this session, allowed by organization-managed policy, or statically proven read-only `Bash` commands run directly without built-in guard prompts or review. Organization-managed `ask` rules always prompt you directly and are never delegated to the reviewer. Your explicit `ask` rules also prompt you directly in Ask When Needed mode (even for dangerous commands); in Never Ask mode they are delegated to the reviewer instead. A reviewer `allow` lets the call run, and a reviewer `deny` rejects the call without running in both Ask When Needed and Never Ask modes so the main agent can continue. A reviewer `escalate` (when user intent or action scope is ambiguous), a configuration or authentication error, or a review model blocked by [managed policy](./managed-policy.md) asks for your confirmation in Ask When Needed mode; in Never Ask mode the tool returns an error without running so the main agent can choose a safer alternative or ask in its reply. If the review times out, Kimi Code silently falls back to each mode's normal permission handling (for example, `kimi -p` runs the call as usual); if the reviewer is temporarily unavailable due to rate limits, service errors, invalid output, or a request that exceeds the model window, Kimi Code shows a warning and falls back to each mode's normal permission handling.
 
@@ -438,7 +438,7 @@ timeout_ms = 30000
 
 ## `prompt_prediction`
 
-`prompt_prediction` controls next-prompt suggestions after a main agent turn completes normally (shown as a placeholder in an empty input box). It is enabled by default only in the TUI, desktop app, and web UI. Over ACP (`kimi acp`) and in the VS Code extension, it is disabled by default because those clients do not display suggestions yet; set `enabled = true` explicitly to opt in. In the TUI press `Tab` or `→` to insert a suggestion; in the desktop app and web UI you can also toggle it under **Settings > Agent & Sessions > Composer** (same setting, applied immediately). Non-interactive mode (`kimi -p`) and cancelled, failed, or blocked turns do not produce suggestions.
+`prompt_prediction` controls next-prompt suggestions after a main agent turn completes normally (shown as a placeholder in an empty input box). It is enabled by default only in the TUI and web UI. Over ACP (`kimi acp`) and in the VS Code extension, it is disabled by default because those clients do not display suggestions yet; set `enabled = true` explicitly to opt in. In the TUI press `Tab` or `→` to insert a suggestion; in the web UI you can also toggle it under **Settings > Agent & Sessions > Composer** (same setting, applied immediately). Non-interactive mode (`kimi -p`) and cancelled, failed, or blocked turns do not produce suggestions.
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -654,10 +654,10 @@ Changes take effect on `/reload`; a running TUI does not show a startup trust pr
 
 ## `experimental`
 
-`experimental` stores persistent overrides for Beta and Experimental features, isolated by host profile so CLI and Desktop toggles do not overwrite each other:
+`experimental` stores persistent overrides for Beta and Experimental features, isolated by host profile:
 
 - `[experimental.cli]` — shared by the CLI TUI (`kimi`), `kimi web`, and `kimi rc`.
-- `[experimental.desktop]` — shared by the Kimi Code desktop app and its Remote Control web session.
+- `[experimental.desktop]` — read by the official Kimi Code desktop app when it uses the same `config.toml`. This repository does not build that app, and `kimi` and `kimi web` ignore this table.
 
 Within either sub-table, `beta = true` enables all `Beta`-stage features for that profile without overwriting individual boolean entries; `Experimental`-stage features must be enabled individually.
 
@@ -666,10 +666,6 @@ Within either sub-table, `beta = true` enables all `Beta`-stage features for tha
 beta = true
 notify_user = true
 tower = true
-
-[experimental.desktop]
-beta = false
-notify_user = true
 ```
 
 ## `services`

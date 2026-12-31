@@ -10,8 +10,6 @@ import { registerAcpCommand } from './sub/acp';
 import { registerDoctorCommand } from './sub/doctor';
 import { registerExportCommand } from './sub/export';
 import { registerForkCommand } from './sub/fork';
-import { registerAppCommand } from './sub/app';
-import { registerInstallDesktopCommand } from './sub/install-desktop';
 import { registerLoginCommand } from './sub/login';
 import { registerProviderCommand } from './sub/provider';
 import { registerSessionCommand } from './sub/session';
@@ -159,8 +157,6 @@ export function createProgram(
   registerLoginCommand(program);
   registerDoctorCommand(program);
   registerVisCommand(program);
-  registerInstallDesktopCommand(program);
-  registerAppCommand(program);
   registerMigrateCommand(program, onMigrate);
   registerImportSessionsCommand(program);
   program

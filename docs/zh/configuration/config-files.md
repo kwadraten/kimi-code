@@ -18,7 +18,7 @@ TOML 字段名一律用下划线（snake_case），如 `default_model`、`max_co
 
 ### 某一段写错时
 
-某一段校验不通过时（例如 `[permission]` 下的 `rules` 写成了字符串，而不是规则列表），Kimi Code 会忽略这一段现在写的内容，照常运行。这时生效的是哪套值，取决于这一段是什么时候写错的：启动时就已经写错的，这一段用默认值；运行中把原本合法的一段改错的，继续沿用这一段上一次合法的内容，直到你改好文件。重启之后，仍然写错的段会改用默认值。同时给出一条警告，写明是哪一段、哪个键出错，例如 `Ignored invalid config section [permission]: rules[0]: Invalid input: expected object, received string`。终端界面在启动时、以及运行中把文件改错时，把警告显示在对话里；桌面端和 Web 界面显示一条提示，直到你手动关掉；使用 `kimi acp` 时，编辑器在每个会话里显示。
+某一段校验不通过时（例如 `[permission]` 下的 `rules` 写成了字符串，而不是规则列表），Kimi Code 会忽略这一段现在写的内容，照常运行。这时生效的是哪套值，取决于这一段是什么时候写错的：启动时就已经写错的，这一段用默认值；运行中把原本合法的一段改错的，继续沿用这一段上一次合法的内容，直到你改好文件。重启之后，仍然写错的段会改用默认值。同时给出一条警告，写明是哪一段、哪个键出错，例如 `Ignored invalid config section [permission]: rules[0]: Invalid input: expected object, received string`。终端界面在启动时、以及运行中把文件改错时，把警告显示在对话里；Web 界面显示一条提示，直到你手动关掉；使用 `kimi acp` 时，编辑器在每个会话里显示。
 
 ## 完整示例
 
@@ -105,17 +105,17 @@ timeout = 5
 | `extra_skill_dirs` | `array<string>` | — | 额外 Skill 搜索目录，叠加到默认目录之上 |
 | `extra_agent_dirs` | `array<string>` | — | 额外自定义 Agent 搜索目录，叠加到默认目录之上 |
 | `builtin_product_skills` | `boolean` | `true` | 是否向模型提供介绍 Kimi Code 自身的内置 Skills |
-| `cloud_instructions` | `boolean` | `true` | 在 CLI 或桌面端使用已登录的 Kimi Code 模型时，如果云端为该模型下发了调优过的内置指令，main agent 是否用它替代打包的内置指令；设为 `false` 则始终使用打包的指令。未引用 `${base_prompt}` 的 `SYSTEM.md` 或 Agent 文件始终使用自己的正文 |
+| `cloud_instructions` | `boolean` | `true` | 在 CLI 使用已登录的 Kimi Code 模型时，如果云端为该模型下发了调优过的内置指令，main agent 是否用它替代打包的内置指令；设为 `false` 则始终使用打包的指令。未引用 `${base_prompt}` 的 `SYSTEM.md` 或 Agent 文件始终使用自己的正文 |
 | `telemetry` | `boolean` | `true` | 是否启用匿名遥测；显式设为 `false` 时关闭 |
 | `auto_session_title` | `boolean` | `true` | 是否允许客户端自动生成会话标题；显式设为 `false` 时关闭 |
-| `disable_feedback_survey` | `boolean` | `false` | 关闭 CLI 和桌面端偶尔出现的会话评分提示 |
+| `disable_feedback_survey` | `boolean` | `false` | 关闭 CLI 偶尔出现的会话评分提示 |
 | `update_channel` | `"latest" \| "canary" \| "stable"` | — | 更新渠道；`stable` 只以较低频率接收经过验证的正式版，本地版本更高时不自动降级 |
 | [`providers`](#providers) | `table` | `{}` | API 供应商表 |
 | [`models`](#models) | `table` | — | 模型别名表 |
 | [`thinking`](#thinking) | `table` | — | 思考模式默认参数 |
 | [`loop_control`](#loop-control) | `table` | — | Agent 循环控制参数 |
 | [`auto_review`](#auto-review) | `table` | — | “Ask When Needed”和“Never Ask”模式下的实验性 LLM 复核 |
-| [`prompt_prediction`](#prompt-prediction) | `table` | `{ enabled: true }`（仅 TUI / Web / 桌面端默认开启） | 下一条提示词预测（空输入框中的占位建议） |
+| [`prompt_prediction`](#prompt-prediction) | `table` | `{ enabled: true }`（仅 TUI / Web 默认开启） | 下一条提示词预测（空输入框中的占位建议） |
 | [`task`](#task) | `table` | — | 后台任务与 Tower Agent 运行参数；`background` 为 legacy 配置节名称 |
 | [`tools`](#tools) | `table` | — | 全局工具开关 |
 | [`skills`](#skills) | `table` | — | 按名称或路径禁用 Skill |
@@ -134,7 +134,7 @@ timeout = 5
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `type` | `string` | 是 | 供应商类型：`kimi`、`anthropic`、`openai`、`openai_responses`、`bedrock`、`google-genai`、`vertexai` |
-| `display_name` | `string` | 否 | 在桌面端、Web、TUI 和 VS Code 中显示的名称，未设时显示 key。在桌面端设置里给供应商改名只会修改它，key 和模型别名保持不变 |
+| `display_name` | `string` | 否 | 在 Web、TUI 和 VS Code 中显示的名称，未设时显示 key。在 Web 设置里给供应商改名只会修改它，key 和模型别名保持不变 |
 | `api_key` | `string` | 否 | API 密钥，明文写在配置文件里 |
 | `api_key_env` | `string` | 否 | 指定一个 shell 环境变量名，从该变量读取 API 密钥，密钥不写入配置文件；每次请求时读取。与 `api_key`、`oauth` 互斥；变量未设置或为空时请求报错并指明变量名 |
 | `base_url` | `string` | 否 | API 基础 URL |
@@ -157,7 +157,7 @@ KIMI_BASE_URL = "https://api.moonshot.ai/v1"
 
 ## `provider_registries`
 
-每一项对应一个通过 `kimi provider add`、TUI 或桌面端设置导入的自定义 registry（列出多个供应商的 `api.json` 文档，下文称 api.json 源）。导入时创建这一项，并让它列出的每个供应商通过 `registry` 指向它。源的密钥以这里为准：轮换一次，源下所有供应商同时生效。导入、刷新和在桌面端设置里改密钥时，还会把同一把密钥复制到每个供应商的 `api_key`（或 `api_key_env`），供尚未升级的旧版本读取；当前版本忽略这份副本，手动修改它不会生效。
+每一项对应一个通过 `kimi provider add`、TUI 或 Web 设置导入的自定义 registry（列出多个供应商的 `api.json` 文档，下文称 api.json 源）。导入时创建这一项，并让它列出的每个供应商通过 `registry` 指向它。源的密钥以这里为准：轮换一次，源下所有供应商同时生效。导入、刷新和在 Web 设置里改密钥时，还会把同一把密钥复制到每个供应商的 `api_key`（或 `api_key_env`），供尚未升级的旧版本读取；当前版本忽略这份副本，手动修改它不会生效。
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
@@ -177,7 +177,7 @@ base_url = "https://llm.corp.example.com/openai/v1"
 registry = "llm-corp-example-com"
 ```
 
-条目的 id 由源的域名生成。在桌面端设置里删除源中的某一个供应商时，它会被记进 `exclude`；删除源里最后一个供应商，或者选择 **移除 api.json 源**，会把整个条目连同它下面的供应商一起删掉。旧版本写下的配置（每个导入的供应商各自带 `api_key` 和 `source` 子表）会在下次启动或刷新时自动迁移成这种结构。旧版本读不了迁移后的结构，降级后需要重新导入一次。
+条目的 id 由源的域名生成。在 Web 设置里删除源中的某一个供应商时，它会被记进 `exclude`；删除源里最后一个供应商，或者选择 **移除 api.json 源**，会把整个条目连同它下面的供应商一起删掉。旧版本写下的配置（每个导入的供应商各自带 `api_key` 和 `source` 子表）会在下次启动或刷新时自动迁移成这种结构。旧版本读不了迁移后的结构，降级后需要重新导入一次。
 
 ## `models`
 
@@ -272,11 +272,11 @@ rule = "常规检索与总结优先使用轻量模型，复杂任务使用高阶
 "kimi-code/kimi-for-coding-highspeed" = "速度快，适合小改动与总结。"
 ```
 
-池别名和 `providers` 引用的是供应商与 `[models]` 的当前配置：如果之后删除供应商、登出账号，或其刷新后的模型列表不再包含 `models` 中列出的某个别名，会话仍可正常启动，main agent 不受影响，但每次绑定到该别名的派生都会报出指明失效别名的配置错误；它是唯一候选时，所有派生都会失败。修正或移除对应条目即可恢复。系统不会自动改写 `[secondary_model]` 节。在桌面端或 Web 设置页中，无法解析的模型会标注“不可用”，已删除的供应商仍列在“候选模型”中，可以直接在那里移除。
+池别名和 `providers` 引用的是供应商与 `[models]` 的当前配置：如果之后删除供应商、登出账号，或其刷新后的模型列表不再包含 `models` 中列出的某个别名，会话仍可正常启动，main agent 不受影响，但每次绑定到该别名的派生都会报出指明失效别名的配置错误；它是唯一候选时，所有派生都会失败。修正或移除对应条目即可恢复。系统不会自动改写 `[secondary_model]` 节。在 Web 设置页中，无法解析的模型会标注“不可用”，已删除的供应商仍列在“候选模型”中，可以直接在那里移除。
 
 在交互式 TUI 中，可以用 [`/secondary-model`](../reference/slash-commands.md) 命令（别名 `/subagent-model`）让 subagent 只用一个模型：不带参数或传入模型别名时打开模型选择器，选择后将 `[secondary_model.models]` 设为仅含该模型，并移除其他候选（连同它们的描述）、`providers` 和 `follow_main`；所选模型已有的描述与档位以及 `rule` 会保留。已有多个候选时，选择器标题会提示选择后将替换现有候选池，按 Esc 可取消。`/secondary-model follow`（同义词 `reset`、`clear`、`off`）清空本节并恢复跟随主模型。
 
-在桌面端或 Web 设置页的“智能体与会话 → 子智能体”下，“候选模型”多选框支持同时勾选“跟随当前会话”（对应 `follow_main`）和多个具体模型。每个供应商分组下还有“全部模型”选项：勾选后该供应商当前及后续刷新的模型都会加入候选，组内模型自动勾选；仍可单独编辑描述和思考强度（写入 `models` 覆盖），取消“全部模型”时移除该供应商下的全部已选模型。在下拉框或下方列表中移除整组选中的某个模型时（从下方列表移除有多个模型的整组中的某一项前会先弹出确认），该供应商不再整组选中（复选框转为半选态），其余模型改为单独选中并保留已有的描述和档位，此后该供应商新增的模型不再自动加入。已选模型逐行展示，可为每个具体模型选择实际生效的思考强度（不支持思考的模型标注“不支持思考”；仅单一固定档位的模型直接显示档位文本；未单独设置时显示模型自己的默认档位）。移除模型或整组供应商立即生效，其描述随之移除；在下方列表中移除最后一个具体模型后回到仅跟随当前会话（已有的规则会保留），而在下拉框内可先取消全部勾选再勾选新候选（未选任何项时按 Esc 或切走页面将放弃清空并保留原选择）。描述和规则的修改在编辑框失去焦点或关闭设置时自动保存，按 Esc 或点“取消”放弃。平级的“模型选择规则”卡片始终显示且可编辑，可添加、点击文本或按钮修改、清空规则；规则在实际候选模型不少于 2 个（含“跟随当前会话 + 1 个具体模型”）时生效。配置了 SSH 主机时，该区块会注明这些设置仅对本机项目生效。所有修改实时生效，当前会话下一次派生即按新配置执行，无需重启会话。
+在 Web 设置页的“智能体与会话 → 子智能体”下，“候选模型”多选框支持同时勾选“跟随当前会话”（对应 `follow_main`）和多个具体模型。每个供应商分组下还有“全部模型”选项：勾选后该供应商当前及后续刷新的模型都会加入候选，组内模型自动勾选；仍可单独编辑描述和思考强度（写入 `models` 覆盖），取消“全部模型”时移除该供应商下的全部已选模型。在下拉框或下方列表中移除整组选中的某个模型时（从下方列表移除有多个模型的整组中的某一项前会先弹出确认），该供应商不再整组选中（复选框转为半选态），其余模型改为单独选中并保留已有的描述和档位，此后该供应商新增的模型不再自动加入。已选模型逐行展示，可为每个具体模型选择实际生效的思考强度（不支持思考的模型标注“不支持思考”；仅单一固定档位的模型直接显示档位文本；未单独设置时显示模型自己的默认档位）。移除模型或整组供应商立即生效，其描述随之移除；在下方列表中移除最后一个具体模型后回到仅跟随当前会话（已有的规则会保留），而在下拉框内可先取消全部勾选再勾选新候选（未选任何项时按 Esc 或切走页面将放弃清空并保留原选择）。描述和规则的修改在编辑框失去焦点或关闭设置时自动保存，按 Esc 或点“取消”放弃。平级的“模型选择规则”卡片始终显示且可编辑，可添加、点击文本或按钮修改、清空规则；规则在实际候选模型不少于 2 个（含“跟随当前会话 + 1 个具体模型”）时生效。配置了 SSH 主机时，该区块会注明这些设置仅对本机项目生效。所有修改实时生效，当前会话下一次派生即按新配置执行，无需重启会话。
 
 配置模型池后，subagent 只会运行在候选模型上：当实际候选只有 1 个时，新的 subagent 自动绑定到该模型，系统提醒只把这个模型及其描述、档位告知 main agent，不要求传 `model`；当实际候选有 2 个及以上时，可选模型列表通过系统提醒注入上下文，main agent 每次派生新的 subagent 都必须通过 `Agent`、`AgentSwarm`（带 `items` 时）和 Tower 的 `tower.spawn`（在 `TowerExec` 内，用于 worker）的 `model` 参数指定其中一个（Tower 的 reviewer 可以省略 `model`，此时继承 Tower 当前模型）。系统提醒中 `follow_main` 列为 `inherit` 一条（注明当前主模型），条目档位标注 `[effort: ...]`，`rule` 附在 `Selection rule:` 之后，因此会话运行中修改 `[secondary_model]` 不会改变工具定义。池 key 只能引用已配置的 [`[models]`](#models) 条目。下面的 `kimi-code/*` 别名由 `/login` 自动提供：
 
@@ -346,7 +346,7 @@ k3-max = "同一模型的 max 思考强度。适合最难的子任务。"
 - 保留别名 `inherit` 成了池中候选（写在 `models` 里，或由 `providers` 展开得到）。
 - 未开启 `follow_main`，且 `models`、`providers` 展开后没有任何可用候选（例如所选供应商当前都没有配置模型）；`providers` 中有未配置的供应商时，报错会点名该供应商。
 
-每次派生都按当前配置检查，因此会话运行中修改的配置从下一次派生起生效。除上述情况外，`providers` 中未配置的供应商会被跳过；在桌面端或 Web 设置页中，它仍列在“候选模型”中，可以直接取消勾选。
+每次派生都按当前配置检查，因此会话运行中修改的配置从下一次派生起生效。除上述情况外，`providers` 中未配置的供应商会被跳过；在 Web 设置页中，它仍列在“候选模型”中，可以直接取消勾选。
 :::
 
 ## `model_overrides`
@@ -413,7 +413,7 @@ Anthropic 官方 SDK 会拒绝预计生成时间超过 10 分钟的非流式请�
 
 ## `auto_review`
 
-`auto_review` 配置“Ask When Needed”和“Never Ask”模式下对 `Bash` 和 MCP 工具调用的实验性工具审批复核，默认关闭。设置 `KIMI_CODE_EXPERIMENTAL_AUTO_REVIEW=1`、在 `[experimental.cli]` / `[experimental.desktop]` 下设置 `auto_review = true`，或在 `/lab` 与设置 > 实验室中开启**工具审批复核**即可启用。
+`auto_review` 配置“Ask When Needed”和“Never Ask”模式下对 `Bash` 和 MCP 工具调用的实验性工具审批复核，默认关闭。设置 `KIMI_CODE_EXPERIMENTAL_AUTO_REVIEW=1`、在 `[experimental.cli]` 下设置 `auto_review = true`，或在 `/lab` 与设置 > 实验室中开启**工具审批复核**即可启用。
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -421,7 +421,7 @@ Anthropic 官方 SDK 会拒绝预计生成时间超过 10 分钟的非流式请�
 | `effort` | `string` | — | 复核请求的思考强度，必须是复核模型支持的档位，否则报配置错误 |
 | `timeout_ms` | `integer` | `30000` | 复核截止时间（毫秒），范围 `1000` 到 `120000` |
 
-未命中显式权限规则时，[受信的只读 MCP 工具](../customization/mcp.md#信任工具的只读声明)会跳过模型复核。桌面端内置浏览器查询设备预设、浏览器和标签页状态，以及获取页面文本、元素和截图时也会跳过复核。导航、点击、输入、上传、查询浏览历史和下载记录仍会复核。
+未命中显式权限规则时，[受信的只读 MCP 工具](../customization/mcp.md#信任工具的只读声明)会跳过模型复核。内置浏览器查询设备预设、浏览器和标签页状态，以及获取页面文本、元素和截图时也会跳过复核。导航、点击、输入、上传、查询浏览历史和下载记录仍会复核。
 
 只复核 `Bash` 和 MCP 工具调用中、未被显式规则放行且静态分析无法确认安全的调用（包括未命中规则的危险命令和普通写命令）；`Edit`、`Write` 等其他内置工具不参与复核，沿用当前权限模式的静态结果。你配置的 `allow` 规则、本会话已批准的调用、组织受管策略（managed policy）中的 `allow` 规则，以及静态可确认只读的 `Bash` 命令会直接放行，不再触发内置护栏或复核。组织受管策略中的 `ask` 规则始终直接请你确认，不交给复核模型；你显式配置的 `ask` 规则在“Ask When Needed”模式下同样直接请你确认（即使命中危险命令），在“Never Ask”模式下则交给复核模型审查。复核结果为 `allow` 时直接执行；为 `deny` 时在“Ask When Needed”和“Never Ask”模式下均直接拒绝执行并返回错误，交由主 Agent 继续处理；为 `escalate`（用户指令范围有歧义或动作影响难以单凭上下文定性）、配置或鉴权错误，或复核模型被[受管策略](./managed-policy.md)禁止时，“Ask When Needed”模式转人工确认，“Never Ask”模式不执行工具并返回错误，引导主 Agent 优先改用更收敛的安全做法或在回复中向你确认。如果复核超时，Kimi Code 会静默回退到各模式原有的审批规则（例如 `kimi -p` 按原有规则直接放行）；如果因限流、服务异常、返回格式非法或请求超出模型窗口而暂时不可用，则会提示警告并回退到各模式原有的审批规则。
 
@@ -437,7 +437,7 @@ timeout_ms = 30000
 
 ## `prompt_prediction`
 
-`prompt_prediction` 控制主 Agent 正常完成回合后的下一条提示词预测（显示为空输入框的占位建议），仅在 TUI、桌面端和 Web UI 中默认开启。通过 ACP（`kimi acp`）或在 VS Code 扩展中使用时，由于客户端尚未展示预测建议，默认不发起预测；如需开启，可显式设置 `enabled = true`。TUI 中按 `Tab` 或 `→` 填入建议；桌面端和 Web UI 也可以在 **设置 > 智能体与会话 > 输入框** 中开关（对应同一个配置项，修改后立即生效）。非交互模式（`kimi -p`）、已取消、失败或阻塞的回合不会生成预测。
+`prompt_prediction` 控制主 Agent 正常完成回合后的下一条提示词预测（显示为空输入框的占位建议），仅在 TUI 和 Web UI 中默认开启。通过 ACP（`kimi acp`）或在 VS Code 扩展中使用时，由于客户端尚未展示预测建议，默认不发起预测；如需开启，可显式设置 `enabled = true`。TUI 中按 `Tab` 或 `→` 填入建议；Web UI 也可以在 **设置 > 智能体与会话 > 输入框** 中开关（对应同一个配置项，修改后立即生效）。非交互模式（`kimi -p`）、已取消、失败或阻塞的回合不会生成预测。
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -653,10 +653,10 @@ require_trust = false
 
 ## `experimental`
 
-`experimental` 存放 Beta 与实验性功能的持久化开关，按宿主档案拆分为两个互不干扰的子表：
+`experimental` 存放 Beta 与实验性功能的持久化开关，按宿主档案拆分：
 
 - `[experimental.cli]` — 由 CLI 终端（`kimi`）、`kimi web` 和 `kimi rc` 共享。
-- `[experimental.desktop]` — 由 Kimi Code 桌面端及其开启的 Remote Control 网页端共享。
+- `[experimental.desktop]` — 官方 Kimi Code 桌面端使用同一份 `config.toml` 时读取。本仓库不构建桌面端，`kimi` 和 `kimi web` 会忽略这张表。
 
 在任一子表中，`beta = true` 会启用该档案下的全部 `Beta` 阶段功能，且不会覆盖子功能的单项配置；`Experimental`（实验性）阶段功能需逐项单独开启。
 
@@ -665,10 +665,6 @@ require_trust = false
 beta = true
 notify_user = true
 tower = true
-
-[experimental.desktop]
-beta = false
-notify_user = true
 ```
 
 ## `services`

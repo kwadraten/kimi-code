@@ -557,16 +557,6 @@ export const BUILTIN_SLASH_COMMANDS = [
     availability: 'always',
   },
   {
-    name: 'desktop',
-    aliases: ['install-desktop'],
-    description: {
-      en: 'Open the Kimi Code desktop app page in your browser',
-      zh: '在浏览器中打开 Kimi Code 桌面端页面',
-    },
-    priority: 40,
-    availability: 'always',
-  },
-  {
     name: 'remote-control',
     aliases: ['rc'],
     description: {

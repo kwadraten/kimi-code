@@ -1067,11 +1067,6 @@ sources:
     reason: Copies the last reply to the clipboard.
 
   - kind: command
-    name: desktop
-    affects: request
-    entries: [F1]
-
-  - kind: command
     name: editor
     affects: nothing
     reason: Opens an external editor to write the prompt; what it produces is sent as an ordinary prompt.

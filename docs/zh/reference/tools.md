@@ -144,9 +144,9 @@ swarm mode 开启期间，`AgentSwarm` 会自动放行。权限规则只能按�
 
 在 TUI 中，更新按 Agent 分组显示在输入框上方的 `Updates` 面板里。按 `Ctrl+N`（全屏模式下也可以单击面板）浏览更新。面板在回合结束后折叠，并在下一次 main agent 回合开始时重置。
 
-在桌面端和 Web UI（`kimi web`）中，每条更新以进展行的形式出现在对话里，显示其标题，点击可展开阅读正文。
+在 Web UI（`kimi web`）中，每条更新以进展行的形式出现在对话里，显示其标题，点击可展开阅读正文。
 
-该功能在各端均为实验性功能且默认关闭，并按宿主档案分开保存开关状态（`kimi` 与 `kimi web` 共用 `[experimental.cli]`，桌面端使用 `[experimental.desktop]`），互不覆盖：在 TUI 或 `kimi web` 中，可在 `/lab` 或设置 > 实验室中打开 **NotifyUser tool** / **进展更新**、在 `config.toml` 中写入 `[experimental.cli] notify_user = true`，或设置 `KIMI_CODE_EXPERIMENTAL_NOTIFY_USER=1`；在桌面端中，可在设置 > 实验室中打开 **进展更新**，或在 `config.toml` 中写入 `[experimental.desktop] notify_user = true`。更改仅对之后新建的会话生效；关闭状态下创建的会话不会提供该工具，也不会包含相关提示词指导。
+该功能为实验性功能，默认关闭：在 TUI 或 `kimi web` 中，可在 `/lab` 或设置 > 实验室中打开 **NotifyUser tool** / **进展更新**、在 `config.toml` 中写入 `[experimental.cli] notify_user = true`，或设置 `KIMI_CODE_EXPERIMENTAL_NOTIFY_USER=1`。更改仅对之后新建的会话生效；关闭状态下创建的会话不会提供该工具，也不会包含相关提示词指导。
 
 已有会话的通知工具可用性和提示词保持不变，重新打开会话后也一样。关闭功能会隐藏进展展示；已有的 `NotifyUser` 调用仍正常结束，并返回更新未展示的说明。重新开启后，已具有该工具的会话恢复展示；如果会话是在关闭状态下创建的，需要新建会话才能使用进展更新。
 
