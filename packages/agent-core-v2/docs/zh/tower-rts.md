@@ -20,17 +20,20 @@
 | `registry.ts`、`registryState.ts` | 带锁和修订号的存储及其 schema |
 | `runner.ts` | 评测 job：去重、租约、预算台账、重试 |
 | `statistics.ts`、`aresAdapter.ts` | 配对差值、序贯停止、逐次减半，以及导入 Ares 结果行 |
-| `l0.ts`、`genetic.ts`、`kernel.ts` | 结构检查与修复、遗传 actor、K0 参考内核 |
+| `l0.ts`、`genetic.ts` | 结构检查与修复、遗传 actor |
+| `execution.ts`、`kernel.ts`、`conformance.ts` | 方法在运行时的含义、K0 参考内核，以及用同一套规则检查真实 bot 的 trace |
+| `issues.ts` | 哪些问题会阻止完成或升级，以及谁可以关闭它们 |
+| `engineModes.ts` | 快速引擎模式能否使用、能用于什么 |
 | `releaseGate.ts` | 发布检查和不可变快照 |
-| `recovery.ts` | 中断后如何处理每个 agent |
-| `experiment.ts` | 提示词 A/B 实验的分组 |
+| `recovery.ts`、`continuity.ts` | 中断后如何处理每个 agent，以及哪些派生和恢复会被拒绝 |
+| `experiment.ts` | 提示词 A/B 实验的条件、预算和比较 |
 | `service.ts`、`rts-api.md` | `TowerExec` 的 `tower.rts.*` 方法及其说明 |
 
 ## 提示词
 
-RTS worker 的 system prompt 按以下顺序组合：Tower 执行层和协议层、核心规范、提示词包、角色。mission 内容和 Tower 的补充说明在后面的第一条用户消息中，并以优先级说明结尾。`prompt_profile` 可选 `claude-inspired-v1`（默认）或 `tower-core`，后者是不含提示词包的对照组。每次运行实际使用的提示词层和任务说明按哈希保存在 `.tower/rts/prompts/`，registry 的 `runs` 记录这些哈希、模型和 thinking 级别。
+RTS worker 的 system prompt 按以下顺序组合：Tower 执行层和协议层、核心规范、提示词包、角色。mission 内容和 Tower 的补充说明在后面的第一条用户消息中，并以优先级说明结尾。`prompt_profile` 可选 `claude-inspired-v1`（默认）或 `tower-core`，后者是不含提示词包的对照组。每次运行实际使用的提示词层和任务说明按哈希保存在 `.tower/rts/prompts/`，registry 的 `runs` 记录这些哈希、模型、实际生效的 thinking 级别、工具和接口版本。worker 完成时，Tower 会补上运行时统计的 token 用量。
 
-修改提示词时，请在 `prompts/index.ts` 中提升版本，不要直接改已发布的版本，否则以前的运行无法复现。
+修改提示词时，请在 `prompts/index.ts` 中新增版本，不要直接改已发布的版本，否则以前的运行无法复现。`prompt_version` 可以用旧版本派生 worker，每个已发布版本的文本都由快照测试固定。
 
 ## 消息
 
@@ -45,14 +48,24 @@ job ID 是评测键的哈希，评测键包括 genome、方法库、转换集、
 | 级别 | 能证明什么 |
 | --- | --- |
 | L0 | 结构合法，不进行对局 |
-| L1 | 重放已记录的状态时，行为发生了变化 |
-| L2 | 在抽象模型或近似引擎上的初筛 |
-| L3 | 从同一个引擎快照分支 |
+| L1 | 用基线和候选分别重放已记录的状态，指令发生了变化；只有检查通过的结果会被拒绝 |
+| L2 | 在抽象模型或已通过校准的近似引擎上的初筛 |
+| L3 | 从同一个引擎 checkpoint 分支 |
 | L4 | 仅限正式引擎，也是唯一能支持发布的级别 |
+
+每份证据都绑定候选 commit、构建、方法库、转换集、接口版本和引擎版本。发布门禁对 L1 至 L4 都检查这项绑定，遗传 actor 也只读取绑定相同的训练证据，并按排名从最优前沿中抽取亲本。
 
 统计方法遵循 Ares 使用的定义：按地图、阵营、对手和 seed 配对；区间按 seed 聚类；序贯判定使用 empirical Bernstein 界。Ares 采用 GPL-3.0，因此这里根据定义重新实现。
 
 默认发布策略（64 个 seed 聚类、alpha 0.05、最差对手不低于 -0.1、无效格不超过 2%、决策耗时 p95 为 200 ms、不允许超时）只是起点，尚未用真实对局校准。可以传入 `policy` 覆盖。
+
+## 方法的运行时含义
+
+`execution.ts` 用一个状态机处理资源、所有权、前置条件、持续条件、中断点、退出状态、桥接和到达状态。`kernel.ts` 用它规划，`conformance.ts` 用它检查 trace，因此两者不会产生偏差。`rts.conform` 检查真实 bot 导出的 trace。发布门禁要求同一构建有一份无违规的 trace，并且用到所选的每个方法和转换。
+
+## 提示词实验
+
+`rts.experiment` 固定实验条件，`rts.compare` 评判各次运行。A 组是 `tower-core`，B 组是 `claude-inspired-v1`。模型、thinking 级别、工具、提示词、token 和对局数都从 registry 读取，不采用调用方填写的值。固定对局预算和固定 token 预算分开报告。
 
 ## 恢复
 
@@ -67,6 +80,14 @@ agent ID 只在一个会话内唯一，因此用会话加 agent ID 来标识一�
 | Tower 状态丢失 | 核对 Git、日志和 registry，不虚构完成记录 |
 | 用户停止了 agent | 询问用户，之后的会话也一样 |
 
+对于带角色的 agent，其中三条规则由代码强制执行，不只写在提示词里：
+
+- reviewer 永远不会被恢复。
+- 用户停止的 agent，在用户再次发送消息之前，既不能恢复，也不能由别的 agent 替代。代码无法判断那条消息是否同意恢复，因此提示词仍要求先询问用户。
+- 一个 mission 不会有两个同时存活的 worker。这包括在已有 worker 运行时恢复另一个，以及两次派生同时准备的情况。
+
+不带角色的 agent 行为与以前相同。
+
 ## 基线
 
 | 来源 | commit | 许可证 | 用途 |
@@ -77,6 +98,6 @@ agent ID 只在一个会话内唯一，因此用会话加 agent ID 来标识一�
 
 ## 不包含的内容
 
-- 引擎工作：性能分析、Exact Fast 与 Approx Fast 模式、引擎 checkpoint。发布门禁只接受正式引擎的 L4 结果，因此快速模式不能支持发布。
-- 游戏 bot。`kernel.ts` 是一个小型参考实现，定义 genome 如何分解、转换如何触发、replay 如何校验。bot 需要在自己的运行时中实现相同语义。
-- 实验结果。目前还没有用本模块跑过对局、提示词实验或 K1 发布。
+- 引擎工作：性能分析、Exact Fast 与 Approx Fast 模式、引擎 checkpoint。`rts.qualify` 只评判这些模式的测量结果。发布门禁只接受正式引擎的 L4 结果，因此快速模式不能支持发布。
+- 游戏 bot。`kernel.ts` 是一个小型参考实现。bot 需要在自己的运行时中实现相同语义，并用 trace 证明。
+- 实验结果。目前还没有用本模块跑过对局、提示词实验或 K1 发布。[审计文档](tower-rts-audit.md)列出了已验证和受阻的内容。

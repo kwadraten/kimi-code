@@ -991,9 +991,12 @@ export class TowerStore {
   async registerSpawnedAgent(
     entry: TowerRosterEntry,
     mission?: { readonly id: string; readonly owner: string },
+    refuse?: (current: TowerState) => string | undefined,
   ): Promise<void> {
     await this.withStateLock(async () => {
       const state = await this.load();
+      const refusal = refuse?.(state);
+      if (refusal !== undefined) throw new TowerProtocolError(refusal);
       this.registerAgentLocked(entry, state);
       if (mission === undefined) {
         await this.save(state);

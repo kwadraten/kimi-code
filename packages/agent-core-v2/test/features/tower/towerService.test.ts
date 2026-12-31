@@ -4901,6 +4901,66 @@ describe('AgentTowerService', () => {
       expect(formatDenyMessage).toHaveBeenCalledTimes(1);
     });
 
+    describe('research workers', () => {
+      const RESUME = { resume: 'agent-r1', run_in_background: true, prompt: 'go on', description: 'resume r1' };
+      const register = (override: Partial<Parameters<TowerStore['registerAgent']>[0]>) =>
+        new TowerStore(repo).registerAgent({
+          name: 'r1', kind: 'worker', agentId: 'agent-r1', sessionId: 'session-main', missionId: 'M2', worktree: 'wt-2',
+          role: 'strategy', spawnedAt: new Date().toISOString(), ...override,
+        });
+      const running = (...ids: string[]) =>
+        ix.stub(IAgentToolExecutorService, {
+          ...ix.get(IAgentToolExecutorService),
+          handlers: () =>
+            ids.map((id) => ({
+              snapshot: () => ({ taskId: `task-${id}`, detached: true, status: 'running', timing: { execute: { startedAt: 0, endedAt: null } }, fields: { task: { kind: 'agent', agentId: id } } }),
+            })),
+        } as unknown as IAgentToolExecutorService);
+
+      it('resumes the same agent while nobody else works on its mission', async () => {
+        await register({});
+        await ix.get(IAgentTowerService).enter();
+        expect(await fire(agentHookContext(RESUME))).toBeUndefined();
+      });
+
+      it('never resumes a reviewer', async () => {
+        await register({ kind: 'reviewer', role: 'reviewer', reviewMissionId: 'M2', missionId: undefined, worktree: undefined });
+        await ix.get(IAgentTowerService).enter();
+        expect(vetoOf(await fire(agentHookContext(RESUME)))?.output).toContain('one-shot');
+      });
+
+      it.each([
+        { role: 'strategy', answer: 'worker "r2" (agent_id: agent-r2) is running' },
+        { role: undefined, answer: 'resumed' },
+      ])('a worker with role $role resumed beside a live one on its mission', async ({ role, answer }) => {
+        await register({ role });
+        await register({ name: 'r2', agentId: 'agent-r2' });
+        running('agent-r2');
+        await ix.get(IAgentTowerService).enter();
+        const veto = vetoOf(await fire(agentHookContext(RESUME)));
+        expect(veto?.output ?? 'resumed').toContain(answer);
+      });
+
+      it('leaves a user-stopped worker alone until the user writes again', async () => {
+        await register({
+          diedAt: new Date(Date.now() - 1000).toISOString(), deathStatus: 'killed', deathReason: userCancellationReason().message,
+        });
+        const tower = ix.get(IAgentTowerService);
+        await tower.enter();
+        const prompt = (origin: PromptSubmitted['origin']) => {
+          publishAsMain(ix, new PromptSubmitted({
+            agentId: 'main', promptId: 'p', userMessageId: 'p', status: 'queued', content: [{ type: 'text', text: 'go on with r1' }],
+            origin, createdAt: new Date().toISOString(),
+          }));
+        };
+        expect(vetoOf(await fire(agentHookContext(RESUME)))?.output).toContain('the user stopped "r1"');
+        prompt({ kind: 'injection', variant: 'cron' });
+        expect(vetoOf(await fire(agentHookContext(RESUME)))?.output).toContain('the user stopped "r1"');
+        prompt({ kind: 'user' });
+        expect(await fire(agentHookContext(RESUME))).toBeUndefined();
+      });
+    });
+
     it('allows a foreground resume of an agent outside the roster', async () => {
       const tower = ix.get(IAgentTowerService);
       await tower.enter();

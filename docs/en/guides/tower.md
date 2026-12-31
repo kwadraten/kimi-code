@@ -111,7 +111,7 @@ For such missions, Tower gives each worker a role: architecture, strategy, count
 Registered methods, evaluation results, budgets, and release snapshots are kept in `.tower/rts/`. Like the rest of `.tower/`, this directory is not tracked by Git, so back it up if you need to keep the results. Do not edit `.tower/rts/registry.json` by hand.
 
 ::: warning
-Tower does not include a game engine. It plans, deduplicates, and records evaluations, but your project must provide the command that plays the matches, and Tower runs it with your permissions. Set the match and time budget before you start, because evaluations can use a lot of CPU time.
+Tower does not include a game engine. It plans, deduplicates, and records evaluations, but your project must provide the command that plays the matches, and Tower runs it with your permissions. Your game AI must also export a trace of its decisions, because the release gate checks that it really follows the selected methods. Set the match and time budget before you start, because evaluations can use a lot of CPU time.
 :::
 
 ## Stop, teardown, and restart

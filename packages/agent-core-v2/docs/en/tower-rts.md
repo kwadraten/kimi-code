@@ -20,17 +20,20 @@
 | `registry.ts`, `registryState.ts` | Locked, revisioned storage and its schema |
 | `runner.ts` | Evaluation jobs: deduplication, leases, budget ledger, retries |
 | `statistics.ts`, `aresAdapter.ts` | Paired deltas, sequential stopping, halving, and import of Ares result rows |
-| `l0.ts`, `genetic.ts`, `kernel.ts` | Structure checks and repair, the genetic actor, and the K0 reference kernel |
+| `l0.ts`, `genetic.ts` | Structure checks and repair, and the genetic actor |
+| `execution.ts`, `kernel.ts`, `conformance.ts` | What a method means at run time, the K0 reference kernel, and the check of a real bot's trace against the same rules |
+| `issues.ts` | Which issues block completion or promotion, and who may close them |
+| `engineModes.ts` | Whether a fast engine mode may be used, and for what |
 | `releaseGate.ts` | Release checks and immutable snapshots |
-| `recovery.ts` | What to do with each agent after an interruption |
-| `experiment.ts` | Arms of a prompt A/B experiment |
+| `recovery.ts`, `continuity.ts` | What to do with each agent after an interruption, and which spawns and resumes are refused |
+| `experiment.ts` | Conditions, budgets, and comparison of a prompt A/B experiment |
 | `service.ts`, `rts-api.md` | The `tower.rts.*` methods of `TowerExec` and their guide |
 
 ## Prompts
 
-The system prompt of an RTS worker is composed in this order: the Tower execution and protocol layers, the core disciplines, the prompt package, and the role. Mission text and tower instructions come later, in the first user message, and end with a precedence note. `prompt_profile` selects `claude-inspired-v1` (default) or `tower-core`, the control arm without the package. The exact layers and briefing of every run are stored by hash in `.tower/rts/prompts/`, and `runs` in the registry records the hashes, model, and thinking level.
+The system prompt of an RTS worker is composed in this order: the Tower execution and protocol layers, the core disciplines, the prompt package, and the role. Mission text and tower instructions come later, in the first user message, and end with a precedence note. `prompt_profile` selects `claude-inspired-v1` (default) or `tower-core`, the control arm without the package. The exact layers and briefing of every run are stored by hash in `.tower/rts/prompts/`, and `runs` in the registry records the hashes, model, effective thinking level, tools, and interface version. When a worker completes, Tower adds the tokens that the runtime counted.
 
-To change prompt text, raise the version in `prompts/index.ts` instead of editing a released one, so that earlier runs stay reproducible.
+To change prompt text, add a version in `prompts/index.ts` instead of editing a released one, so that earlier runs stay reproducible. `prompt_version` spawns with an older version, and a snapshot test holds the text of every released version.
 
 ## Messages
 
@@ -45,14 +48,24 @@ The job ID is the hash of the evaluation key: genome, library, transition set, c
 | Level | Proves |
 | --- | --- |
 | L0 | The structure is legal; no match is played |
-| L1 | Replaying recorded states shows a behavior change |
-| L2 | Screening on an abstract model or an approximate engine |
-| L3 | Branches from one engine snapshot |
+| L1 | Replaying recorded states through the baseline and the candidate changes commands; a passed check alone is refused |
+| L2 | Screening on an abstract model or a qualified approximate engine |
+| L3 | Branches from one engine checkpoint |
 | L4 | Official engine only; the only level that can support a release |
+
+Every piece of evidence is bound to the candidate commit, build, library, transition set, interface, and engine version. The release gate checks this binding on L1 to L4, and the genetic actor reads only training evidence with the same binding. Parents are drawn by rank from the best fronts.
 
 The statistics follow the definitions that Ares uses: outcomes are paired by map, side, opponent, and seed; the interval is clustered by seed; and sequential decisions use an empirical Bernstein bound. They are written from the definitions, because Ares is under GPL-3.0.
 
 The default release policy (64 seed clusters, alpha 0.05, worst opponent no lower than -0.1, at most 2% invalid cells, decision time p95 of 200 ms, no timeouts) is a starting point that no real match has calibrated yet. Pass `policy` to override it.
+
+## Methods at run time
+
+`execution.ts` holds one state machine for resources, ownership, preconditions, continue conditions, interrupt points, exit states, bridges, and arrival states. `kernel.ts` plans with it, and `conformance.ts` checks traces with it, so the two cannot drift apart. `rts.conform` checks a trace that the real bot exported. The release gate needs a clean trace of the exact build that used every selected method and transition.
+
+## Prompt experiments
+
+`rts.experiment` fixes the conditions and `rts.compare` judges the runs. Arm A is `tower-core`, and arm B is `claude-inspired-v1`. The comparison reads model, effort, tools, prompt, tokens, and matches from the registry, never from the call. It reports the fixed-match and fixed-token budgets apart.
 
 ## Recovery
 
@@ -67,6 +80,14 @@ Agent IDs are only unique within a session, so runs are identified by session an
 | Tower state was lost | Reconcile Git, the log, and the registry; invent no completion |
 | The user stopped the agent | Ask the user, also in later sessions |
 
+For agents with a role, three of these rules are enforced in code, not only in the prompt:
+
+- A reviewer is never resumed.
+- A user-stopped agent is neither resumed nor replaced before the user has written another message. Code cannot tell whether that message asks for it, so the prompt still says to ask.
+- A mission never gets a second live worker. This covers resuming a worker beside a live one, and two spawns that prepare at the same time.
+
+Agents without a role keep the behavior they had before.
+
 ## Baselines
 
 | Source | Commit | License | Use |
@@ -77,6 +98,6 @@ Agent IDs are only unique within a session, so runs are identified by session an
 
 ## What is not here
 
-- Engine work: profiling, Exact Fast and Approx Fast modes, and engine checkpoints. The release gate accepts official L4 results only, so a fast mode can never support a release.
-- A game bot. `kernel.ts` is a small reference that defines how a genome is decomposed, how a transition fires, and how a replay is verified. A bot has to implement the same semantics in its own runtime.
-- Results. No match, prompt experiment, or K1 release has been run with this module.
+- Engine work: profiling, Exact Fast and Approx Fast modes, and engine checkpoints. `rts.qualify` only judges measurements of such modes. The release gate accepts official L4 results only, so a fast mode can never support a release.
+- A game bot. `kernel.ts` is a small reference. A bot implements the same semantics in its own runtime and proves it with traces.
+- Results. No match, prompt experiment, or K1 release has been run with this module. [The audit](tower-rts-audit.md) lists what has been verified and what is blocked.

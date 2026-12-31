@@ -21,7 +21,8 @@ import {
   TowerProtocolError,
   TowerStore,
 } from '#/features/tower/protocol/index';
-import type { TowerState } from '#/features/tower/protocol/index';
+import type { TowerRosterEntry, TowerState } from '#/features/tower/protocol/index';
+import { userCancellationReason } from '#/_base/utils/abort';
 import { IAgentTowerService } from '#/features/tower/tower';
 import { ITowerRateLimitService } from '#/features/tower/towerRateLimit';
 import type { ProfileUpdateData } from '#/agent/profile/profile';
@@ -89,6 +90,7 @@ describe('TowerSpawnOp', () => {
   let store: TowerStore;
 
   let towerActive: boolean;
+  let lastUserPromptAt: string | undefined;
   let branchLeaseError: string | undefined;
   let gate: { readonly ok: true } | { readonly ok: false; readonly reason: string };
   let acquire: Mock<() => typeof gate>;
@@ -130,6 +132,7 @@ describe('TowerSpawnOp', () => {
     await store.plan([{ title: 'Build gemm', scope: ['src/**'] }]);
 
     towerActive = true;
+    lastUserPromptAt = undefined;
     branchLeaseError = undefined;
     gate = { ok: true };
     acquire = vi.fn(() => gate);
@@ -185,6 +188,9 @@ describe('TowerSpawnOp', () => {
     ix.stub(IAgentTowerService, {
       get isActive() {
         return towerActive;
+      },
+      get lastUserPromptAt() {
+        return lastUserPromptAt;
       },
       enter: () => Promise.resolve({ entered: true as const }),
       exit: () => {},
@@ -575,6 +581,59 @@ describe('TowerSpawnOp', () => {
     liveRunningAgentIds = [];
     const reassigned = await execute({ name: 'w-second', kind: 'worker', mission_id: 'M1' });
     expect(reassigned.isError, JSON.stringify(reassigned)).toBeUndefined();
+  });
+
+  describe('research continuity', () => {
+    const rival = (override: Partial<TowerRosterEntry> = {}): TowerRosterEntry => ({
+      name: 'w-rival',
+      kind: 'worker',
+      agentId: 'agent-9',
+      missionId: 'M1',
+      worktree: 'wt-1',
+      branch: 'feat/build-gemm',
+      role: 'strategy',
+      spawnedAt: new Date().toISOString(),
+      ...override,
+    });
+
+    it.each([
+      { spawned: 'strategy', rival: 'strategy', started: false },
+      { spawned: 'strategy', rival: undefined, started: false },
+      { spawned: undefined, rival: 'strategy', started: false },
+      { spawned: undefined, rival: undefined, started: true },
+    ] as const)('spawn role $spawned against a rival with role $rival that registers meanwhile', async (row) => {
+      createAgent.mockImplementationOnce(async () => {
+        await store.registerSpawnedAgent(rival({ role: row.rival }), { id: 'M1', owner: 'w-rival' });
+        return stubAgentContext('agent-7', 1);
+      });
+      const result = await execute({ ...WORKER_ARGS, role: row.spawned });
+      expect(result.isError === undefined, JSON.stringify(result)).toBe(row.started);
+      expect(runAgent).toHaveBeenCalledTimes(row.started ? 1 : 0);
+      if (row.started) return;
+      expect(result.output).toContain('was given to worker "w-rival"');
+      expect(removeAgent).toHaveBeenCalledTimes(1);
+      const state = await store.load();
+      expect(state.missions[0]?.owner).toBe('w-rival');
+      expect(state.roster.agents.map((agent) => agent.name)).toEqual(['w-rival']);
+    });
+
+    it('does not replace a worker the user stopped until the user writes again', async () => {
+      await store.registerSpawnedAgent(rival(), { id: 'M1', owner: 'w-rival' });
+      lastUserPromptAt = new Date(Date.now() - 1000).toISOString();
+      await store.markAgentDied('agent-9', 'killed', userCancellationReason().message);
+      const refused = await execute({ ...WORKER_ARGS, role: 'strategy' });
+      expect(refused.output).toContain('the user stopped worker "w-rival"');
+      expect(createAgent).not.toHaveBeenCalled();
+
+      lastUserPromptAt = new Date(Date.now() + 1000).toISOString();
+      expect((await execute({ ...WORKER_ARGS, role: 'strategy' })).isError).toBeUndefined();
+    });
+
+    it('keeps replacing a user-stopped worker that has no role as before', async () => {
+      await store.registerSpawnedAgent(rival({ role: undefined }), { id: 'M1', owner: 'w-rival' });
+      await store.markAgentDied('agent-9', 'killed', userCancellationReason().message);
+      expect((await execute(WORKER_ARGS)).isError).toBeUndefined();
+    });
   });
 
   it('persists the reviewer roster entry before its first turn so an immediate tower.review succeeds', async () => {

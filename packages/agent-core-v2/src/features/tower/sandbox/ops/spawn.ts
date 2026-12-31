@@ -57,6 +57,7 @@ import {
   resolvePromptConfig,
   type RtsPromptConfig,
 } from '#/features/tower/rts/prompts/index';
+import { assignmentProblem, concurrentAssignmentProblem } from '#/features/tower/rts/continuity';
 import { missionRunRole, recordRun, RtsRegistry } from '#/features/tower/rts/registry';
 import type { RtsRunRecord } from '#/features/tower/rts/registryState';
 import { narrowRoleToolPolicy, resolveSpawnRole, RTS_ROLE_DEFINITIONS } from '#/features/tower/rts/roles';
@@ -79,6 +80,7 @@ import { ISessionSubagentService } from '#/features/subagent/session/subagent';
 import type { SubagentHandle } from '#/features/subagent/tools/agent/agentTool';
 
 import { newTowerStore, runningTowerAgentIds, TOWER_MAIN_AGENT_ONLY, TOWER_MODE_USER_ENABLED_ONLY } from './support';
+import { userCancellationReason } from '#/_base/utils/abort';
 import { TowerSpawnInputSchema, type TowerSpawnInput } from '../schemas';
 import { IProviderCatalogService } from '#/features/providerCatalog/catalog/providerCatalogService';
 
@@ -280,6 +282,18 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
       );
       if (!resolvedRts.ok) return timedToolReturn(ctx, failedToolReturn(resolvedRts.reason));
       const rts = resolvedRts.config;
+      const target = {
+        kind: args.kind,
+        missionId: (mission ?? reviewMission)?.id,
+        worktree: mission?.worktree,
+        role: rts?.role,
+      };
+      const stopped = assignmentProblem(target, {
+        state,
+        userStopReason: userCancellationReason().message,
+        lastUserPromptAt: this.tower.lastUserPromptAt,
+      });
+      if (stopped !== undefined) return timedToolReturn(ctx, failedToolReturn(stopped));
       const own = this.profile.data();
       if (args.model !== undefined && own.modelAlias === undefined) {
         return timedToolReturn(ctx, failedToolReturn('Caller agent has no model bound'));
@@ -396,6 +410,7 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
             : { role: rts.role, promptProfile: rts.profile, promptVersion: rts.version }),
         },
         mission === undefined ? undefined : { id: mission.id, owner: args.name },
+        (current) => concurrentAssignmentProblem(target, state, current),
       );
       const rtsRun =
         rts === undefined
