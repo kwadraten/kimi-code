@@ -31,7 +31,7 @@ import {
 } from '#/features/tower/rts/events';
 import { completionProblems, recordEvent, routeEvent } from '#/features/tower/rts/intake';
 import { REVIEW_DISCIPLINE_TAGS } from '#/features/tower/rts/prompts/index';
-import { RtsRegistry } from '#/features/tower/rts/registry';
+import { missionRunRole, RtsRegistry } from '#/features/tower/rts/registry';
 import { rosterRole } from '#/features/tower/rts/roles';
 import { TowerInboxSent } from '#/features/tower/towerOps';
 import { IAgentLifecycleService } from '#/session/agentLifecycle/agentLifecycle';
@@ -319,6 +319,7 @@ export class TowerReviewOp implements AgentCoreTool<TowerReviewInput> {
             `cannot submit a clean review for "${args.target}": this branch is RTS research, so checks must include an entry starting with ${missing.join(', ')} that says what you verified or why it does not apply`,
           );
         }
+        await assertRtsReviewEvidence(store, state, args.target, args.reviewed_tip ?? reviewer?.reviewTargetTip);
       }
       const artifactMission = state.missions.find(
         (mission) =>
@@ -403,6 +404,26 @@ export class TowerReviewOp implements AgentCoreTool<TowerReviewInput> {
       return notificationToolReturn(lines.join('\n'), result.notificationError, result.activityLogError);
     });
   }
+}
+
+async function assertRtsReviewEvidence(
+  store: TowerStore,
+  state: TowerState,
+  target: string,
+  reviewedTip: string | undefined,
+): Promise<void> {
+  const mission = state.missions.findLast((candidate) => candidate.branch === target);
+  if (mission === undefined) return;
+  const registry = await new RtsRegistry(store).load();
+  const role =
+    rosterRole(state.roster.agents.findLast((agent) => agent.kind === 'worker' && agent.missionId === mission.id)) ??
+    missionRunRole(registry, state, mission.id);
+  if (role === undefined) return;
+  const problems = completionProblems({ role, mission, state, registry, branchTip: reviewedTip });
+  if (problems.length === 0) return;
+  throw new TowerProtocolError(
+    `cannot submit a clean review for "${target}": the registered evidence does not cover this tip: ${problems.join('; ')}. Submit findings instead, or wait until the worker registers it`,
+  );
 }
 
 async function assertRtsCompletion(store: TowerStore, state: TowerState, caller: string): Promise<void> {

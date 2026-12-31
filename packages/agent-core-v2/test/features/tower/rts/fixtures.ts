@@ -4,6 +4,7 @@ import {
   createTransitionSet,
   MethodPackageSchema,
   TransitionSchema,
+  type BuildBinding,
   type EvaluationKey,
   type Genome,
   type MethodLibraryVersion,
@@ -98,6 +99,7 @@ export const SIEGE = method({
 
 export const RUSH_TO_SIEGE = TransitionSchema.parse({
   transitionId: 'rush-to-siege',
+  version: '1',
   interfaceVersion: 'k0.1',
   fromMethod: 'rush',
   toMethod: 'siege',
@@ -114,6 +116,22 @@ export function library(): { library: MethodLibraryVersion; transitionSet: Trans
   return { library: created, transitionSet: createTransitionSet(created, [RUSH_TO_SIEGE]) };
 }
 
+export const ENGINE = 'vera-0.5.0';
+export const REPLAY = { path: 'replays/match.json', sha256: textHash('replay') };
+
+export function binding(genome: Pick<Genome, 'libraryHash' | 'transitionSetHash'>, override: Partial<BuildBinding> = {}): BuildBinding {
+  return {
+    libraryHash: genome.libraryHash,
+    transitionSetHash: genome.transitionSetHash,
+    interfaceVersion: 'k0.1',
+    candidateCommit: COMMIT,
+    botBuild: 'build-1',
+    baseline: 'k0',
+    engineVersion: ENGINE,
+    ...override,
+  };
+}
+
 export function evaluationKey(genome: Pick<Genome, 'genomeHash' | 'libraryHash' | 'transitionSetHash'>, override: Partial<EvaluationKey> = {}): EvaluationKey {
   return {
     genomeHash: genome.genomeHash,
@@ -121,9 +139,10 @@ export function evaluationKey(genome: Pick<Genome, 'genomeHash' | 'libraryHash' 
     transitionSetHash: genome.transitionSetHash,
     baseline: 'k0',
     botBuild: 'build-1',
+    candidateCommit: COMMIT,
     interfaceVersion: 'k0.1',
-    engineVersion: 'vera-0.5.0',
-    engineMode: 'approx-fast',
+    engineVersion: ENGINE,
+    engineMode: 'abstract',
     panel: 'training',
     maps: ['m1'],
     opponents: ['o1'],

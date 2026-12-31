@@ -4,6 +4,7 @@ import {
   AhtnKernelSchema,
   ArtifactRefSchema,
   EvaluationRequestSchema,
+  EvidenceBindingSchema,
   EvidenceSchema,
   FidelitySchema,
   GenomeLineageSchema,
@@ -11,11 +12,13 @@ import {
   MethodLibraryVersionSchema,
   MethodPackageSchema,
   ReleaseSnapshotSchema,
+  RtsCommitSchema,
   RtsHashSchema,
   RtsIdSchema,
   TransitionSchema,
   TransitionSetVersionSchema,
 } from './contracts';
+import { EngineQualificationSchema } from './engineModes';
 import { RTS_EVENT_TYPES, RTS_ROLES, RTS_WORKER_ROLES } from './roles';
 
 const OriginSchema = z
@@ -63,15 +66,24 @@ const IssueTicketSchema = z
     subject: z.string().optional(),
     responsible: z.enum(RTS_WORKER_ROLES),
     responsibleMission: z.string().optional(),
+    cause: z.string().optional(),
+    environment: z
+      .object({ engineVersion: RtsIdSchema, map: RtsIdSchema, seed: z.number().int() })
+      .strict()
+      .optional(),
     origin: OriginSchema,
     updates: z.array(
       z
         .object({
           at: z.string(),
           by: z.string(),
-          status: z.enum(['accepted', 'resolved', 'declined']),
+          tower: z.string(),
+          missionId: z.string().optional(),
+          status: z.enum(['open', 'accepted', 'resolved', 'declined']),
           resolution: z.string(),
           interfaceVersion: z.string().optional(),
+          commit: RtsCommitSchema.optional(),
+          evidence: z.array(RtsHashSchema).optional(),
         })
         .strict(),
     ),
@@ -89,26 +101,35 @@ const GenomeRecordSchema = z
   .strict();
 export type GenomeRecord = z.infer<typeof GenomeRecordSchema>;
 
+const AttemptOutcomeSchema = z.enum(['settled', 'failed', 'expired', 'over-budget']);
+export type AttemptOutcome = z.infer<typeof AttemptOutcomeSchema>;
+
 const JobAttemptSchema = z
   .object({
     leaseId: z.string(),
     owner: z.string(),
     claimedAt: z.string(),
     expiresAt: z.string(),
+    graceMs: z.number().min(0),
     reservedMatches: z.number().int().min(0),
     reservedWallClockMs: z.number().min(0),
-    outcome: z.enum(['settled', 'failed', 'expired']).optional(),
+    outcome: AttemptOutcomeSchema.optional(),
     endedAt: z.string().optional(),
     error: z.string().optional(),
   })
   .strict();
 export type JobAttempt = z.infer<typeof JobAttemptSchema>;
 
+const JobRequesterSchema = z
+  .object({ name: z.string(), tower: z.string(), missionId: z.string().optional(), reason: z.string(), at: z.string() })
+  .strict();
+export type JobRequester = z.infer<typeof JobRequesterSchema>;
+
 const EvaluationJobSchema = z
   .object({
     jobId: RtsHashSchema,
     request: EvaluationRequestSchema,
-    requesters: z.array(z.object({ name: z.string(), reason: z.string(), at: z.string() }).strict()),
+    requesters: z.array(JobRequesterSchema),
     status: z.enum(['queued', 'leased', 'settled', 'failed', 'cancelled']),
     maxAttempts: z.number().int().min(1),
     attempts: z.array(JobAttemptSchema),
@@ -130,7 +151,7 @@ const BudgetSchema = z
           at: z.string(),
           jobId: RtsHashSchema,
           leaseId: z.string(),
-          outcome: z.enum(['settled', 'failed', 'expired']),
+          outcome: AttemptOutcomeSchema,
           matches: z.number().int().min(0),
           wallClockMs: z.number().min(0),
         })
@@ -142,7 +163,7 @@ const BudgetSchema = z
 const DecisionRecordSchema = z
   .object({
     at: z.string(),
-    genomeHash: RtsHashSchema,
+    binding: EvidenceBindingSchema,
     level: FidelitySchema,
     decision: z.enum(['advance', 'hold', 'stop', 'skip']),
     reason: z.string(),
@@ -189,6 +210,7 @@ export const RtsRegistryStateSchema = z
     jobs: z.record(z.string(), EvaluationJobSchema),
     evidence: z.record(z.string(), EvidenceSchema),
     decisions: z.array(DecisionRecordSchema),
+    engineModes: z.record(z.string(), EngineQualificationSchema),
     budget: BudgetSchema,
     runner: z.object({ cacheHits: z.number(), merged: z.number(), avoidedMatches: z.number() }).strict(),
     issues: z.record(z.string(), IssueTicketSchema),
@@ -213,6 +235,7 @@ export function emptyRegistryState(): RtsRegistryState {
     jobs: {},
     evidence: {},
     decisions: [],
+    engineModes: {},
     budget: { limitMatches: 0, limitWallClockMs: 0, spentMatches: 0, spentWallClockMs: 0, ledger: [] },
     runner: { cacheHits: 0, merged: 0, avoidedMatches: 0 },
     issues: {},

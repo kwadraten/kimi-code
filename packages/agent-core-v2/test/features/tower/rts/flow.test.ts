@@ -19,6 +19,7 @@ import {
   type EvidenceBody,
   type ReleaseSnapshot,
 } from '#/features/tower/rts/contracts';
+import { textHash } from '#/features/tower/rts/hash';
 import { RtsRegistry } from '#/features/tower/rts/registry';
 import type { RtsEventType, RtsRole } from '#/features/tower/rts/roles';
 import type { ClaimResult } from '#/features/tower/rts/runner';
@@ -233,10 +234,10 @@ describe('RTS messages', () => {
     expect((await send('strategist', 'rts.architecture-gap.v1', GAP)).output).toContain('message sent to architect');
     expect((await store.readInbox('tower', 10)).map((item) => item.to).toSorted()).toEqual(['architect', 'tower']);
 
-    const own = await send('strategist', 'rts.architecture-gap.v1', { action: 'update', gapId: 'gap-1', status: 'resolved', resolution: 'worked around' });
+    const own = await send('strategist', 'rts.architecture-gap.v1', { action: 'update', gapId: 'gap-1', status: 'declined', resolution: 'worked around' });
     expect(own).toMatchObject({ ok: false, output: expect.stringContaining('only the architecture worker or the tower') });
 
-    expect((await complete('architect')).output).toContain('blocker gap(s) have no answer: gap-1');
+    expect((await complete('architect')).output).toContain('blocker architecture-gap "gap-1" is open and has no answer');
     await send('architect', 'rts.architecture-gap.v1', { action: 'update', gapId: 'gap-1', status: 'accepted', resolution: 'adding world.tech' });
     expect(await store.readInbox('strategist', 10)).toHaveLength(1);
     expect((await rts<{ openIssues: unknown[] }>('rts.status')).openIssues).toEqual([
@@ -316,10 +317,19 @@ describe('RTS completion and review gates', () => {
           target: mission.branch, reviewed_tip: tip, status: 'clean', merge: 'merge', findings: 'None', decision: 'ok', checks,
         }),
       );
+    const CLEAN = ['[data-driven] reads rules.ini', '[replay] both sides cited', '[performance] O(n)', '[visual] not applicable: no placement'];
     expect((await review(['[data-driven] reads rules.ini', '[replay]'])).output).toContain('[replay], [performance], [visual]');
-    expect(
-      (await review(['[data-driven] reads rules.ini', '[replay] both sides cited', '[performance] O(n)', '[visual] not applicable: no placement'])).ok,
-    ).toBe(true);
+    expect((await review(CLEAN)).ok).toBe(true);
+
+    await enlist('strategist', 'strategy', mission);
+    expect((await review(CLEAN)).output).toContain('the registered evidence does not cover this tip');
+    await send('strategist', 'rts.method-ready.v1', { method: RUSH });
+    await send('strategist', 'rts.replay-analysis.v1', ANALYSIS);
+    await send('strategist', 'rts.discipline-report.v1', report(tip));
+    await send('critic', 'rts.architecture-gap.v1', GAP);
+    expect((await review(CLEAN)).output).toContain('"gap-1" is open and has no answer');
+    await as('tower', () => send('tower', 'rts.architecture-gap.v1', { action: 'update', gapId: 'gap-1', status: 'declined', resolution: 'not needed' }, { to: 'strategist' }));
+    expect((await review(CLEAN)).ok).toBe(true);
   });
 });
 
@@ -417,13 +427,18 @@ describe('first slice: from a registered method to a release snapshot', () => {
 
   async function writeResult(name: string, key: EvaluationKey, body: Partial<EvidenceBody>): Promise<void> {
     await mkdir(store.abs(RTS_RESULTS_DIR), { recursive: true });
+    await writeFile(store.abs(join(RTS_RESULTS_DIR, 'match.json')), 'replay');
     await writeFile(
       store.abs(join(RTS_RESULTS_DIR, name)),
-      JSON.stringify({ scope: 'scripted engine', matchesPlayed: plannedMatches(key), wallClockMs: 10, ...body }),
+      JSON.stringify({
+        scope: 'scripted results, no engine ran', matchesPlayed: plannedMatches(key), wallClockMs: 10,
+        engine: { version: key.engineVersion, mode: key.engineMode }, replays: [{ path: 'match.json', sha256: textHash('replay') }],
+        ...body,
+      }),
     );
   }
 
-  it('passes L0, Runner reuse, screening, official L4, review, merge, and the release gate', async () => {
+  it('walks the protocol with scripted results: L0, Runner reuse, review, merge, release gate, and rollback', async () => {
     const kernelMission = await deliver('architecture', 'Kernel', 'src/kernel/**', { 'src/kernel/k0.rs': 'k0' }, async () => {});
     const methods = [ROOT, FAST_OPEN, RUSH, SIEGE];
     await deliver(
@@ -449,7 +464,7 @@ describe('first slice: from a registered method to a release snapshot', () => {
       size: 1,
       wallClockMsPerJob: 1_000,
       evaluate: {
-        baseline: 'k0', botBuild: 'build-1', engineVersion: 'vera-0.5.0', engineMode: 'approx-fast', fidelity: 'L2',
+        baseline: 'k0', botBuild: 'build-1', candidateCommit: await git('rev-parse', 'HEAD'), engineVersion: 'vera-0.5.0', engineMode: 'abstract', fidelity: 'L2',
         maps: ['m1'], opponents: ['o1'], seeds: SEEDS,
       },
     });
@@ -493,9 +508,11 @@ describe('first slice: from a registered method to a release snapshot', () => {
     expect((await store.load()).missions.map((mission) => mission.status)).toEqual(['merged', 'merged', 'merged']);
 
     const tip = await git('rev-parse', 'HEAD');
-    for (const level of ['L1', 'L3']) {
-      await rts('rts.decide', { genomeHash, level, decision: 'skip', reason: 'no replay corpus or engine snapshot in this test' });
-    }
+    const build = { candidateCommit: tip, botBuild: 'build-1', baseline: 'k0', engineVersion: 'vera-0.5.0' };
+    const skip = (level: string, candidate = build) =>
+      rts('rts.decide', { genomeHash, candidate, level, decision: 'skip', reason: 'no replay corpus or engine snapshot in this test' });
+    await skip('L1', { ...build, candidateCommit: 'b'.repeat(40) });
+    for (const level of ['L2', 'L3']) await skip(level);
     for (const panel of ['training', 'holdout', 'full-regression'] as const) {
       const key: EvaluationKey = {
         ...screened, fidelity: 'L4', engineMode: 'official', candidateCommit: tip, panel, maps: panel === 'holdout' ? ['hidden'] : ['m1'],
@@ -507,17 +524,49 @@ describe('first slice: from a registered method to a release snapshot', () => {
       }));
     }
 
+    const unaccounted = await rts<{ blocks: { reason: string; message: string }[] }>('rts.gate', gateFor(tip));
+    expect(unaccounted.blocks).toEqual([{ reason: 'level-unaccounted', message: expect.stringContaining('L1 has neither') }]);
+    await skip('L1');
     expect(await rts('rts.gate', gateFor(tip))).toMatchObject({ ready: true, blocks: [] });
-    const promoted = await rts<{ promoted: boolean; snapshot: ReleaseSnapshot }>('rts.promote', { ...gateFor(tip), notes: 'K1' });
+    const promoted = await rts<{ promoted: boolean; snapshot: ReleaseSnapshot }>('rts.promote', { ...gateFor(tip), notes: 'scripted' });
     expect(promoted).toMatchObject({ promoted: true, snapshot: { genomeHash, candidateCommit: tip, missions: ['M1', 'M2', 'M3'] } });
     expect(await rts('rts.promote', gateFor(tip))).toMatchObject({ snapshot: { snapshotId: promoted.snapshot.snapshotId } });
     await expect(rts('rts.rollback', { reason: 'test' })).rejects.toThrow(/no earlier snapshot/);
+    const second = await rts<{ snapshot: ReleaseSnapshot }>('rts.promote', { ...gateFor(tip), policy: { minSeedClusters: 32 } });
+    expect(second.snapshot.previous).toBe(promoted.snapshot.snapshotId);
+    expect(await rts('rts.rollback', { reason: 'test' })).toMatchObject({ currentSnapshot: promoted.snapshot.snapshotId });
 
     await writeFile(join(repo, 'README.md'), '# moved\n');
     await git('commit', '-am', 'base moved');
     const moved = await rts<{ blocks: { reason: string }[] }>('rts.gate', gateFor(await git('rev-parse', 'HEAD')));
     expect(moved.blocks.map((item) => item.reason)).toContain('evidence-stale');
   }, 60_000);
+
+  it('refuses a listed replay that does not match its hash', async () => {
+    await mkdir(store.abs(RTS_RESULTS_DIR), { recursive: true });
+    await writeFile(store.abs(join(RTS_RESULTS_DIR, 'match.json')), 'something else');
+    const body = { scope: 'x', matchesPlayed: 0, wallClockMs: 0, replays: [{ path: 'match.json', sha256: textHash('replay') }] };
+    await expect(rts('rts.settle', { jobId: 'a'.repeat(64), leaseId: 'lease', body })).rejects.toThrow(/does not match its sha256/);
+  });
+
+  it('registers a comparison file and keeps an unqualified mode out of the Runner', async () => {
+    await mkdir(store.abs(RTS_RESULTS_DIR), { recursive: true });
+    const runs = [{ map: 'm1', seed: 1, referenceHashes: ['a', 'b'], fastHashes: ['a', 'c'] }];
+    await writeFile(
+      store.abs(join(RTS_RESULTS_DIR, 'fast.json')),
+      JSON.stringify({ mode: 'exact-fast', engineVersion: 'vera-0.5.0', referenceVersion: 'vera-0.5.0', runs }),
+    );
+    expect(await rts('rts.qualify', { resultsFile: 'fast.json' })).toMatchObject({ qualified: false, metrics: { mismatchedRuns: 1 } });
+    expect(await rts('rts.status')).toMatchObject({ engineModes: { 'exact-fast@vera-0.5.0': { qualified: false } } });
+  });
+
+  it('refuses another kernel under a published interface version', async () => {
+    const mission = await plan('Kernel', 'src/kernel/**');
+    await rts('rts.freeze', { kernel: KERNEL, kernelMission: mission.id });
+    const changed = { ...KERNEL, atomicTasks: KERNEL.atomicTasks.slice(1) };
+    await expect(rts('rts.freeze', { kernel: changed, kernelMission: mission.id })).rejects.toThrow(/already published with different content/);
+    await rts('rts.freeze', { kernel: { ...changed, interfaceVersion: 'k0.2' }, kernelMission: mission.id });
+  });
 
   it('reads results only from the results directory', async () => {
     await writeFile(join(repo, 'outside.json'), '{}');

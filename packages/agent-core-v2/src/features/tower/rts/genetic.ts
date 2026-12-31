@@ -1,9 +1,12 @@
-import type {
-  Evidence,
-  Genome,
-  GenomeLineage,
-  MethodLibraryVersion,
-  TransitionSetVersion,
+import {
+  isEvidenceIntact,
+  staleFields,
+  type BuildBinding,
+  type Evidence,
+  type Genome,
+  type GenomeLineage,
+  type MethodLibraryVersion,
+  type TransitionSetVersion,
 } from './contracts';
 import { sortedUnique, textHash } from './hash';
 import { repairGenome } from './l0';
@@ -147,22 +150,35 @@ export function crossover(
 
 export interface Fitness {
   readonly genomeHash: string;
+  readonly pairs: number;
   readonly delta: number;
   readonly worstOpponent: number;
   readonly uncertainty: number;
   readonly elo?: number;
-  readonly overheadMs: number;
+  readonly overheadMs?: number;
   readonly uniqueScenarios: readonly string[];
+}
+
+export function searchEvidence(evidence: readonly Evidence[], build: BuildBinding): Evidence[] {
+  return evidence.filter(
+    (item) =>
+      item.key.panel === 'training' &&
+      item.body.pairs.length > 0 &&
+      staleFields(item.key, build).length === 0 &&
+      isEvidenceIntact(item),
+  );
 }
 
 export function assessFitness(
   genomes: readonly Genome[],
-  evidence: readonly Evidence[],
+  registered: readonly Evidence[],
+  build: BuildBinding,
 ): Fitness[] {
+  const evidence = searchEvidence(registered, build);
   const cells = new Map<string, Map<string, number>>();
   const rows = genomes.map((genome) => {
     const own = evidence
-      .filter((item) => item.key.genomeHash === genome.genomeHash && item.body.pairs.length > 0)
+      .filter((item) => item.key.genomeHash === genome.genomeHash)
       .toSorted((a, b) => b.key.fidelity.localeCompare(a.key.fidelity));
     const level = own[0]?.key.fidelity;
     const best = own.filter((item) => item.key.fidelity === level);
@@ -178,51 +194,50 @@ export function assessFitness(
       if (delta !== null) scenarios.set(cell, delta);
     }
     cells.set(genome.genomeHash, scenarios);
+    const overheads = best.flatMap((item) =>
+      item.body.performance === undefined ? [] : [item.body.performance.decisionP95Ms],
+    );
     const elos = best.flatMap((item) => (item.body.elo === undefined ? [] : [item.body.elo]));
     return {
       genomeHash: genome.genomeHash,
+      pairs: summary.pairs,
       delta: summary.delta ?? 0,
       worstOpponent: opponentDeltas.length === 0 ? 0 : Math.min(...opponentDeltas),
       uncertainty: Math.min(1, sequentialDecision(summary.seedEffects, { bound: 1 }).radius),
       ...(elos.length === 0 ? {} : { elo: elos.reduce((sum, value) => sum + value, 0) / elos.length }),
-      overheadMs: Math.max(0, ...best.map((item) => item.body.performance?.decisionP95Ms ?? 0)),
+      ...(overheads.length === 0 ? {} : { overheadMs: Math.max(...overheads) }),
     };
   });
-  return rows.map((row) => ({
-    ...row,
-    uniqueScenarios: [...cells.get(row.genomeHash)!]
-      .filter(
-        ([cell, delta]) =>
-          delta > 0 &&
-          rows.every((other) => other === row || (cells.get(other.genomeHash)!.get(cell) ?? 0) <= 0),
-      )
-      .map(([cell]) => cell),
-  }));
-}
-
-function objectives(fitness: Fitness, compareElo: boolean): number[] {
-  return [
-    fitness.delta,
-    ...(compareElo ? [fitness.elo ?? 0] : []),
-    fitness.worstOpponent,
-    -fitness.overheadMs,
-    fitness.uncertainty,
-    fitness.uniqueScenarios.length,
-  ];
+  const measured = rows.filter((row) => cells.get(row.genomeHash)!.size > 0);
+  return rows.map((row) => {
+    const peers = measured.filter((other) => other !== row).map((other) => cells.get(other.genomeHash)!);
+    return {
+      ...row,
+      uniqueScenarios: [...cells.get(row.genomeHash)!]
+        .filter(([cell, delta]) => delta > 0 && peers.length > 0 && peers.every((peer) => (peer.get(cell) ?? 1) <= 0))
+        .map(([cell]) => cell),
+    };
+  });
 }
 
 function dominates(a: Fitness, b: Fitness): boolean {
-  const compareElo = a.elo !== undefined && b.elo !== undefined;
-  const left = objectives(a, compareElo);
-  const right = objectives(b, compareElo);
-  return left.every((value, index) => value >= right[index]!) && left.some((value, index) => value > right[index]!);
+  const gains = [
+    a.delta - b.delta,
+    a.worstOpponent - b.worstOpponent,
+    b.uncertainty - a.uncertainty,
+    a.uniqueScenarios.length - b.uniqueScenarios.length,
+    ...(a.elo === undefined || b.elo === undefined ? [] : [a.elo - b.elo]),
+    ...(a.overheadMs === undefined || b.overheadMs === undefined ? [] : [b.overheadMs - a.overheadMs]),
+  ];
+  return gains.every((gain) => gain >= 0) && gains.some((gain) => gain > 0);
 }
 
 export function selectParents(population: readonly Fitness[], size: number): Fitness[] {
   let remaining = [...population].toSorted((a, b) => (a.genomeHash < b.genomeHash ? -1 : 1));
   const ranked: Fitness[] = [];
   while (remaining.length > 0) {
-    const front = remaining.filter((item) => !remaining.some((other) => dominates(other, item)));
+    const undominated = remaining.filter((item) => !remaining.some((other) => dominates(other, item)));
+    const front = undominated.length === 0 ? remaining : undominated;
     ranked.push(
       ...front.toSorted(
         (a, b) =>

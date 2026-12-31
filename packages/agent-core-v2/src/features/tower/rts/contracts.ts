@@ -176,6 +176,7 @@ export function topologicalOrder(nodes: readonly NetworkNode[]): NetworkNode[] |
 export const TransitionSchema = z
   .object({
     transitionId: RtsIdSchema,
+    version: RtsIdSchema,
     interfaceVersion: RtsIdSchema,
     fromMethod: RtsIdSchema,
     toMethod: RtsIdSchema,
@@ -337,11 +338,37 @@ export const EvaluationKeySchema = z
     if (plays && key.pairing === 'none') {
       ctx.addIssue({ code: 'custom', path: ['pairing'], message: `${key.fidelity} comparisons must be paired` });
     }
-    if (key.fidelity === 'L4' && key.candidateCommit === undefined) {
-      ctx.addIssue({ code: 'custom', path: ['candidateCommit'], message: 'L4 evidence must name the exact candidate commit' });
+    if (key.fidelity !== 'L0' && key.candidateCommit === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['candidateCommit'],
+        message: `${key.fidelity} evidence must name the exact candidate commit`,
+      });
     }
   });
 export type EvaluationKey = z.infer<typeof EvaluationKeySchema>;
+
+export const EvidenceBindingSchema = z
+  .object({
+    genomeHash: RtsHashSchema,
+    libraryHash: RtsHashSchema,
+    transitionSetHash: RtsHashSchema,
+    interfaceVersion: RtsIdSchema,
+    candidateCommit: RtsCommitSchema,
+    botBuild: RtsIdSchema,
+    baseline: RtsIdSchema,
+    engineVersion: RtsIdSchema,
+  })
+  .strict();
+export type EvidenceBinding = z.infer<typeof EvidenceBindingSchema>;
+export type BuildBinding = Omit<EvidenceBinding, 'genomeHash'>;
+
+export function staleFields(
+  key: Partial<Record<keyof EvidenceBinding, string | undefined>>,
+  expected: Partial<EvidenceBinding>,
+): string[] {
+  return (Object.keys(expected) as (keyof EvidenceBinding)[]).filter((field) => key[field] !== expected[field]);
+}
 
 export function normalizeEvaluationKey(key: EvaluationKey): EvaluationKey {
   return {
@@ -424,10 +451,32 @@ const EvidenceCheckSchema = z
   .object({ name: TextSchema, passed: z.boolean(), detail: z.string().default('') })
   .strict();
 
+const BehaviorSchema = z
+  .object({
+    compared: z.number().int().min(1),
+    changed: z.number().int().min(0),
+    triggered: z.record(RtsIdSchema, z.number().int().min(0)),
+    samples: z
+      .array(
+        z
+          .object({
+            replay: TextSchema,
+            frame: z.number().int().min(0),
+            baseline: z.array(TextSchema),
+            candidate: z.array(TextSchema),
+          })
+          .strict(),
+      )
+      .max(200),
+  })
+  .strict();
+
 export const EvidenceBodySchema = z
   .object({
     pairs: z.array(PairedOutcomeSchema).default([]),
     checks: z.array(EvidenceCheckSchema).default([]),
+    behavior: BehaviorSchema.optional(),
+    engine: z.object({ version: RtsIdSchema, mode: EngineModeSchema }).strict().optional(),
     performance: PerformanceSampleSchema.optional(),
     elo: z.number().optional(),
     replays: z.array(ArtifactRefSchema).default([]),
@@ -466,13 +515,46 @@ export function isEvidenceIntact(evidence: Evidence): boolean {
   return createEvidence(evidence.key, evidence.body).evidenceHash === evidence.evidenceHash;
 }
 
+function behaviorProblems(body: EvidenceBody): string[] {
+  const { behavior } = body;
+  if (behavior === undefined) {
+    return ['L1 evidence must carry `behavior`: recorded states replayed through the baseline and the candidate — a passed check does not show a behavior change'];
+  }
+  const problems: string[] = [];
+  if (behavior.changed > behavior.compared) problems.push('more states changed than were compared');
+  if (behavior.changed > 0 && behavior.samples.length === 0) problems.push('a behavior change must cite at least one changed state');
+  if (behavior.samples.length > behavior.changed) problems.push('more changed states are cited than were counted');
+  const replays = new Set(body.replays.filter((ref) => ref.sha256 !== undefined).map((ref) => ref.path));
+  if (replays.size === 0) problems.push('L1 evidence must list the replays it used with sha256');
+  for (const sample of behavior.samples) {
+    const label = `${sample.replay} frame ${String(sample.frame)}`;
+    if (!replays.has(sample.replay)) problems.push(`${label} is not in a listed replay`);
+    if (rtsHash(sample.baseline) === rtsHash(sample.candidate)) problems.push(`${label} has the same commands on both sides`);
+  }
+  return problems;
+}
+
 export function evidenceKeyProblems(key: EvaluationKey, body: EvidenceBody): string[] {
   const problems: string[] = [];
-  const plays = key.fidelity !== 'L0' && key.fidelity !== 'L1';
-  if (!plays) {
-    if (body.checks.length === 0) problems.push(`${key.fidelity} evidence must list its checks`);
+  const unhashed = (refs: readonly ArtifactRef[]): boolean => refs.some((ref) => ref.sha256 === undefined);
+  if (key.fidelity === 'L0' || key.fidelity === 'L1') {
     if (body.pairs.length > 0) problems.push(`${key.fidelity} evidence cannot carry match outcomes`);
-    return problems;
+    if (key.fidelity === 'L0') {
+      if (body.checks.length === 0) problems.push('L0 evidence must list its checks');
+      return problems;
+    }
+    return [...problems, ...behaviorProblems(body)];
+  }
+  if (key.fidelity !== 'L2') {
+    if (body.engine?.version !== key.engineVersion || body.engine.mode !== key.engineMode) {
+      problems.push(
+        `the result was not produced by ${key.engineVersion} in ${key.engineMode} mode (it reports ${body.engine === undefined ? 'no engine' : `${body.engine.version} in ${body.engine.mode} mode`})`,
+      );
+    }
+    const refs = key.fidelity === 'L3' ? body.checkpoints : body.replays;
+    if (refs.length === 0 || unhashed(refs)) {
+      problems.push(`${key.fidelity} evidence must list its ${key.fidelity === 'L3' ? 'engine checkpoints' : 'match replays'} with sha256`);
+    }
   }
   const expected = new Set<string>();
   for (const map of key.maps) {
@@ -519,6 +601,9 @@ export const ReleaseSnapshotSchema = z
     evidence: z.array(RtsHashSchema),
     missions: z.array(z.string()),
     promptConfigs: z.array(RtsHashSchema),
+    baseline: RtsIdSchema,
+    skipped: z.array(z.object({ level: FidelitySchema, reason: z.string() }).strict()),
+    policy: z.record(z.string(), z.number()),
     policyHash: RtsHashSchema,
     bindingHash: RtsHashSchema,
     previous: RtsHashSchema.optional(),

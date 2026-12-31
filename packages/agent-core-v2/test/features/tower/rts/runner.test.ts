@@ -15,7 +15,6 @@ import {
   claimJobs,
   expireLeases,
   failJob,
-  heartbeatJob,
   remainingBudget,
   schedulingPriority,
   settleJob,
@@ -28,7 +27,7 @@ import {
   summarizePairs,
 } from '#/features/tower/rts/statistics';
 
-import { COMMIT, evaluationKey, library, playPanel } from './fixtures';
+import { COMMIT, evaluationKey, library, playPanel, REPLAY } from './fixtures';
 
 const versions = library();
 const GENOME = createGenome({
@@ -37,6 +36,7 @@ const GENOME = createGenome({
   methods: { win: ['standard-win'] },
   transitions: [],
 });
+const from = (name: string, missionId?: string, tower = 't1') => ({ name, tower, ...(missionId === undefined ? {} : { missionId }) });
 const NOW = new Date('2026-12-31T00:00:00.000Z');
 const later = (ms: number) => new Date(NOW.getTime() + ms);
 
@@ -54,8 +54,9 @@ function result(key: EvaluationKey, override: Partial<EvidenceBody> = {}): Evide
   return {
     pairs: playPanel(key, () => ({ baseline: 'loss', candidate: 'win' })),
     checks: [],
-    replays: [],
+    replays: [REPLAY],
     checkpoints: [],
+    engine: { version: key.engineVersion, mode: key.engineMode },
     scope: 'test panel',
     matchesPlayed: plannedMatches(key),
     wallClockMs: 500,
@@ -81,10 +82,10 @@ describe('evaluation keys', () => {
       { transitionSetHash: '0'.repeat(64) },
       { baseline: 'other' },
       { botBuild: 'build-2' },
-      { candidateCommit: COMMIT },
+      { candidateCommit: 'b'.repeat(40) },
       { interfaceVersion: 'k0.2' },
       { engineVersion: 'vera-0.5.1' },
-      { engineMode: 'abstract' },
+      { engineMode: 'approx-fast' },
       { panel: 'holdout' },
       { maps: ['a'] },
       { opponents: ['o2'] },
@@ -106,17 +107,17 @@ describe('evaluation keys', () => {
 
 describe('shared Runner', () => {
   it('merges identical requests in flight and serves finished ones from the cache', () => {
-    const first = submitEvaluation(state, request(), 'a', NOW);
-    expect(submitEvaluation(state, request({}, 90), 'b', NOW)).toEqual({ jobId: first.jobId, outcome: 'merged' });
+    const first = submitEvaluation(state, request(), from('a'), NOW);
+    expect(submitEvaluation(state, request({}, 90), from('b'), NOW)).toEqual({ jobId: first.jobId, outcome: 'merged' });
     const { claimed } = claim();
     expect(claimed).toHaveLength(1);
     expect(claimed[0]!.request.priority).toBe(90);
-    expect(submitEvaluation(state, request(), 'c', NOW).outcome).toBe('merged');
+    expect(submitEvaluation(state, request(), from('c'), NOW).outcome).toBe('merged');
     expect(claim().claimed).toEqual([]);
 
     const settled = settleJob(state, { ...claimed[0]!, body: result(claimed[0]!.request.key), now: later(10) });
     expect(settled.job.requesters.map((item) => item.name)).toEqual(['a', 'b', 'c']);
-    expect(submitEvaluation(state, request(), 'd', NOW)).toEqual({
+    expect(submitEvaluation(state, request(), from('d'), NOW)).toEqual({
       jobId: first.jobId,
       outcome: 'cached',
       evidenceHash: settled.evidence.evidenceHash,
@@ -126,7 +127,7 @@ describe('shared Runner', () => {
   });
 
   it('records a repeated settle once and refuses results from an ended lease', () => {
-    submitEvaluation(state, request(), 'a', NOW);
+    submitEvaluation(state, request(), from('a'), NOW);
     const [old] = claim().claimed;
     expect(expireLeases(state, later(2_000))).toEqual([old!.jobId]);
     const [fresh] = claim(later(2_000)).claimed;
@@ -139,30 +140,22 @@ describe('shared Runner', () => {
     expect(state.budget.spentMatches).toBe(16);
   });
 
-  it('extends a lease with a heartbeat', () => {
-    submitEvaluation(state, request(), 'a', NOW);
-    const [job] = claim().claimed;
-    heartbeatJob(state, { ...job!, extendMs: 10_000, now: later(1_000) });
-    expect(expireLeases(state, later(5_000))).toEqual([]);
-    expect(() => heartbeatJob(state, { ...job!, extendMs: 1, now: later(20_000) })).toThrow(/already ended/);
-  });
-
   it('stops retrying after three attempts, and starts over when asked again', () => {
-    const { jobId } = submitEvaluation(state, request(), 'a', NOW);
+    const { jobId } = submitEvaluation(state, request(), from('a'), NOW);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const [job] = claim().claimed;
       failJob(state, { ...job!, error: 'engine crashed', matches: 1, wallClockMs: 1, retry: true, now: NOW });
     }
     expect(state.jobs[jobId]!.status).toBe('failed');
     expect(claim().claimed).toEqual([]);
-    expect(submitEvaluation(state, request(), 'a', NOW).outcome).toBe('requeued');
+    expect(submitEvaluation(state, request(), from('a'), NOW).outcome).toBe('requeued');
     expect(claim().claimed).toHaveLength(1);
   });
 
   it('claims by priority and never reserves more than the budget', () => {
-    submitEvaluation(state, request({ botBuild: 'low' }, 10), 'a', NOW);
-    submitEvaluation(state, request({ botBuild: 'high' }, 80), 'a', NOW);
-    submitEvaluation(state, request({ botBuild: 'big', seeds: Array.from({ length: 30 }, (_, i) => i) }, 99), 'a', NOW);
+    submitEvaluation(state, request({ botBuild: 'low' }, 10), from('a'), NOW);
+    submitEvaluation(state, request({ botBuild: 'high' }, 80), from('a'), NOW);
+    submitEvaluation(state, request({ botBuild: 'big', seeds: Array.from({ length: 30 }, (_, i) => i) }, 99), from('a'), NOW);
     state.budget.limitMatches = 12;
     const { claimed, deferred } = claim(NOW, 5);
     expect(claimed.map((job) => job.request.key.botBuild)).toEqual(['high']);
@@ -175,7 +168,7 @@ describe('shared Runner', () => {
 
   it('refuses results that do not cover the requested panel, and keeps the lease', () => {
     const l4 = request({ fidelity: 'L4', engineMode: 'official', candidateCommit: COMMIT });
-    submitEvaluation(state, l4, 'a', NOW);
+    submitEvaluation(state, l4, from('a'), NOW);
     const [job] = claim().claimed;
     const { pairs } = result(l4.key);
     const settle = (body: EvidenceBody) => settleJob(state, { ...job!, body, now: NOW });

@@ -5,7 +5,8 @@ import { TowerProtocolError } from '../protocol/store';
 import type { TowerMission, TowerRosterEntry, TowerState } from '../protocol/types';
 import type { DisciplineReport, RtsEvent, RtsEventPayloads } from './events';
 import { rtsHash } from './hash';
-import type { RtsEventRecord, RtsOrigin, RtsRegistryState } from './registryState';
+import { issueBlocks, resolveFailure, updateGap } from './issues';
+import type { RtsEventRecord, RtsIssueTicket, RtsOrigin, RtsRegistryState } from './registryState';
 import { RTS_ROLE_DEFINITIONS, rosterRole, type RtsRole } from './roles';
 import { submitEvaluation, type SubmitResult } from './runner';
 
@@ -23,22 +24,41 @@ export interface IntakeResult {
   readonly submitted?: SubmitResult;
 }
 
-function recordVersioned<T>(
+function recordUnique<T>(table: Record<string, T>, key: string, value: T, label: string): void {
+  if (table[key] !== undefined) {
+    throw new TowerProtocolError(`${label} is already registered — register new content under a new id`);
+  }
+  table[key] = value;
+}
+
+function recordPackage<T extends { readonly origin: RtsOrigin }>(
   table: Record<string, T>,
   key: string,
   value: T,
-  same: (existing: T) => boolean,
+  content: (entry: T) => unknown,
   label: string,
 ): void {
   const existing = table[key];
-  if (existing !== undefined && !same(existing)) {
+  if (existing === undefined) {
+    table[key] = value;
+    return;
+  }
+  if (rtsHash(content(existing)) !== rtsHash(content(value))) {
     throw new TowerProtocolError(`${label} is already registered with different content — register it under a new version`);
   }
-  table[key] ??= value;
+  if (existing.origin.tower !== value.origin.tower || existing.origin.missionId !== value.origin.missionId) {
+    throw new TowerProtocolError(
+      `${label} already belongs to ${existing.origin.from} (${existing.origin.missionId ?? 'no mission'}) — register it under a new version`,
+    );
+  }
 }
 
 export function methodKey(method: { readonly methodId: string; readonly version: string }): string {
   return `${method.methodId}@${method.version}`;
+}
+
+export function transitionKey(transition: { readonly transitionId: string; readonly version: string }): string {
+  return `${transition.transitionId}@${transition.version}`;
 }
 
 export function recordEvent(
@@ -62,7 +82,7 @@ export function recordEvent(
     ...(context.missionId === undefined ? {} : { missionId: context.missionId }),
     at: context.now.toISOString(),
   };
-  const submitted = applyEvent(state, event, origin);
+  const submitted = applyEvent(state, event, origin, context.role);
   state.events[event.eventId] = {
     type: event.type,
     origin,
@@ -78,6 +98,7 @@ function applyEvent(
   state: RtsRegistryState,
   event: RtsEvent,
   origin: RtsOrigin,
+  role: RtsRole | undefined,
 ): SubmitResult | undefined {
   switch (event.type) {
     case 'rts.method-ready.v1': {
@@ -91,13 +112,7 @@ function applyEvent(
         }
       }
       const key = methodKey(method);
-      recordVersioned(
-        state.methods,
-        key,
-        { method, origin },
-        (entry) => rtsHash(entry.method) === rtsHash(method),
-        `method ${key}`,
-      );
+      recordPackage(state.methods, key, { method, origin }, (entry) => entry.method, `method ${key}`);
       return undefined;
     }
     case 'rts.transition-found.v1': {
@@ -109,12 +124,13 @@ function applyEvent(
           `transition "${transition.transitionId}" refers to unregistered method(s): ${missing.join(', ')}`,
         );
       }
-      state.transitions[transition.transitionId] = { transition, origin };
+      const key = transitionKey(transition);
+      recordPackage(state.transitions, key, { transition, origin }, (entry) => entry.transition, `transition ${key}`);
       return undefined;
     }
     case 'rts.counter-found.v1': {
       const { reproduction: _reproduction, ...counter } = event.payload;
-      recordVersioned(state.counters, counter.counterId, { ...counter, origin }, () => false, `counter "${counter.counterId}"`);
+      recordUnique(state.counters, counter.counterId, { ...counter, origin }, `counter "${counter.counterId}"`);
       return undefined;
     }
     case 'rts.architecture-gap.v1':
@@ -122,7 +138,7 @@ function applyEvent(
       return undefined;
     case 'rts.validation-failed.v1': {
       const failure = event.payload;
-      recordVersioned(
+      recordUnique(
         state.issues,
         failure.failureId,
         {
@@ -134,21 +150,34 @@ function applyEvent(
           subject: failure.subject,
           responsible: failure.responsible,
           ...(failure.responsibleMission === undefined ? {} : { responsibleMission: failure.responsibleMission }),
+          cause: failure.cause,
+          environment: failure.environment,
           origin,
           updates: [],
         },
-        () => false,
         `issue "${failure.failureId}"`,
       );
       return undefined;
     }
+    case 'rts.validation-resolution.v1':
+      resolveFailure(state, event.payload, origin, role);
+      return undefined;
     case 'rts.evaluation-requested.v1':
       if (state.genomes[event.payload.key.genomeHash] === undefined) {
         throw new TowerProtocolError(
           `genome ${event.payload.key.genomeHash.slice(0, 12)} is not registered — only a genome that passed L0 can be evaluated`,
         );
       }
-      return submitEvaluation(state, event.payload, origin.from, new Date(origin.at));
+      return submitEvaluation(
+        state,
+        event.payload,
+        {
+          name: origin.from,
+          tower: origin.tower,
+          ...(origin.missionId === undefined ? {} : { missionId: origin.missionId }),
+        },
+        new Date(origin.at),
+      );
     case 'rts.replay-analysis.v1':
     case 'rts.discipline-report.v1':
     case 'rts.genome-proposed.v1':
@@ -163,35 +192,25 @@ function applyGap(
   gap: RtsEventPayloads['rts.architecture-gap.v1'],
   origin: RtsOrigin,
 ): void {
-  if (gap.action === 'report') {
-    recordVersioned(
-      state.issues,
-      gap.gapId,
-      {
-        issueId: gap.gapId,
-        kind: 'architecture-gap',
-        level: gap.level,
-        status: 'open',
-        summary: gap.capability,
-        responsible: 'architecture',
-        origin,
-        updates: [],
-      },
-      () => false,
-      `gap "${gap.gapId}"`,
-    );
+  if (gap.action === 'update') {
+    updateGap(state, gap, origin);
     return;
   }
-  const ticket = state.issues[gap.gapId];
-  if (ticket === undefined) throw new TowerProtocolError(`unknown issue "${gap.gapId}"`);
-  ticket.status = gap.status;
-  ticket.updates.push({
-    at: origin.at,
-    by: origin.from,
-    status: gap.status,
-    resolution: gap.resolution,
-    ...(gap.interfaceVersion === undefined ? {} : { interfaceVersion: gap.interfaceVersion }),
-  });
+  recordUnique(
+    state.issues,
+    gap.gapId,
+    {
+      issueId: gap.gapId,
+      kind: 'architecture-gap',
+      level: gap.level,
+      status: 'open',
+      summary: gap.capability,
+      responsible: 'architecture',
+      origin,
+      updates: [],
+    },
+    `gap "${gap.gapId}"`,
+  );
 }
 
 export function routeEvent(
@@ -225,6 +244,15 @@ export function routeEvent(
     for (const agent of withRole(event.payload.responsible, event.payload.responsibleMission)) {
       recipients.add(agent.name);
     }
+  } else if (event.type === 'rts.validation-resolution.v1') {
+    recipients.add(TOWER_NAME);
+    const ticket = registry.issues[event.payload.failureId];
+    if (event.payload.action === 'fixed') {
+      const reporter = live.find((agent) => agent.name === ticket?.origin.from);
+      for (const agent of reporter === undefined ? withRole('validation') : [reporter]) recipients.add(agent.name);
+    } else if (ticket !== undefined) {
+      for (const agent of withRole(ticket.responsible, ticket.responsibleMission)) recipients.add(agent.name);
+    }
   }
   recipients.delete(from);
   return [...recipients];
@@ -240,6 +268,58 @@ export function missionEvents(
     .toSorted((a, b) => a.origin.at.localeCompare(b.origin.at));
 }
 
+export function reportedGaps(report: DisciplineReport | undefined): string[] {
+  if (report === undefined) return [];
+  const { visual, dataDriven } = report;
+  return [...dataDriven.gaps, ...(visual.applies && !visual.available ? [visual.gap] : [])];
+}
+
+export function missionIssues(input: {
+  readonly role: RtsRole;
+  readonly missionId: string;
+  readonly state: Pick<TowerState, 'createdAt'>;
+  readonly registry: RtsRegistryState;
+}): RtsIssueTicket[] {
+  const { role, missionId, state, registry } = input;
+  const here = (origin: { readonly tower: string; readonly missionId?: string }): boolean =>
+    origin.tower === state.createdAt && origin.missionId === missionId;
+  const packages = new Set([
+    ...Object.values(registry.methods).filter((entry) => here(entry.origin)).map((entry) => entry.method.methodId),
+    ...Object.values(registry.transitions)
+      .filter((entry) => here(entry.origin))
+      .map((entry) => entry.transition.transitionId),
+    ...Object.values(registry.counters).filter((entry) => here(entry.origin)).map((entry) => entry.counterId),
+  ]);
+  return Object.values(registry.issues).filter((ticket) => {
+    if (ticket.kind === 'architecture-gap') {
+      return (
+        here(ticket.origin) ||
+        (role === 'architecture' && (ticket.status === 'open' || ticket.updates.some(here)))
+      );
+    }
+    if (ticket.origin.tower !== state.createdAt || ticket.responsible !== role) return false;
+    return ticket.responsibleMission === undefined
+      ? packages.has(ticket.subject ?? '')
+      : ticket.responsibleMission === missionId;
+  });
+}
+
+export function issueProblems(
+  input: Parameters<typeof missionIssues>[0] & { readonly citedGaps: readonly string[] },
+): string[] {
+  const cited = new Set(input.citedGaps);
+  return missionIssues(input)
+    .filter((ticket) => issueBlocks(ticket, 'completion', cited.has(ticket.issueId)))
+    .map((ticket) => {
+      const name = `${ticket.level} ${ticket.kind} "${ticket.issueId}" is ${ticket.status}`;
+      if (ticket.status === 'declined') return `${name}, but the discipline report still relies on it — change the work so it does not need it`;
+      if (ticket.status === 'open') return `${name} and has no answer`;
+      return ticket.kind === 'validation-failed'
+        ? `${name} — its fix has no verification evidence yet`
+        : `${name} — the capability is not delivered yet`;
+    });
+}
+
 export function completionProblems(input: {
   readonly role: RtsRole;
   readonly mission: TowerMission;
@@ -248,10 +328,13 @@ export function completionProblems(input: {
   readonly branchTip: string | undefined;
 }): string[] {
   const { role, mission, state, registry, branchTip } = input;
-  if (role === 'reviewer' || mission.kind === 'survey') return [];
+  if (role === 'reviewer') return [];
   const definition = RTS_ROLE_DEFINITIONS[role];
   const events = missionEvents(registry, state, mission.id);
-  const problems: string[] = [];
+  const report = events.findLast((record) => record.type === 'rts.discipline-report.v1');
+  const citedGaps = reportedGaps(report?.payload as DisciplineReport | undefined);
+  const problems = issueProblems({ role, missionId: mission.id, state, registry, citedGaps });
+  if (mission.kind === 'survey') return problems;
   for (const type of definition.deliverables) {
     if (!events.some((record) => record.type === type)) problems.push(`no ${type} is registered for ${mission.id}`);
   }
@@ -261,7 +344,9 @@ export function completionProblems(input: {
   }
   if (role === 'validation' && events.some((record) => record.type === 'rts.evaluation-requested.v1')) {
     const jobs = Object.values(registry.jobs).filter((job) =>
-      job.requesters.some((requester) => requester.name === mission.owner),
+      job.requesters.some(
+        (requester) => requester.tower === state.createdAt && requester.missionId === mission.id,
+      ),
     );
     const waiting = jobs.filter((job) => job.status === 'queued' || job.status === 'leased');
     if (waiting.length > 0) {
@@ -273,7 +358,6 @@ export function completionProblems(input: {
       problems.push('none of your evaluations produced evidence — report the failure with rts.validation-failed.v1');
     }
   }
-  const report = events.findLast((record) => record.type === 'rts.discipline-report.v1');
   if (report === undefined) {
     problems.push(`no rts.discipline-report.v1 is registered for ${mission.id}`);
   } else {
@@ -289,18 +373,8 @@ export function completionProblems(input: {
         `the measured ${String(measuredMs)}ms exceeds the declared budget of ${String(budgetMs)}ms and no gap reports it`,
       );
     }
-    const gaps = [...payload.dataDriven.gaps];
-    if (payload.visual.applies && !payload.visual.available) gaps.push(payload.visual.gap);
-    for (const gap of gaps) {
+    for (const gap of citedGaps) {
       if (!issue(gap)) problems.push(`the discipline report cites gap "${gap}", but no rts.architecture-gap.v1 reported it`);
-    }
-  }
-  if (role === 'architecture') {
-    const open = Object.values(registry.issues).filter(
-      (ticket) => ticket.kind === 'architecture-gap' && ticket.level === 'blocker' && ticket.status === 'open',
-    );
-    if (open.length > 0) {
-      problems.push(`blocker gap(s) have no answer: ${open.map((ticket) => ticket.issueId).join(', ')}`);
     }
   }
   const files = (record: RtsEventRecord): readonly string[] => {

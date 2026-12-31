@@ -3,14 +3,17 @@ import { z } from 'zod';
 import {
   isEvidenceIntact,
   RTS_SCHEMA_VERSION,
-  type EvaluationKey,
+  staleFields,
   type Evidence,
+  type EvidenceBinding,
+  type Fidelity,
   type Genome,
   type MethodLibraryVersion,
   type ReleaseSnapshot,
   type TransitionSetVersion,
 } from './contracts';
 import { rtsHash, sortedUnique } from './hash';
+import { issueBlocks } from './issues';
 import { validateGenome } from './l0';
 import type { DecisionRecord, RtsIssueTicket } from './registryState';
 import { sequentialDecision, summarizePairs } from './statistics';
@@ -36,6 +39,7 @@ export type ReleaseBlockReason =
   | 'l0-invalid'
   | 'open-blocker'
   | 'level-unaccounted'
+  | 'level-failed'
   | 'evidence-tampered'
   | 'evidence-stale'
   | 'evidence-missing'
@@ -84,22 +88,23 @@ export interface ReleaseGateResult {
   readonly blocks: readonly ReleaseBlock[];
   readonly bindingHash: string;
   readonly evidence: readonly string[];
+  readonly skipped: readonly { readonly level: Fidelity; readonly reason: string }[];
 }
 
-function staleFields(key: EvaluationKey, input: ReleaseGateInput): string[] {
-  const expected: Partial<EvaluationKey> = {
+export function candidateBinding(
+  input: Pick<ReleaseGateInput, 'genome' | 'library' | 'transitionSet' | 'candidate'>,
+): EvidenceBinding {
+  const { candidate } = input;
+  return {
     genomeHash: input.genome.genomeHash,
     libraryHash: input.library.libraryHash,
     transitionSetHash: input.transitionSet.transitionSetHash,
-    botBuild: input.candidate.botBuild,
-    baseline: input.candidate.baseline,
-    candidateCommit: input.candidate.candidateCommit,
-    interfaceVersion: input.candidate.interfaceVersion,
-    engineVersion: input.candidate.engineVersion,
+    interfaceVersion: candidate.interfaceVersion,
+    candidateCommit: candidate.candidateCommit,
+    botBuild: candidate.botBuild,
+    baseline: candidate.baseline,
+    engineVersion: candidate.engineVersion,
   };
-  return Object.entries(expected)
-    .filter(([field, value]) => key[field as keyof EvaluationKey] !== value)
-    .map(([field]) => field);
 }
 
 export function evaluateReleaseGate(input: ReleaseGateInput): ReleaseGateResult {
@@ -129,41 +134,69 @@ export function evaluateReleaseGate(input: ReleaseGateInput): ReleaseGateResult 
 
   const methods = new Set(Object.values(genome.methods).flat());
   const subjects = new Set([...methods, ...genome.transitions, genome.genomeHash]);
+  const contributing = new Set(input.missions.map((mission) => mission.missionId));
   for (const issue of input.issues) {
-    const open = issue.status === 'open' || issue.status === 'accepted';
-    const relevant = issue.subject === undefined || subjects.has(issue.subject);
-    if (open && issue.level === 'blocker' && relevant) {
-      block('open-blocker', `issue ${issue.issueId} is ${issue.status}: ${issue.summary}`);
+    const relevant =
+      issue.subject === undefined
+        ? issue.level === 'blocker' || contributing.has(issue.origin.missionId ?? '')
+        : subjects.has(issue.subject);
+    if (relevant && issueBlocks(issue, 'promotion')) {
+      block('open-blocker', `${issue.level} issue ${issue.issueId} is ${issue.status}: ${issue.summary}`);
     }
   }
 
-  for (const level of ['L1', 'L2', 'L3'] as const) {
-    const measured = input.evidence.some(
+  const binding = candidateBinding(input);
+  const usable = (level: Fidelity): { readonly current: Evidence[]; readonly stale: string[] } => {
+    const own = input.evidence.filter(
       (item) => item.key.genomeHash === genome.genomeHash && item.key.fidelity === level,
     );
-    const skipped = input.decisions.some(
-      (item) => item.genomeHash === genome.genomeHash && item.level === level && item.decision === 'skip',
-    );
-    if (!measured && !skipped) {
-      block('level-unaccounted', `${level} has neither evidence nor a recorded reason for skipping it`);
+    const intact = own.filter(isEvidenceIntact);
+    for (const item of own) {
+      if (!intact.includes(item)) {
+        block('evidence-tampered', `${level} evidence ${item.evidenceHash.slice(0, 12)} does not match its content`);
+      }
     }
+    return {
+      current: intact.filter((item) => staleFields(item.key, binding).length === 0),
+      stale: sortedUnique(intact.flatMap((item) => staleFields(item.key, binding))),
+    };
+  };
+
+  const screening: Evidence[] = [];
+  const skipped: { level: Fidelity; reason: string }[] = [];
+  for (const level of ['L1', 'L2', 'L3'] as const) {
+    const { current, stale } = usable(level);
+    screening.push(...current);
+    const skip = input.decisions.findLast(
+      (item) =>
+        item.level === level && item.decision === 'skip' && staleFields(item.binding, binding).length === 0,
+    );
+    if (level === 'L1' && current.some((item) => (item.body.behavior?.changed ?? 0) === 0)) {
+      block('level-failed', 'the L1 replay shows no behavior change, so this candidate acts like its baseline');
+    }
+    if (current.length > 0) continue;
+    if (skip !== undefined) {
+      skipped.push({ level, reason: skip.reason });
+      continue;
+    }
+    block(
+      'level-unaccounted',
+      stale.length > 0
+        ? `every ${level} result was produced for different inputs (${stale.join(', ')}), and no skip is recorded for this exact candidate`
+        : `${level} has neither evidence nor a recorded reason for skipping it for this exact candidate`,
+    );
   }
 
-  const own = input.evidence.filter((item) => item.key.genomeHash === genome.genomeHash && item.key.fidelity === 'L4');
-  const tampered = own.filter((item) => !isEvidenceIntact(item));
-  for (const item of tampered) {
-    block('evidence-tampered', `evidence ${item.evidenceHash.slice(0, 12)} does not match its content`);
-  }
-  const intact = own.filter((item) => !tampered.includes(item));
-  const current = intact.filter((item) => item.key.engineMode === 'official' && staleFields(item.key, input).length === 0);
-  if (current.length === 0 && intact.length > 0) {
-    const fields = sortedUnique(intact.flatMap((item) => staleFields(item.key, input)));
-    block('evidence-stale', `every L4 result was produced for different inputs (${fields.join(', ')}) — evaluate this candidate again`);
+  const official = usable('L4');
+  const current = official.current.filter((item) => item.key.engineMode === 'official');
+  if (current.length === 0 && official.stale.length > 0) {
+    block('evidence-stale', `every L4 result was produced for different inputs (${official.stale.join(', ')}) — evaluate this candidate again`);
   }
 
   const panels = [
     { panel: 'training', missing: 'evidence-missing', minDelta: policy.minDelta },
     { panel: 'holdout', missing: 'holdout-missing', minDelta: policy.minHoldoutDelta },
+    { panel: 'full-regression', missing: 'regression-missing', minDelta: undefined },
   ] as const;
   for (const { panel, missing, minDelta } of panels) {
     const items = current.filter((item) => item.key.panel === panel);
@@ -176,10 +209,24 @@ export function evaluateReleaseGate(input: ReleaseGateInput): ReleaseGateResult 
     if (summary.candidateFaults > 0) {
       block('invalid-matches', `the candidate faulted in ${String(summary.candidateFaults)} ${panel} match pair(s)`);
     }
-    const cells = summary.pairs + summary.excludedCells;
-    if (cells > 0 && summary.excludedCells / cells > policy.maxInvalidCellRate) {
-      block('invalid-matches', `${String(summary.excludedCells)} ${panel} cell(s) are invalid, above the allowed rate`);
+    if (summary.invalidCellRate > policy.maxInvalidCellRate) {
+      block(
+        'invalid-matches',
+        `${String(summary.excludedCells)} of ${String(summary.allCells)} ${panel} cells are invalid, above the allowed rate`,
+      );
     }
+    for (const opponent of sortedUnique(pairs.map((pair) => pair.opponent))) {
+      const { delta } = summarizePairs(pairs.filter((pair) => pair.opponent === opponent));
+      if (delta === null || delta < policy.worstOpponentDelta) {
+        block(
+          'worst-opponent',
+          delta === null
+            ? `no valid ${panel} match exists against "${opponent}"`
+            : `the candidate loses ${(-delta).toFixed(3)} against "${opponent}" on the ${panel} panel`,
+        );
+      }
+    }
+    if (minDelta === undefined) continue;
     if (summary.seedClusters < policy.minSeedClusters) {
       block('evidence-insufficient', `the ${panel} panel has ${String(summary.seedClusters)} seeds, but the policy needs ${String(policy.minSeedClusters)}`);
       continue;
@@ -199,17 +246,13 @@ export function evaluateReleaseGate(input: ReleaseGateInput): ReleaseGateResult 
         `the ${panel} panel shows ${(summary.delta ?? 0).toFixed(3)} with interval [${verdict.interval.map((value) => value.toFixed(3)).join(', ')}], which does not meet the policy`,
       );
     }
-    for (const opponent of sortedUnique(pairs.map((pair) => pair.opponent))) {
-      const delta = summarizePairs(pairs.filter((pair) => pair.opponent === opponent)).delta;
-      if (delta !== null && delta < policy.worstOpponentDelta) {
-        block('worst-opponent', `the candidate loses ${(-delta).toFixed(3)} against "${opponent}" on the ${panel} panel`);
-      }
-    }
   }
 
   const regressions = current.filter((item) => item.key.panel === 'full-regression');
-  if (regressions.length === 0) {
-    block('regression-missing', 'the complete AI regression has not run for this combination');
+  const regressed = new Set(regressions.flatMap((item) => item.key.opponents));
+  const uncovered = sortedUnique(current.flatMap((item) => item.key.opponents)).filter((opponent) => !regressed.has(opponent));
+  if (regressions.length > 0 && uncovered.length > 0) {
+    block('regression-failed', `the complete AI regression does not play against ${uncovered.join(', ')}`);
   }
   for (const item of regressions) {
     const failed = item.body.checks.filter((check) => !check.passed);
@@ -218,8 +261,8 @@ export function evaluateReleaseGate(input: ReleaseGateInput): ReleaseGateResult 
     }
   }
   const measured = current.flatMap((item) => (item.body.performance === undefined ? [] : [item.body.performance]));
-  if (current.length > 0 && measured.length === 0) {
-    block('performance', 'no official result carries decision timing');
+  if (measured.length < current.length) {
+    block('performance', `${String(current.length - measured.length)} official result(s) carry no decision timing`);
   }
   for (const sample of measured) {
     if (sample.decisionP95Ms > policy.maxDecisionP95Ms || sample.timeouts > policy.maxTimeouts) {
@@ -228,20 +271,13 @@ export function evaluateReleaseGate(input: ReleaseGateInput): ReleaseGateResult 
     }
   }
 
-  const evidence = sortedUnique(current.map((item) => item.evidenceHash));
+  const evidence = sortedUnique([...screening, ...current].map((item) => item.evidenceHash));
   return {
     ready: blocks.length === 0,
     blocks,
     evidence,
-    bindingHash: rtsHash({
-      candidate,
-      genomeHash: genome.genomeHash,
-      libraryHash: library.libraryHash,
-      transitionSetHash: transitionSet.transitionSetHash,
-      fidelity: 'L4',
-      policy,
-      evidence,
-    }),
+    skipped,
+    bindingHash: rtsHash({ ...binding, baseCommit: candidate.baseCommit, policy, evidence, skipped }),
   };
 }
 
@@ -263,9 +299,12 @@ export function createReleaseSnapshot(input: {
     candidateCommit: candidate.candidateCommit,
     baseCommit: candidate.baseCommit,
     botBuild: candidate.botBuild,
+    baseline: candidate.baseline,
     interfaceVersion: candidate.interfaceVersion,
     engineVersion: candidate.engineVersion,
     evidence: [...gate.evidence],
+    skipped: [...gate.skipped],
+    policy: { ...gateInput.policy },
     missions: sortedUnique(gateInput.missions.map((mission) => mission.missionId)),
     promptConfigs: sortedUnique(input.promptConfigs),
     policyHash: rtsHash(gateInput.policy),

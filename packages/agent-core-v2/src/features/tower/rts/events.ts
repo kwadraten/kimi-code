@@ -69,8 +69,13 @@ const ArchitectureGapSchema = z.discriminatedUnion('action', [
       status: z.enum(['accepted', 'resolved', 'declined']),
       resolution: TextSchema,
       interfaceVersion: RtsIdSchema.optional(),
+      commit: RtsCommitSchema.optional(),
     })
-    .strict(),
+    .strict()
+    .refine((value) => value.status !== 'resolved' || value.commit !== undefined, {
+      path: ['commit'],
+      error: 'a resolved gap must name the commit that delivers the capability',
+    }),
 ]);
 
 const SideSchema = z.union([
@@ -185,6 +190,21 @@ const ValidationFailedSchema = z
   })
   .strict();
 
+const ValidationResolutionSchema = z.discriminatedUnion('action', [
+  z
+    .object({ action: z.literal('fixed'), failureId: RtsIdSchema, commit: RtsCommitSchema, resolution: TextSchema })
+    .strict(),
+  z
+    .object({
+      action: z.literal('verified'),
+      failureId: RtsIdSchema,
+      outcome: z.enum(['resolved', 'still-failing']),
+      evidence: z.array(RtsHashSchema).min(1),
+      resolution: TextSchema,
+    })
+    .strict(),
+]);
+
 const GenomeProposedSchema = z
   .object({
     genomeHash: RtsHashSchema,
@@ -225,6 +245,7 @@ export const RTS_EVENT_PAYLOADS = {
   'rts.evaluation-requested.v1': EvaluationRequestSchema,
   'rts.evaluation-completed.v1': EvaluationCompletedSchema,
   'rts.validation-failed.v1': ValidationFailedSchema,
+  'rts.validation-resolution.v1': ValidationResolutionSchema,
   'rts.release-promoted.v1': ReleasePromotedSchema,
 } as const satisfies Record<RtsEventType, z.ZodType>;
 

@@ -17,6 +17,7 @@ export const RTS_EVENT_TYPES = [
   'rts.evaluation-requested.v1',
   'rts.evaluation-completed.v1',
   'rts.validation-failed.v1',
+  'rts.validation-resolution.v1',
   'rts.release-promoted.v1',
 ] as const;
 export type RtsEventType = (typeof RTS_EVENT_TYPES)[number];
@@ -34,6 +35,7 @@ const SHARED_EVENTS: readonly RtsEventType[] = [
   'rts.replay-analysis.v1',
   'rts.discipline-report.v1',
   'rts.evaluation-requested.v1',
+  'rts.validation-resolution.v1',
 ];
 const SCHEDULING_TOOLS = ['CronCreate', 'CronDelete', 'CronList'] as const;
 

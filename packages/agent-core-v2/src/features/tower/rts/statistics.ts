@@ -2,7 +2,10 @@ import type { PairedOutcome } from './contracts';
 
 export interface PairedSummary {
   readonly pairs: number;
+  readonly allCells: number;
+  readonly validCells: number;
   readonly excludedCells: number;
+  readonly invalidCellRate: number;
   readonly candidateFaults: number;
   readonly opponentFaults: number;
   readonly gained: number;
@@ -23,6 +26,7 @@ function cellKey(pair: PairedOutcome): string {
 
 export function summarizePairs(pairs: readonly PairedOutcome[]): PairedSummary {
   const invalidCells = new Set(pairs.filter((pair) => pair.fault !== undefined).map(cellKey));
+  const allCells = new Set(pairs.map(cellKey)).size;
   const valid = pairs.filter((pair) => !invalidCells.has(cellKey(pair)));
   const clusters = new Map<number, number[]>();
   for (const pair of valid) {
@@ -41,7 +45,10 @@ export function summarizePairs(pairs: readonly PairedOutcome[]): PairedSummary {
   const margin = Math.sqrt((2 * Math.log(40)) / Math.max(1, clusters.size));
   return {
     pairs: valid.length,
+    allCells,
+    validCells: allCells - invalidCells.size,
     excludedCells: invalidCells.size,
+    invalidCellRate: allCells === 0 ? 0 : invalidCells.size / allCells,
     candidateFaults: pairs.filter((pair) => pair.fault === 'candidate').length,
     opponentFaults: pairs.filter((pair) => pair.fault === 'opponent').length,
     gained,

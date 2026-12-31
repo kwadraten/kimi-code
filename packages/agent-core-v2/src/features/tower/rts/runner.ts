@@ -11,7 +11,8 @@ import {
   type Evidence,
   type EvidenceBody,
 } from './contracts';
-import type { EvaluationJob, JobAttempt, RtsRegistryState } from './registryState';
+import { engineModeKey } from './engineModes';
+import type { AttemptOutcome, EvaluationJob, JobAttempt, JobRequester, RtsRegistryState } from './registryState';
 
 export const DEFAULT_JOB_ATTEMPTS = 3;
 
@@ -24,12 +25,21 @@ export interface SubmitResult {
 export function submitEvaluation(
   state: RtsRegistryState,
   request: EvaluationRequest,
-  requester: string,
+  requester: Pick<JobRequester, 'name' | 'tower' | 'missionId'>,
   now: Date,
 ): SubmitResult {
+  const { engineMode, engineVersion } = request.key;
+  if (
+    (engineMode === 'approx-fast' || engineMode === 'exact-fast') &&
+    state.engineModes[engineModeKey(engineMode, engineVersion)]?.qualified !== true
+  ) {
+    throw new TowerProtocolError(
+      `${engineMode} mode of ${engineVersion} is not qualified — register its comparison with the official engine through tower.rts.qualify first, or use the ${engineMode === 'exact-fast' ? 'official engine' : 'abstract model'}`,
+    );
+  }
   const jobId = evaluationKeyHash(request.key);
   const at = now.toISOString();
-  const entry = { name: requester, reason: request.reason, at };
+  const entry: JobRequester = { ...requester, reason: request.reason, at };
   const existing = state.jobs[jobId];
   if (existing === undefined) {
     state.jobs[jobId] = {
@@ -43,21 +53,23 @@ export function submitEvaluation(
     };
     return { jobId, outcome: 'queued' };
   }
-  if (!existing.requesters.some((item) => item.name === requester)) existing.requesters.push(entry);
+  const same = (item: JobRequester): boolean =>
+    item.name === requester.name && item.tower === requester.tower && item.missionId === requester.missionId;
+  if (!existing.requesters.some(same)) existing.requesters.push(entry);
   if (existing.status === 'settled') {
     state.runner.cacheHits += 1;
     state.runner.avoidedMatches += plannedMatches(request.key);
     return { jobId, outcome: 'cached', evidenceHash: existing.evidenceHash };
   }
+  existing.request = {
+    ...existing.request,
+    priority: Math.max(existing.request.priority, request.priority),
+    budget: {
+      matches: Math.max(existing.request.budget.matches, request.budget.matches),
+      wallClockMs: Math.max(existing.request.budget.wallClockMs, request.budget.wallClockMs),
+    },
+  };
   if (existing.status === 'queued' || existing.status === 'leased') {
-    existing.request = {
-      ...existing.request,
-      priority: Math.max(existing.request.priority, request.priority),
-      budget: {
-        matches: Math.max(existing.request.budget.matches, request.budget.matches),
-        wallClockMs: Math.max(existing.request.budget.wallClockMs, request.budget.wallClockMs),
-      },
-    };
     state.runner.merged += 1;
     state.runner.avoidedMatches += plannedMatches(request.key);
     return { jobId, outcome: 'merged' };
@@ -76,7 +88,7 @@ function charge(
   state: RtsRegistryState,
   job: EvaluationJob,
   attempt: JobAttempt,
-  outcome: 'settled' | 'failed' | 'expired',
+  outcome: AttemptOutcome,
   used: { readonly matches: number; readonly wallClockMs: number },
   now: Date,
 ): void {
@@ -163,7 +175,7 @@ export function claimJobs(
   for (const job of queued) {
     if (claimed.length >= limit) break;
     const matches = plannedMatches(job.request.key);
-    const wallClockMs = matches === 0 ? 0 : job.request.budget.wallClockMs;
+    const { wallClockMs } = job.request.budget;
     const remaining = remainingBudget(state);
     if (matches > remaining.matches || wallClockMs > remaining.wallClockMs) {
       deferred.push({
@@ -172,12 +184,13 @@ export function claimJobs(
       });
       continue;
     }
-    const expiresAt = new Date(now.getTime() + job.request.budget.wallClockMs + graceMs).toISOString();
+    const expiresAt = new Date(now.getTime() + wallClockMs + graceMs).toISOString();
     const attempt: JobAttempt = {
       leaseId: randomUUID(),
       owner,
       claimedAt: now.toISOString(),
       expiresAt,
+      graceMs,
       reservedMatches: matches,
       reservedWallClockMs: wallClockMs,
     };
@@ -221,16 +234,44 @@ export function heartbeatJob(
   expireLeases(state, input.now);
   const { job, attempt } = leasedAttempt(state, input.jobId, input.leaseId);
   if (activeAttempt(job) !== attempt) throw staleLease(job, attempt);
-  attempt.expiresAt = new Date(
-    Math.max(Date.parse(attempt.expiresAt), input.now.getTime() + input.extendMs),
-  ).toISOString();
+  const extended = attempt.reservedWallClockMs + input.extendMs;
+  const jobLimit = job.request.budget.wallClockMs;
+  if (extended > jobLimit) {
+    throw new TowerProtocolError(
+      `evaluation job ${job.jobId} already reserves ${String(attempt.reservedWallClockMs)}ms of its ${String(jobLimit)}ms budget — request the same key again with a larger wallClockMs before you extend the lease`,
+    );
+  }
+  const remaining = remainingBudget(state).wallClockMs;
+  if (input.extendMs > remaining) {
+    throw new TowerProtocolError(
+      `extending by ${String(input.extendMs)}ms exceeds the ${String(Math.max(0, remaining))}ms left in the total budget`,
+    );
+  }
+  attempt.reservedWallClockMs = extended;
+  attempt.expiresAt = new Date(Date.parse(attempt.claimedAt) + extended + attempt.graceMs).toISOString();
   return attempt.expiresAt;
+}
+
+function overReservation(
+  attempt: JobAttempt,
+  used: { readonly matches: number; readonly wallClockMs: number },
+): string | undefined {
+  const over = [
+    ...(used.matches > attempt.reservedMatches
+      ? [`${String(used.matches)} matches of ${String(attempt.reservedMatches)}`]
+      : []),
+    ...(used.wallClockMs > attempt.reservedWallClockMs
+      ? [`${String(used.wallClockMs)}ms of ${String(attempt.reservedWallClockMs)}ms`]
+      : []),
+  ];
+  return over.length === 0 ? undefined : `the run used ${over.join(' and ')} reserved`;
 }
 
 export interface SettleResult {
   readonly evidence: Evidence;
   readonly job: EvaluationJob;
   readonly recorded: boolean;
+  readonly overBudget?: string;
 }
 
 export function settleJob(
@@ -257,14 +298,15 @@ export function settleJob(
       `the result does not match evaluation job ${job.jobId}: ${problems.slice(0, 5).join('; ')} — nothing was recorded and the lease is still open`,
     );
   }
-  charge(
-    state,
-    job,
-    attempt,
-    'settled',
-    { matches: input.body.matchesPlayed, wallClockMs: input.body.wallClockMs },
-    input.now,
-  );
+  const used = { matches: input.body.matchesPlayed, wallClockMs: input.body.wallClockMs };
+  const overBudget = overReservation(attempt, used);
+  if (overBudget !== undefined) {
+    attempt.error = overBudget;
+    charge(state, job, attempt, 'over-budget', used, input.now);
+    job.status = 'failed';
+    return { evidence, job, recorded: false, overBudget };
+  }
+  charge(state, job, attempt, 'settled', used, input.now);
   job.status = 'settled';
   job.evidenceHash = evidence.evidenceHash;
   state.evidence[evidence.evidenceHash] = evidence;
@@ -285,16 +327,12 @@ export function failJob(
 ): EvaluationJob {
   const { job, attempt } = leasedAttempt(state, input.jobId, input.leaseId);
   if (activeAttempt(job) !== attempt) throw staleLease(job, attempt);
-  attempt.error = input.error;
-  charge(
-    state,
-    job,
-    attempt,
-    'failed',
-    { matches: input.matches, wallClockMs: input.wallClockMs },
-    input.now,
-  );
-  job.status = input.retry && job.attempts.length < job.maxAttempts ? 'queued' : 'failed';
+  const used = { matches: input.matches, wallClockMs: input.wallClockMs };
+  const overBudget = overReservation(attempt, used);
+  attempt.error = overBudget === undefined ? input.error : `${input.error}; ${overBudget}`;
+  charge(state, job, attempt, overBudget === undefined ? 'failed' : 'over-budget', used, input.now);
+  job.status =
+    overBudget === undefined && input.retry && job.attempts.length < job.maxAttempts ? 'queued' : 'failed';
   return job;
 }
 

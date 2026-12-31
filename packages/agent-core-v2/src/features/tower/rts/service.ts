@@ -1,5 +1,8 @@
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 
 import { z } from 'zod';
 
@@ -27,16 +30,26 @@ import {
   RtsCommitSchema,
   RtsHashSchema,
   RtsIdSchema,
+  staleFields,
+  type ArtifactRef,
+  type BuildBinding,
   type EvidenceBody,
   type Genome,
   type MethodLibraryVersion,
   type MethodPackage,
+  type RtsTransition,
   type TransitionSetVersion,
 } from './contracts';
+import {
+  engineModeKey,
+  EngineComparisonSchema,
+  EngineQualificationPolicySchema,
+  qualifyEngineMode,
+} from './engineModes';
 import { createRtsEvent, renderRtsBody, RTS_EVENT_PAYLOADS, type RtsEvent } from './events';
-import { assessFitness, evolve, selectParents } from './genetic';
-import { textHash } from './hash';
-import { deriveGraphs, recordEvent } from './intake';
+import { assessFitness, evolve, searchEvidence, selectParents } from './genetic';
+import { rtsHash, textHash } from './hash';
+import { deriveGraphs, methodKey, recordEvent, transitionKey } from './intake';
 import { l0Evidence, validateGenome } from './l0';
 import BRIEFING_GUIDE from './prompts/briefing-guide.md?raw';
 import { planRecovery, userStoppedAgents } from './recovery';
@@ -67,6 +80,7 @@ export const RTS_MAIN_METHODS = [
   ...RTS_WORKER_METHODS,
   'rts.freeze',
   'rts.budget',
+  'rts.qualify',
   'rts.evolve',
   'rts.request',
   'rts.claim',
@@ -90,12 +104,17 @@ export function isRtsMutation(method: RtsMethod): boolean {
 }
 
 const MAX_RESULTS_BYTES = 32 * 1024 * 1024;
-const PanelSchema = z
+const BuildSchema = z
   .object({
     baseline: RtsIdSchema,
     botBuild: RtsIdSchema,
-    candidateCommit: RtsCommitSchema.optional(),
+    candidateCommit: RtsCommitSchema,
     engineVersion: RtsIdSchema,
+  })
+  .strict();
+const PanelSchema = z
+  .object({
+    ...BuildSchema.shape,
     engineMode: EngineModeSchema,
     panel: z.enum(['training', 'holdout', 'full-regression']).default('training'),
     maps: z.array(RtsIdSchema).default([]),
@@ -108,10 +127,7 @@ const PanelSchema = z
 const CandidateSchema = z
   .object({
     genomeHash: RtsHashSchema,
-    candidateCommit: RtsCommitSchema,
-    botBuild: RtsIdSchema,
-    baseline: RtsIdSchema,
-    engineVersion: RtsIdSchema,
+    ...BuildSchema.shape,
     policy: ReleasePolicySchema.partial().default({}),
   })
   .strict();
@@ -128,18 +144,22 @@ export const RTS_METHOD_INPUTS = {
     .strict(),
   'rts.freeze': z.object({ kernel: AhtnKernelSchema.optional(), kernelMission: z.string().optional() }).strict(),
   'rts.budget': z.object({ matches: z.number().int().min(0), wallClockMs: z.number().min(0) }).strict(),
+  'rts.qualify': z
+    .object({ resultsFile: z.string().min(1), policy: EngineQualificationPolicySchema.partial().default({}) })
+    .strict(),
   'rts.evolve': z
     .object({
       seed: z.number().int(),
       size: z.number().int().min(1).max(64),
       parents: z.number().int().min(1).max(64).default(8),
+      candidate: BuildSchema.optional(),
       evaluate: PanelSchema.optional(),
       wallClockMsPerJob: z.number().int().positive().default(3_600_000),
     })
     .strict(),
   'rts.request': EvaluationRequestSchema,
   'rts.claim': z
-    .object({ limit: z.number().int().min(1).max(32).default(1), graceMs: z.number().int().min(0).default(600_000) })
+    .object({ limit: z.number().int().min(1).max(32).default(1), graceMs: z.number().int().min(0).max(3_600_000).default(600_000) })
     .strict(),
   'rts.heartbeat': z.object({ ...LeaseSchema, extendMs: z.number().int().positive() }).strict(),
   'rts.settle': z
@@ -162,10 +182,13 @@ export const RTS_METHOD_INPUTS = {
       retry: z.boolean().default(true),
     })
     .strict(),
-  'rts.assess': z.object({ fidelity: z.enum(['L2', 'L3', 'L4']), eta: z.number().gt(1).default(2) }).strict(),
+  'rts.assess': z
+    .object({ fidelity: z.enum(['L2', 'L3', 'L4']), candidate: BuildSchema, eta: z.number().gt(1).default(2) })
+    .strict(),
   'rts.decide': z
     .object({
       genomeHash: RtsHashSchema,
+      candidate: BuildSchema,
       level: FidelitySchema,
       decision: z.enum(['advance', 'hold', 'stop', 'skip']),
       reason: z.string().trim().min(1),
@@ -226,6 +249,8 @@ class RtsService {
         return this.freeze(input);
       case 'rts.budget':
         return this.budget(input);
+      case 'rts.qualify':
+        return this.qualify(input);
       case 'rts.evolve':
         return this.evolve(input);
       case 'rts.request':
@@ -306,6 +331,9 @@ class RtsService {
           from: origin.from,
           missionId: origin.missionId,
         })),
+      engineModes: Object.fromEntries(
+        Object.entries(registry.engineModes).map(([key, item]) => [key, { qualified: item.qualified, problems: item.problems }]),
+      ),
       currentSnapshot: registry.currentSnapshot ?? null,
     };
     if (!this.isMain) return common;
@@ -355,6 +383,14 @@ class RtsService {
     }
     return this.registry.update((registry) => {
       if (input.kernel !== undefined) {
+        const published = [registry.kernel, ...Object.values(registry.libraries).map((item) => item.kernel)].find(
+          (item) => item?.interfaceVersion === input.kernel!.interfaceVersion,
+        );
+        if (published !== undefined && rtsHash(published) !== rtsHash(input.kernel)) {
+          throw new TowerProtocolError(
+            `kernel interface ${input.kernel.interfaceVersion} is already published with different content — publish a new interfaceVersion`,
+          );
+        }
         registry.kernel = input.kernel;
         registry.kernelMission = { missionId: input.kernelMission!, tower: state.createdAt };
       }
@@ -371,14 +407,16 @@ class RtsService {
         if (known === undefined || known.at <= origin.at) latest.set(method.methodId, { method, at: origin.at });
       }
       const library = createMethodLibrary(kernel, [...latest.values()].map((entry) => entry.method));
-      const transitions = Object.values(registry.transitions)
-        .map((entry) => entry.transition)
-        .filter((edge) => {
-          const usable =
-            edge.interfaceVersion === kernel.interfaceVersion && latest.has(edge.fromMethod) && latest.has(edge.toMethod);
-          if (!usable) skipped.push(`${edge.transitionId} does not fit this library`);
-          return usable;
-        });
+      const edges = new Map<string, { transition: RtsTransition; at: string }>();
+      for (const { transition: edge, origin } of Object.values(registry.transitions)) {
+        if (edge.interfaceVersion !== kernel.interfaceVersion || !latest.has(edge.fromMethod) || !latest.has(edge.toMethod)) {
+          skipped.push(`${transitionKey(edge)} does not fit this library`);
+          continue;
+        }
+        const known = edges.get(edge.transitionId);
+        if (known === undefined || known.at <= origin.at) edges.set(edge.transitionId, { transition: edge, at: origin.at });
+      }
+      const transitions = [...edges.values()].map((entry) => entry.transition);
       const transitionSet = createTransitionSet(library, transitions);
       registry.libraries[library.libraryHash] ??= library;
       registry.transitionSets[transitionSet.transitionSetHash] ??= transitionSet;
@@ -403,6 +441,21 @@ class RtsService {
     });
   }
 
+  private async qualify(input: Input<'rts.qualify'>): Promise<unknown> {
+    await this.context.store.load();
+    const { path, sha256, text } = await this.readResults(input.resultsFile);
+    const parsed = EngineComparisonSchema.safeParse(parseJson(path, text));
+    if (!parsed.success) {
+      const [issue] = parsed.error.issues;
+      throw new TowerProtocolError(`${path} is not an engine comparison: ${issue?.path.join('.') || '(root)'}: ${issue?.message ?? 'invalid'}`);
+    }
+    const result = qualifyEngineMode(parsed.data, EngineQualificationPolicySchema.parse(input.policy), { path, sha256 });
+    await this.registry.update((registry) => {
+      registry.engineModes[engineModeKey(result.mode, result.engineVersion)] = result;
+    });
+    return result;
+  }
+
   private async evolve(input: Input<'rts.evolve'>): Promise<unknown> {
     const state = await this.context.store.load();
     return this.registry.update((registry) => {
@@ -412,12 +465,24 @@ class RtsService {
           record.genome.libraryHash === library.libraryHash &&
           record.genome.transitionSetHash === transitionSet.transitionSetHash,
       );
+      const build = input.candidate ?? input.evaluate;
+      if (build === undefined && population.length > 0) {
+        throw new TowerProtocolError(
+          'pass candidate: { baseline, botBuild, candidateCommit, engineVersion } — parents are chosen only from training evidence for that exact build',
+        );
+      }
+      const binding = build && buildBinding(library, transitionSet, build);
       const stopped = new Set(
-        registry.decisions.filter((item) => item.decision === 'stop').map((item) => item.genomeHash),
+        registry.decisions
+          .filter((item) => item.decision === 'stop' && binding !== undefined && staleFields(item.binding, binding).length === 0)
+          .map((item) => item.binding.genomeHash),
       );
       const candidates = population.map((record) => record.genome).filter((genome) => !stopped.has(genome.genomeHash));
-      const fitness = assessFitness(candidates, Object.values(registry.evidence));
-      const chosen = new Set(selectParents(fitness, input.parents).map((item) => item.genomeHash));
+      const fitness = binding === undefined ? [] : assessFitness(candidates, Object.values(registry.evidence), binding);
+      const measured = fitness.filter((item) => item.pairs > 0);
+      const chosen = new Set(
+        selectParents(measured.length > 0 ? measured : fitness, input.parents).map((item) => item.genomeHash),
+      );
       const generation =
         population.length === 0
           ? 0
@@ -492,12 +557,15 @@ class RtsService {
         if (parsed !== undefined && !parsed.success) {
           throw new TowerProtocolError(`the evaluate panel is invalid: ${parsed.error.issues[0]!.message}`);
         }
-        const job = parsed && submitEvaluation(registry, parsed.data, 'genetic-actor', this.now);
+        const job =
+          parsed &&
+          submitEvaluation(registry, parsed.data, { name: 'genetic-actor', tower: state.createdAt }, this.now);
         return { genomeHash: genome.genomeHash, operators: lineage.operators, repairs: repairs.length, job };
       });
       return {
         generation,
         parents: [...chosen],
+        parentsMeasured: measured.length,
         proposals,
         attempts: result.attempts,
         repaired: result.repaired,
@@ -508,12 +576,12 @@ class RtsService {
   }
 
   private async request(input: Input<'rts.request'>): Promise<unknown> {
-    await this.context.store.load();
+    const state = await this.context.store.load();
     return this.registry.update((registry) => {
       if (registry.genomes[input.key.genomeHash] === undefined) {
         throw new TowerProtocolError(`genome ${input.key.genomeHash.slice(0, 12)} is not registered`);
       }
-      return submitEvaluation(registry, input, TOWER_NAME, this.now);
+      return submitEvaluation(registry, input, { name: TOWER_NAME, tower: state.createdAt }, this.now);
     });
   }
 
@@ -535,8 +603,10 @@ class RtsService {
   private async settle(input: Input<'rts.settle'>): Promise<unknown> {
     const state = await this.context.store.load();
     const body = await this.evidenceBody(input);
+    await this.verifyArtifacts(body);
     const outcome = await this.registry.update((registry) => {
       const settled = settleJob(registry, { jobId: input.jobId, leaseId: input.leaseId, body, now: this.now });
+      if (settled.overBudget !== undefined) return { rejected: settled.overBudget } as const;
       const next = recommendNext(settled.evidence.key.fidelity, body);
       const event = createRtsEvent(
         'rts.evaluation-completed.v1',
@@ -554,16 +624,24 @@ class RtsService {
       return {
         event,
         recorded: settled.recorded,
-        requesters: settled.job.requesters.map((requester) => requester.name),
+        requesters: settled.job.requesters.filter((requester) => requester.tower === state.createdAt),
         delivered: { ...registry.events[event.eventId]!.delivered },
       };
     });
+    if ('rejected' in outcome) {
+      return {
+        recorded: false,
+        reason: `${outcome.rejected} — the usage was charged, no evidence was recorded, and the job failed; request it again with a budget that covers the run`,
+      };
+    }
     const live = new Set(
-      state.roster.agents.filter((agent) => agent.diedAt === undefined).map((agent) => agent.name),
+      state.roster.agents
+        .filter((agent) => agent.diedAt === undefined)
+        .map((agent) => `${agent.name}\u0000${agent.missionId ?? agent.reviewMissionId ?? ''}`),
     );
     const notified: string[] = [];
-    for (const name of outcome.requesters) {
-      if (!live.has(name) || outcome.delivered[name] !== undefined) continue;
+    for (const { name, missionId } of outcome.requesters) {
+      if (!live.has(`${name}\u0000${missionId ?? ''}`) || outcome.delivered[name] !== undefined) continue;
       await this.context.notify(name, outcome.event.type, renderRtsBody(outcome.event));
       await this.registry.update((registry) => {
         registry.events[outcome.event.eventId]!.delivered[name] = this.now.toISOString();
@@ -584,14 +662,16 @@ class RtsService {
   private async assess(input: Input<'rts.assess'>): Promise<unknown> {
     await this.context.store.load();
     return this.registry.update((registry) => {
-      const evidence = Object.values(registry.evidence).filter(
-        (item) => item.key.fidelity === input.fidelity && item.body.pairs.length > 0,
+      const { library, transitionSet } = currentVersions(registry);
+      const binding = buildBinding(library, transitionSet, input.candidate);
+      const evidence = searchEvidence(Object.values(registry.evidence), binding).filter(
+        (item) => item.key.fidelity === input.fidelity,
       );
       const measured = new Set(evidence.map((item) => item.key.genomeHash));
       const genomes = Object.values(registry.genomes)
         .map((record) => record.genome)
         .filter((genome) => measured.has(genome.genomeHash));
-      const fitness = assessFitness(genomes, evidence);
+      const fitness = assessFitness(genomes, evidence, binding);
       const decisions = asyncHalvingDecisions(
         fitness.map((item) => {
           const pairs = evidence
@@ -610,11 +690,19 @@ class RtsService {
         const hashes = evidence
           .filter((entry) => entry.key.genomeHash === decision.genomeHash)
           .map((entry) => entry.evidenceHash);
+        const { genomeHash, ...verdict } = decision;
+        const target = { ...binding, genomeHash };
         const previous = registry.decisions.findLast(
-          (item) => item.genomeHash === decision.genomeHash && item.level === input.fidelity,
+          (item) => item.level === input.fidelity && staleFields(item.binding, target).length === 0,
         );
-        if (previous?.decision === decision.decision && previous.reason === decision.reason) continue;
-        registry.decisions.push({ at: this.now.toISOString(), level: input.fidelity, evidence: hashes, ...decision });
+        if (previous?.decision === verdict.decision && previous.reason === verdict.reason) continue;
+        registry.decisions.push({
+          at: this.now.toISOString(),
+          binding: target,
+          level: input.fidelity,
+          evidence: hashes,
+          ...verdict,
+        });
       }
       return { decisions };
     });
@@ -623,7 +711,8 @@ class RtsService {
   private async decide(input: Input<'rts.decide'>): Promise<unknown> {
     await this.context.store.load();
     return this.registry.update((registry) => {
-      if (registry.genomes[input.genomeHash] === undefined) {
+      const genome = registry.genomes[input.genomeHash]?.genome;
+      if (genome === undefined) {
         throw new TowerProtocolError(`genome ${input.genomeHash.slice(0, 12)} is not registered`);
       }
       const unknown = input.evidence.find((hash) => registry.evidence[hash] === undefined);
@@ -631,7 +720,13 @@ class RtsService {
       if (input.decision === 'skip' && (input.level === 'L0' || input.level === 'L4')) {
         throw new TowerProtocolError(`${input.level} cannot be skipped`);
       }
-      registry.decisions.push({ at: this.now.toISOString(), ...input });
+      const { genomeHash, candidate, ...verdict } = input;
+      const binding = buildBinding(
+        registry.libraries[genome.libraryHash]!,
+        registry.transitionSets[genome.transitionSetHash]!,
+        candidate,
+      );
+      registry.decisions.push({ at: this.now.toISOString(), binding: { ...binding, genomeHash }, ...verdict });
       return { decisions: registry.decisions.length };
     });
   }
@@ -776,13 +871,7 @@ class RtsService {
   private async evidenceBody(input: Input<'rts.settle'>): Promise<EvidenceBody> {
     if (input.resultsFile !== undefined) {
       const { path, sha256, text } = await this.readResults(input.resultsFile);
-      let raw: unknown;
-      try {
-        raw = JSON.parse(text);
-      } catch (error) {
-        throw new TowerProtocolError(`${path} is not JSON: ${error instanceof Error ? error.message : String(error)}`);
-      }
-      return parseBody({ ...(raw as object), source: { path, sha256 } });
+      return parseBody({ ...(parseJson(path, text) as object), source: { path, sha256 } });
     }
     if (input.ares === undefined) return parseBody(input.body ?? {});
     const baseline = await this.readResults(input.ares.baselineFile);
@@ -808,7 +897,27 @@ class RtsService {
     }
   }
 
+  private async verifyArtifacts(body: EvidenceBody): Promise<void> {
+    const refs: readonly ArtifactRef[] = [...body.replays, ...body.checkpoints];
+    for (const ref of refs) {
+      if (ref.sha256 === undefined) continue;
+      const actual = await fileHash(await this.resultFile(ref.path));
+      if (actual !== ref.sha256) {
+        throw new TowerProtocolError(`artifact "${ref.path}" does not match its sha256 — nothing was recorded and the lease is still open`);
+      }
+    }
+  }
+
   private async readResults(name: string): Promise<{ path: string; sha256: string; text: string }> {
+    const file = await this.resultFile(name);
+    const info = await stat(file);
+    if (info.size > MAX_RESULTS_BYTES) throw new TowerProtocolError(`result file "${name}" is larger than 32 MiB`);
+    const text = await readFile(file, 'utf8');
+    const inside = relative(await realpath(this.context.store.abs(RTS_RESULTS_DIR)), file);
+    return { path: `${RTS_RESULTS_DIR}/${inside.replaceAll(sep, '/')}`, sha256: textHash(text), text };
+  }
+
+  private async resultFile(name: string): Promise<string> {
     const root = this.context.store.abs(RTS_RESULTS_DIR);
     let file: string;
     let base: string;
@@ -822,13 +931,39 @@ class RtsService {
     if (inside.length === 0 || inside.startsWith(`..${sep}`) || inside === '..' || !file.startsWith(base + sep)) {
       throw new TowerProtocolError(`result file "${name}" is outside ${RTS_RESULTS_DIR}`);
     }
-    const info = await stat(file);
-    if (!info.isFile() || info.size > MAX_RESULTS_BYTES) {
-      throw new TowerProtocolError(`result file "${name}" is not a regular file of at most 32 MiB`);
-    }
-    const text = await readFile(file, 'utf8');
-    return { path: `${RTS_RESULTS_DIR}/${inside.replaceAll(sep, '/')}`, sha256: textHash(text), text };
+    if (!(await stat(file)).isFile()) throw new TowerProtocolError(`result file "${name}" is not a regular file`);
+    return file;
   }
+}
+
+async function fileHash(file: string): Promise<string> {
+  const hash = createHash('sha256');
+  await pipeline(createReadStream(file), hash);
+  return hash.digest('hex');
+}
+
+function parseJson(path: string, text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new TowerProtocolError(`${path} is not JSON: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+function buildBinding(
+  library: MethodLibraryVersion,
+  transitionSet: TransitionSetVersion,
+  build: z.infer<typeof BuildSchema>,
+): BuildBinding {
+  return {
+    libraryHash: library.libraryHash,
+    transitionSetHash: transitionSet.transitionSetHash,
+    interfaceVersion: library.kernel.interfaceVersion,
+    candidateCommit: build.candidateCommit,
+    botBuild: build.botBuild,
+    baseline: build.baseline,
+    engineVersion: build.engineVersion,
+  };
 }
 
 function parseBody(value: unknown): EvidenceBody {
@@ -866,14 +1001,14 @@ function genomePackages(
       .map((method) => ({
         label: `method ${method.methodId}`,
         commit: method.code.commit,
-        origin: registry.methods[`${method.methodId}@${method.version}`]?.origin,
+        origin: registry.methods[methodKey(method)]?.origin,
       })),
     ...transitionSet.transitions
       .filter((edge) => enabled.has(edge.transitionId))
       .map((edge) => ({
         label: `transition ${edge.transitionId}`,
         commit: edge.code.commit,
-        origin: registry.transitions[edge.transitionId]?.origin,
+        origin: registry.transitions[transitionKey(edge)]?.origin,
       })),
   ];
 }
@@ -887,7 +1022,11 @@ export function recommendNext(
     return { level: 'stop', uncertainty: null, reason: `failed checks: ${failed.map((check) => check.name).join(', ')}` };
   }
   if (fidelity === 'L0') return { level: 'L1', uncertainty: null, reason: 'the structure is legal' };
-  if (fidelity === 'L1') return { level: 'L2', uncertainty: null, reason: 'the behavior changed; strength is still unknown' };
+  if (fidelity === 'L1') {
+    return (body.behavior?.changed ?? 0) > 0
+      ? { level: 'L2', uncertainty: null, reason: 'the behavior changed; strength is still unknown' }
+      : { level: 'stop', uncertainty: null, reason: 'no replayed state produced different commands' };
+  }
   const summary = summarizePairs(body.pairs);
   if (summary.candidateFaults > 0) {
     return { level: 'stop', uncertainty: null, reason: `the candidate faulted in ${String(summary.candidateFaults)} pair(s)` };

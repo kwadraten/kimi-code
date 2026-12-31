@@ -13,6 +13,7 @@ import { runKernel, verifyReplay } from '#/features/tower/rts/kernel';
 import { repairGenome, validateGenome } from '#/features/tower/rts/l0';
 
 import {
+  binding,
   evaluationKey,
   FAST_OPEN,
   KERNEL,
@@ -260,14 +261,14 @@ describe('genetic actor', () => {
         wallClockMs: 1,
       }),
     );
-    const fitness = assessFitness([strong, weak], evidence);
+    const fitness = assessFitness([strong, weak], evidence, binding(FULL));
     expect(fitness.map((item) => item.uniqueScenarios)).toEqual([['o1@m1', 'o2@m1'], ['o3@m1']]);
     expect(selectParents(fitness, 1).map((item) => item.genomeHash)).toContain(weak.genomeHash);
   });
 
   it('ranks by dominance and never by node count', () => {
     const fit = (genomeHash: string, delta: number, overheadMs: number): Fitness => ({
-      genomeHash, delta, overheadMs, worstOpponent: delta, uncertainty: 0.5, uniqueScenarios: [],
+      genomeHash, pairs: 4, delta, overheadMs, worstOpponent: delta, uncertainty: 0.5, uniqueScenarios: [],
     });
     expect(selectParents([fit('c', 0.1, 9), fit('a', 0.3, 5), fit('b', 0.2, 1)], 2).map((item) => item.genomeHash)).toEqual(['a', 'b']);
   });

@@ -17,7 +17,7 @@ import {
   type ReleaseGateInput,
 } from '#/features/tower/rts/releaseGate';
 
-import { COMMIT, evaluationKey, library as fixtureLibrary, playPanel } from './fixtures';
+import { binding, COMMIT, evaluationKey, library as fixtureLibrary, playPanel, REPLAY } from './fixtures';
 
 const { library, transitionSet } = fixtureLibrary();
 const GENOME = createGenome({
@@ -41,8 +41,9 @@ function official(panel: EvaluationKey['panel'], override: Partial<EvaluationKey
     pairs: playPanel(key, () => ({ baseline: 'loss', candidate: 'win' })),
     checks: panel === 'full-regression' ? [{ name: 'complete-ai', passed: true, detail: '' }] : [],
     performance: { decisionP95Ms: 20, decisionMaxMs: 90, timeouts: 0 },
-    replays: [],
+    replays: [REPLAY],
     checkpoints: [],
+    engine: { version: key.engineVersion, mode: key.engineMode },
     scope: 'official panel',
     matchesPlayed: plannedMatches(key),
     wallClockMs: 1,
@@ -69,7 +70,7 @@ function gateInput(override: Partial<ReleaseGateInput> = {}): ReleaseGateInput {
     evidence: [official('training'), official('holdout'), official('full-regression')],
     issues: [],
     decisions: (['L1', 'L2', 'L3'] as const).map((level) => ({
-      at: '2026-12-31T00:00:00.000Z', genomeHash: GENOME.genomeHash, level, decision: 'skip' as const, reason: 'no engine snapshot', evidence: [],
+      at: '2026-12-31T00:00:00.000Z', binding: { ...binding(GENOME), genomeHash: GENOME.genomeHash }, level, decision: 'skip' as const, reason: 'no engine snapshot', evidence: [],
     })),
     ...override,
   };
@@ -133,7 +134,7 @@ describe('RTS release gate', () => {
       ({ opponent }) => (opponent === 'o3' ? { baseline: 'win', candidate: 'loss' } : { baseline: 'loss', candidate: 'win' }),
       { opponents: ['o1', 'o2', 'o3', 'o4', 'o5'], seeds: SEEDS },
     );
-    expect(reasons({ evidence: [uneven, ...others] })).toEqual(['worst-opponent']);
+    expect(reasons({ evidence: [uneven, ...others] })).toEqual(['worst-opponent', 'regression-failed']);
     const faulted = played(({ seed }) =>
       seed === 0 ? { baseline: 'win', candidate: 'invalid', fault: 'candidate' } : { baseline: 'loss', candidate: 'win' },
     );
