@@ -23,7 +23,7 @@ import type { RtsEventType, RtsRole } from '#/features/tower/rts/roles';
 import { claimJobs, expireLeases, failJob, heartbeatJob, remainingBudget, settleJob, submitEvaluation } from '#/features/tower/rts/runner';
 import { summarizePairs } from '#/features/tower/rts/statistics';
 
-import { binding, COMMIT, ENGINE, evaluationKey, library as fixtureLibrary, playPanel, REPLAY, RUSH, RUSH_TO_SIEGE, SIEGE } from './fixtures';
+import { binding, COMMIT, conformance, ENGINE, evaluationKey, library as fixtureLibrary, playPanel, REPLAY, RUSH, RUSH_TO_SIEGE, SIEGE } from './fixtures';
 
 const { library, transitionSet } = fixtureLibrary();
 const TOWER = '2026-12-30T00:00:00.000Z';
@@ -392,7 +392,7 @@ describe('the release gate binds every level to the candidate', () => {
     evaluateReleaseGate({
       policy: DEFAULT_RELEASE_POLICY, library, transitionSet, genome: FULL,
       candidate: { candidateCommit: COMMIT, baseCommit: COMMIT, botBuild: 'build-1', baseline: 'k0', interfaceVersion: 'k0.1', engineVersion: ENGINE },
-      missions: [{ missionId: 'M1', status: 'merged' }], commitsOffBase: [], issues: [],
+      missions: [{ missionId: 'M1', status: 'merged' }], commitsOffBase: [], issues: [], conformance: [conformance(FULL)],
       evidence: L4, decisions: [skip('L1'), skip('L2'), skip('L3')], ...override,
     });
   const reasons = (override: Partial<ReleaseGateInput>) => [...new Set(gate(override).blocks.map((item) => item.reason))];

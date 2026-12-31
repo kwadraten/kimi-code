@@ -6,7 +6,11 @@ import {
   resolveTowerRepoRoot,
   type TowerState,
 } from '#/features/tower/protocol/index';
+import { agentContextOf } from '#/agent/scopeContext/scopeContext';
 import { agentTaskInfo } from '#/features/task/agent/handler';
+import type { RtsRunUsage } from '#/features/tower/rts/registryState';
+import { ISessionUsageService } from '#/features/usage/session/sessionUsage';
+import type { IAgentLifecycleService } from '#/session/agentLifecycle/agentLifecycle';
 import type { IAgentToolExecutorService } from '#/agent/toolExecutor/toolExecutor';
 import { failedToolReturn, type AgentToolPrepared } from '#/agent/toolExecutor/toolPrepared';
 import type { ISessionManager } from '#/app/sessionManager/sessionManager';
@@ -56,6 +60,22 @@ export function runningTowerAgentIds(taskExecutor: IAgentToolExecutorService): R
       return info.kind === 'agent' && info.agentId !== undefined ? [info.agentId] : [];
     }),
   );
+}
+
+export function liveRunUsage(
+  agentLifecycle: IAgentLifecycleService,
+  sessionContext: Pick<ISessionContext, 'sessionId'>,
+  run: { readonly sessionId: string; readonly agentId: string },
+): RtsRunUsage[] {
+  const handle = run.sessionId === sessionContext.sessionId ? agentLifecycle.handleOf(run.agentId) : undefined;
+  if (handle === undefined) return [];
+  const { byModel } = handle.accessor.get(ISessionUsageService).status(agentContextOf(handle));
+  const recordedAt = new Date().toISOString();
+  return Object.entries(byModel ?? {}).map(([model, usage]) => ({
+    model,
+    tokens: usage.inputOther + (usage.inputCacheRead ?? 0) + usage.inputCacheCreation + usage.output,
+    recordedAt,
+  }));
 }
 
 export function towerOpPreparation(

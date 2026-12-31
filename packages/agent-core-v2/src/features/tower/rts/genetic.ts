@@ -30,6 +30,10 @@ function pick<T>(items: readonly T[], random: Random): T | undefined {
 
 type Draft = Pick<Genome, 'methods' | 'transitions'>;
 
+function pickRanked<T>(ranked: readonly T[], random: Random): T {
+  return ranked[Math.floor(random() ** 2 * ranked.length)]!;
+}
+
 export interface Mutation {
   readonly operator: string;
   readonly draft: Draft;
@@ -308,7 +312,7 @@ function founder(input: EvolveInput, index: number, random: Random): Mutation {
 
 export function evolve(input: EvolveInput): GenerationResult {
   const { library, transitionSet, generation, seed, size } = input;
-  const parents = input.parents.toSorted((a, b) => (a.genomeHash < b.genomeHash ? -1 : 1));
+  const { parents } = input;
   const taken = new Set(input.known);
   const children: Offspring[] = [];
   const rejected: string[] = [];
@@ -325,7 +329,7 @@ export function evolve(input: EvolveInput): GenerationResult {
       operators.push(first.operator);
       draft = first.draft;
     } else {
-      const left = pick(parents, random)!;
+      const left = pickRanked(parents, random);
       lineage.push(left);
       draft = left;
       const right = pick(parents.filter((parent) => parent !== left), random);

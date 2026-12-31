@@ -40,6 +40,7 @@ import {
   type RtsTransition,
   type TransitionSetVersion,
 } from './contracts';
+import { checkRuntimeTrace, RuntimeTraceSchema, type ConformanceRecord } from './conformance';
 import {
   engineModeKey,
   EngineComparisonSchema,
@@ -47,14 +48,15 @@ import {
   qualifyEngineMode,
 } from './engineModes';
 import { createRtsEvent, renderRtsBody, RTS_EVENT_PAYLOADS, type RtsEvent } from './events';
+import { comparePromptTrials, createPromptExperiment, PromptExperimentPlanSchema, PromptTrialSchema } from './experiment';
 import { assessFitness, evolve, searchEvidence, selectParents } from './genetic';
 import { rtsHash, textHash } from './hash';
 import { deriveGraphs, methodKey, recordEvent, transitionKey } from './intake';
 import { l0Evidence, validateGenome } from './l0';
 import BRIEFING_GUIDE from './prompts/briefing-guide.md?raw';
 import { planRecovery, userStoppedAgents } from './recovery';
-import { RtsRegistry } from './registry';
-import type { RtsRegistryState } from './registryState';
+import { recordRunUsage, RtsRegistry } from './registry';
+import type { RtsRegistryState, RtsRunUsage } from './registryState';
 import {
   createReleaseSnapshot,
   evaluateReleaseGate,
@@ -81,6 +83,9 @@ export const RTS_MAIN_METHODS = [
   'rts.freeze',
   'rts.budget',
   'rts.qualify',
+  'rts.conform',
+  'rts.experiment',
+  'rts.compare',
   'rts.evolve',
   'rts.request',
   'rts.claim',
@@ -138,7 +143,7 @@ export const RTS_METHOD_INPUTS = {
   'rts.status': z.object({}).strict(),
   'rts.get': z
     .object({
-      kind: z.enum(['method', 'transition', 'counter', 'library', 'transitionSet', 'genome', 'job', 'evidence', 'issue', 'snapshot', 'event', 'run']),
+      kind: z.enum(['method', 'transition', 'counter', 'library', 'transitionSet', 'genome', 'job', 'evidence', 'issue', 'snapshot', 'event', 'run', 'conformance', 'experiment']),
       id: z.string().min(1),
     })
     .strict(),
@@ -147,6 +152,9 @@ export const RTS_METHOD_INPUTS = {
   'rts.qualify': z
     .object({ resultsFile: z.string().min(1), policy: EngineQualificationPolicySchema.partial().default({}) })
     .strict(),
+  'rts.conform': z.object({ genomeHash: RtsHashSchema, candidate: BuildSchema, traceFile: z.string().min(1) }).strict(),
+  'rts.experiment': PromptExperimentPlanSchema,
+  'rts.compare': z.object({ experimentId: RtsIdSchema, trials: z.array(PromptTrialSchema).min(1) }).strict(),
   'rts.evolve': z
     .object({
       seed: z.number().int(),
@@ -206,6 +214,7 @@ export interface RtsServiceContext {
   readonly caller: string;
   readonly runningAgentIds: ReadonlySet<string>;
   readonly notify: (to: string, subject: string, body: string) => Promise<void>;
+  readonly usageOf?: (run: { readonly sessionId: string; readonly agentId: string }) => readonly RtsRunUsage[];
   readonly now?: () => Date;
 }
 
@@ -251,6 +260,12 @@ class RtsService {
         return this.budget(input);
       case 'rts.qualify':
         return this.qualify(input);
+      case 'rts.conform':
+        return this.conform(input);
+      case 'rts.experiment':
+        return this.experiment(input);
+      case 'rts.compare':
+        return this.compare(input);
       case 'rts.evolve':
         return this.evolve(input);
       case 'rts.request':
@@ -334,6 +349,19 @@ class RtsService {
       engineModes: Object.fromEntries(
         Object.entries(registry.engineModes).map(([key, item]) => [key, { qualified: item.qualified, problems: item.problems }]),
       ),
+      runtimeTraces: registry.conformance.map(({ traceHash, binding, problems, methods, transitions }) => ({
+        traceHash,
+        genomeHash: binding.genomeHash,
+        botBuild: binding.botBuild,
+        conforms: problems.length === 0,
+        methods,
+        transitions,
+      })),
+      experiments: Object.values(registry.experiments).map(({ plan, comparisons }) => ({
+        experimentId: plan.experimentId,
+        comparisons: comparisons.length,
+        latestValid: comparisons.at(-1)?.valid ?? null,
+      })),
       currentSnapshot: registry.currentSnapshot ?? null,
     };
     if (!this.isMain) return common;
@@ -370,6 +398,8 @@ class RtsService {
       snapshot: registry.snapshots,
       event: registry.events,
       run: Object.fromEntries(registry.runs.map((run) => [run.name, run])),
+      conformance: Object.fromEntries(registry.conformance.map((item) => [item.traceHash, item])),
+      experiment: registry.experiments,
     };
     const table = tables[input.kind];
     if (table[input.id] === undefined) throw new TowerProtocolError(`no ${input.kind} "${input.id}" is registered`);
@@ -456,6 +486,67 @@ class RtsService {
     return result;
   }
 
+  private async conform(input: Input<'rts.conform'>): Promise<unknown> {
+    await this.context.store.load();
+    const { path, sha256, text } = await this.readResults(input.traceFile);
+    const parsed = RuntimeTraceSchema.safeParse(parseJson(path, text));
+    if (!parsed.success) {
+      const [issue] = parsed.error.issues;
+      throw new TowerProtocolError(`${path} is not a runtime trace: ${issue?.path.join('.') || '(root)'}: ${issue?.message ?? 'invalid'}`);
+    }
+    return this.registry.update((registry) => {
+      const genome = registry.genomes[input.genomeHash]?.genome;
+      if (genome === undefined) throw new TowerProtocolError(`genome ${input.genomeHash.slice(0, 12)} is not registered`);
+      const library = registry.libraries[genome.libraryHash]!;
+      const transitionSet = registry.transitionSets[genome.transitionSetHash]!;
+      const report = checkRuntimeTrace(library, transitionSet, genome, parsed.data);
+      const binding = { ...buildBinding(library, transitionSet, input.candidate), genomeHash: genome.genomeHash };
+      const record: ConformanceRecord = {
+        at: this.now.toISOString(),
+        binding,
+        traceHash: sha256,
+        problems: report.problems.slice(0, 50),
+        effectDifferences: [...report.effectDifferences],
+        methods: [...report.methods],
+        transitions: [...report.transitions],
+        events: report.events,
+      };
+      registry.conformance = [
+        ...registry.conformance.filter((item) => item.traceHash !== sha256 || staleFields(item.binding, binding).length > 0),
+        record,
+      ];
+      return { ...record, conforms: report.problems.length === 0 };
+    });
+  }
+
+  private async experiment(input: Input<'rts.experiment'>): Promise<unknown> {
+    await this.context.store.load();
+    return this.registry.update((registry) => {
+      const experiment = createPromptExperiment(input);
+      const known = registry.experiments[input.experimentId];
+      if (known !== undefined && known.controlsHash !== experiment.controlsHash) {
+        throw new TowerProtocolError(`experiment "${input.experimentId}" already exists with other conditions — use a new id`);
+      }
+      registry.experiments[input.experimentId] ??= { ...experiment, comparisons: [] };
+      return experiment;
+    });
+  }
+
+  private async compare(input: Input<'rts.compare'>): Promise<unknown> {
+    await this.context.store.load();
+    return this.registry.update((registry) => {
+      const experiment = registry.experiments[input.experimentId];
+      if (experiment === undefined) throw new TowerProtocolError(`experiment "${input.experimentId}" is not registered`);
+      for (const { run } of input.trials) {
+        const usage = this.context.usageOf?.(run) ?? [];
+        if (usage.length > 0) recordRunUsage(registry, run, usage);
+      }
+      const comparison = comparePromptTrials(experiment, input.trials, registry, this.now);
+      experiment.comparisons.push(comparison);
+      return comparison;
+    });
+  }
+
   private async evolve(input: Input<'rts.evolve'>): Promise<unknown> {
     const state = await this.context.store.load();
     return this.registry.update((registry) => {
@@ -480,9 +571,7 @@ class RtsService {
       const candidates = population.map((record) => record.genome).filter((genome) => !stopped.has(genome.genomeHash));
       const fitness = binding === undefined ? [] : assessFitness(candidates, Object.values(registry.evidence), binding);
       const measured = fitness.filter((item) => item.pairs > 0);
-      const chosen = new Set(
-        selectParents(measured.length > 0 ? measured : fitness, input.parents).map((item) => item.genomeHash),
-      );
+      const ranked = selectParents(measured.length > 0 ? measured : fitness, input.parents).map((item) => item.genomeHash);
       const generation =
         population.length === 0
           ? 0
@@ -490,7 +579,7 @@ class RtsService {
       const result = evolve({
         library,
         transitionSet,
-        parents: candidates.filter((genome) => chosen.has(genome.genomeHash)),
+        parents: ranked.map((hash) => registry.genomes[hash]!.genome),
         known: new Set(Object.keys(registry.genomes)),
         generation,
         seed: input.seed,
@@ -564,7 +653,7 @@ class RtsService {
       });
       return {
         generation,
-        parents: [...chosen],
+        parents: ranked,
         parentsMeasured: measured.length,
         proposals,
         attempts: result.attempts,
@@ -848,6 +937,7 @@ class RtsService {
       evidence: Object.values(registry.evidence),
       issues: Object.values(registry.issues),
       decisions: registry.decisions,
+      conformance: registry.conformance,
     };
     return { gate: evaluateReleaseGate(gateInput), gateInput, state };
   }

@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { createPromptExperiment, experimentRunProblems } from '#/features/tower/rts/experiment';
 import {
   CLAUDE_INSPIRED_V1_PROVENANCE,
   composeInstructions,
   composeRtsBriefing,
   composeRtsLayers,
-  CORE_DISCIPLINES_PROMPT,
   CURRENT_RTS_PROMPT_VERSION,
   injectRtsLayers,
   promptConfigHash,
@@ -17,7 +15,6 @@ import {
   type RtsPromptConfig,
 } from '#/features/tower/rts/prompts/index';
 import { rtsHash } from '#/features/tower/rts/hash';
-import type { RtsRunRecord } from '#/features/tower/rts/registryState';
 import {
   narrowRoleToolPolicy,
   resolveSpawnRole,
@@ -164,37 +161,5 @@ describe('RTS roles', () => {
       activeToolNames: ['TowerExec'],
       disallowedTools: ['Read'],
     });
-  });
-});
-
-describe('prompt experiment', () => {
-  const experiment = createPromptExperiment({
-    experimentId: 'ab-1',
-    role: 'strategy',
-    model: 'model-x',
-    effort: 'high',
-    tools: ['Read'],
-    interfaceVersion: 'k0.1',
-    tasks: ['task-1'],
-    fixedMatches: 400,
-    fixedTokens: 1_000_000,
-  });
-
-  it('switches only the reference package between arms and reports both budgets apart', () => {
-    expect(experiment.arms.map((arm) => [arm.arm, arm.budget.kind, arm.prompt.profile])).toEqual([
-      ['A', 'matches', 'tower-core'],
-      ['B', 'matches', 'claude-inspired-v1'],
-      ['A', 'tokens', 'tower-core'],
-      ['B', 'tokens', 'claude-inspired-v1'],
-    ]);
-    for (const { prompt } of experiment.arms) expect(composeRtsLayers(prompt)).toContain(CORE_DISCIPLINES_PROMPT);
-  });
-
-  it('spots runs from another prompt or model', () => {
-    const run = (promptConfig: string, model: string) =>
-      ({ name: 'w', promptConfigHash: promptConfig, model, thinking: 'high' }) as RtsRunRecord;
-    const [a, b] = experiment.arms.map((arm) => arm.promptConfigHash);
-    expect(experimentRunProblems(experiment, [run(a!, 'model-x'), run(b!, 'model-x')])).toEqual([]);
-    expect(experimentRunProblems(experiment, [run('f'.repeat(64), 'model-x'), run(b!, 'model-y')])).toHaveLength(2);
   });
 });

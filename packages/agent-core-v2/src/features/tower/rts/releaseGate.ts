@@ -12,6 +12,7 @@ import {
   type ReleaseSnapshot,
   type TransitionSetVersion,
 } from './contracts';
+import type { ConformanceRecord } from './conformance';
 import { rtsHash, sortedUnique } from './hash';
 import { issueBlocks } from './issues';
 import { validateGenome } from './l0';
@@ -37,6 +38,7 @@ export type ReleaseBlockReason =
   | 'mission-not-merged'
   | 'code-not-on-base'
   | 'l0-invalid'
+  | 'runtime-unverified'
   | 'open-blocker'
   | 'level-unaccounted'
   | 'level-failed'
@@ -81,6 +83,7 @@ export interface ReleaseGateInput {
   readonly evidence: readonly Evidence[];
   readonly issues: readonly RtsIssueTicket[];
   readonly decisions: readonly DecisionRecord[];
+  readonly conformance: readonly ConformanceRecord[];
 }
 
 export interface ReleaseGateResult {
@@ -89,6 +92,7 @@ export interface ReleaseGateResult {
   readonly bindingHash: string;
   readonly evidence: readonly string[];
   readonly skipped: readonly { readonly level: Fidelity; readonly reason: string }[];
+  readonly runtimeTraces: readonly string[];
 }
 
 export function candidateBinding(
@@ -146,6 +150,20 @@ export function evaluateReleaseGate(input: ReleaseGateInput): ReleaseGateResult 
   }
 
   const binding = candidateBinding(input);
+  const traces = input.conformance.filter((item) => staleFields(item.binding, binding).length === 0);
+  if (traces.length === 0) {
+    block('runtime-unverified', 'no recorded run of this exact bot build was checked against the method contract');
+  }
+  for (const [problem] of traces.map((item) => item.problems)) {
+    if (problem !== undefined) block('runtime-unverified', `the bot runtime breaks the method contract (${problem.rule}): ${problem.message}`);
+  }
+  const exercised = new Set(traces.flatMap((item) => [...item.methods, ...item.transitions]));
+  const unseen = [...sortedUnique([...methods]), ...genome.transitions].filter((id) => !exercised.has(id));
+  if (traces.length > 0 && unseen.length > 0) {
+    block('runtime-unverified', `no checked run of the bot used ${unseen.join(', ')}`);
+  }
+  const runtimeTraces = sortedUnique(traces.map((item) => item.traceHash));
+
   const usable = (level: Fidelity): { readonly current: Evidence[]; readonly stale: string[] } => {
     const own = input.evidence.filter(
       (item) => item.key.genomeHash === genome.genomeHash && item.key.fidelity === level,
@@ -277,7 +295,8 @@ export function evaluateReleaseGate(input: ReleaseGateInput): ReleaseGateResult 
     blocks,
     evidence,
     skipped,
-    bindingHash: rtsHash({ ...binding, baseCommit: candidate.baseCommit, policy, evidence, skipped }),
+    runtimeTraces,
+    bindingHash: rtsHash({ ...binding, baseCommit: candidate.baseCommit, policy, evidence, skipped, runtimeTraces }),
   };
 }
 
@@ -304,6 +323,7 @@ export function createReleaseSnapshot(input: {
     engineVersion: candidate.engineVersion,
     evidence: [...gate.evidence],
     skipped: [...gate.skipped],
+    runtimeTraces: [...gate.runtimeTraces],
     policy: { ...gateInput.policy },
     missions: sortedUnique(gateInput.missions.map((mission) => mission.missionId)),
     promptConfigs: sortedUnique(input.promptConfigs),

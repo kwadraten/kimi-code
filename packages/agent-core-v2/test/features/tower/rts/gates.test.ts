@@ -17,7 +17,7 @@ import {
   type ReleaseGateInput,
 } from '#/features/tower/rts/releaseGate';
 
-import { binding, COMMIT, evaluationKey, library as fixtureLibrary, playPanel, REPLAY } from './fixtures';
+import { binding, COMMIT, conformance, evaluationKey, library as fixtureLibrary, playPanel, REPLAY } from './fixtures';
 
 const { library, transitionSet } = fixtureLibrary();
 const GENOME = createGenome({
@@ -69,6 +69,7 @@ function gateInput(override: Partial<ReleaseGateInput> = {}): ReleaseGateInput {
     commitsOffBase: [],
     evidence: [official('training'), official('holdout'), official('full-regression')],
     issues: [],
+    conformance: [conformance(GENOME)],
     decisions: (['L1', 'L2', 'L3'] as const).map((level) => ({
       at: '2026-12-31T00:00:00.000Z', binding: { ...binding(GENOME), genomeHash: GENOME.genomeHash }, level, decision: 'skip' as const, reason: 'no engine snapshot', evidence: [],
     })),
@@ -80,6 +81,23 @@ const reasons = (override: Partial<ReleaseGateInput>) => [
 ];
 
 describe('RTS release gate', () => {
+  it('needs a checked run of this exact build that used every method and transition', () => {
+    const other = { ...conformance(GENOME).binding, botBuild: 'build-0' };
+    expect(reasons({ conformance: [] })).toEqual(['runtime-unverified']);
+    expect(reasons({ conformance: [conformance(GENOME, { binding: other })] })).toEqual(['runtime-unverified']);
+    const partial = conformance(GENOME, { methods: ['standard-win', 'fast-open', 'rush'], transitions: [] });
+    expect(evaluateReleaseGate(gateInput({ conformance: [partial] })).blocks.map((item) => item.message)).toEqual([
+      expect.stringContaining('siege, rush-to-siege'),
+    ]);
+    const rest = conformance(GENOME, { traceHash: 'b'.repeat(64), methods: ['siege'] });
+    expect(reasons({ conformance: [partial, rest] })).toEqual([]);
+    const broken = conformance(GENOME, { traceHash: 'c'.repeat(64), problems: [{ event: 3, rule: 'ownership', message: 'shared army' }] });
+    expect(reasons({ conformance: [conformance(GENOME), broken] })).toEqual(['runtime-unverified']);
+    const input = gateInput();
+    expect(evaluateReleaseGate({ ...input, conformance: [conformance(GENOME, { traceHash: 'b'.repeat(64) })] }).bindingHash)
+      .not.toBe(evaluateReleaseGate(input).bindingHash);
+  });
+
   it('opens for a merged, legal, fully evaluated candidate and snapshots it', () => {
     const input = gateInput();
     const gate = evaluateReleaseGate(input);

@@ -18,7 +18,9 @@ import {
   TransitionSchema,
   TransitionSetVersionSchema,
 } from './contracts';
+import { ConformanceRecordSchema } from './conformance';
 import { EngineQualificationSchema } from './engineModes';
+import { PromptExperimentRecordSchema } from './experiment';
 import { RTS_EVENT_TYPES, RTS_ROLES, RTS_WORKER_ROLES } from './roles';
 
 const OriginSchema = z
@@ -172,6 +174,11 @@ const DecisionRecordSchema = z
   .strict();
 export type DecisionRecord = z.infer<typeof DecisionRecordSchema>;
 
+const RunUsageSchema = z
+  .object({ model: z.string(), tokens: z.number().int().min(0), recordedAt: z.string() })
+  .strict();
+export type RtsRunUsage = z.infer<typeof RunUsageSchema>;
+
 const RunRecordSchema = z
   .object({
     sessionId: z.string(),
@@ -193,6 +200,7 @@ const RunRecordSchema = z
     disallowedTools: z.array(z.string()),
     systemPromptHash: RtsHashSchema,
     spawnedAt: z.string(),
+    usage: z.array(RunUsageSchema).optional(),
   })
   .strict();
 export type RtsRunRecord = z.infer<typeof RunRecordSchema>;
@@ -216,6 +224,8 @@ export const RtsRegistryStateSchema = z
     evidence: z.record(z.string(), EvidenceSchema),
     decisions: z.array(DecisionRecordSchema),
     engineModes: z.record(z.string(), EngineQualificationSchema),
+    conformance: z.array(ConformanceRecordSchema),
+    experiments: z.record(z.string(), PromptExperimentRecordSchema),
     budget: BudgetSchema,
     runner: z.object({ cacheHits: z.number(), merged: z.number(), avoidedMatches: z.number() }).strict(),
     issues: z.record(z.string(), IssueTicketSchema),
@@ -241,6 +251,8 @@ export function emptyRegistryState(): RtsRegistryState {
     evidence: {},
     decisions: [],
     engineModes: {},
+    conformance: [],
+    experiments: {},
     budget: { limitMatches: 0, limitWallClockMs: 0, spentMatches: 0, spentWallClockMs: 0, ledger: [] },
     runner: { cacheHits: 0, merged: 0, avoidedMatches: 0 },
     issues: {},

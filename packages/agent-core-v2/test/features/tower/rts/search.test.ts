@@ -9,7 +9,6 @@ import {
   type Genome,
 } from '#/features/tower/rts/contracts';
 import { assessFitness, crossover, evolve, mutate, seededRandom, selectParents, type Fitness } from '#/features/tower/rts/genetic';
-import { runKernel, verifyReplay } from '#/features/tower/rts/kernel';
 import { repairGenome, validateGenome } from '#/features/tower/rts/l0';
 
 import {
@@ -155,44 +154,6 @@ describe('L0', () => {
     const bare = createMethodLibrary(KERNEL, [ROOT, FAST_OPEN]);
     const rejected = repairGenome(bare, createTransitionSet(bare, []), { methods: { win: ['standard-win'] }, transitions: [] });
     expect(rejected).toMatchObject({ ok: false });
-  });
-});
-
-describe('K0 reference kernel', () => {
-  const initialState = { economy: 0, 'enemy-seen': false, pressure: 0 };
-
-  it('decomposes, takes the enabled transition, and replays to the same hash', () => {
-    const replay = runKernel({ library, transitionSet, genome: FULL, initialState });
-
-    expect(replay.outcome).toBe('completed');
-    expect(replay.trace.map((event) => (event.kind === 'atomic' ? event.task : event.kind))).toEqual([
-      'method', 'method', 'harvest', 'scout', 'method', 'attack', 'regroup', 'transition', 'method', 'attack',
-    ]);
-    expect(replay.finalState).toEqual({ economy: 2, 'enemy-seen': true, pressure: 1 });
-    expect(verifyReplay(replay, { library, transitionSet, genome: FULL })).toEqual({ ok: true });
-    expect(verifyReplay({ ...replay, initialState: { ...initialState, economy: 9 } }, { library, transitionSet, genome: FULL }).ok).toBe(false);
-  });
-
-  it('continues the original method when the transition is off', () => {
-    const plain = genome({ win: ['standard-win'], open: ['fast-open'], fight: ['rush', 'siege'] });
-    const replay = runKernel({ library, transitionSet, genome: plain, initialState });
-    expect(replay.trace.some((event) => event.kind === 'transition')).toBe(false);
-    expect(replay.finalState['pressure']).toBe(2);
-  });
-
-  it('reads thresholds from parameters and stops at its limits', () => {
-    const poor = runKernel({
-      library,
-      transitionSet,
-      genome: genome({ win: ['standard-win'], open: ['fast-open'], fight: ['rush'] }),
-      initialState: { ...initialState, economy: -1 },
-    });
-    expect(poor.outcome).toBe('no-applicable-method');
-    expect(runKernel({ library, transitionSet, genome: FULL, initialState, maxSteps: 2 }).outcome).toBe('step-limit');
-  });
-
-  it('never runs an illegal genome', () => {
-    expect(() => runKernel({ library, transitionSet, genome: genome({ win: ['standard-win'] }), initialState })).toThrow(/not legal/);
   });
 });
 

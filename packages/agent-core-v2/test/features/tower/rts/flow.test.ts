@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { DisposableStore } from '#/_base/di/lifecycle';
+import type { IAgentScopeHandle } from '#/_base/di/scope';
 import { createServices, type TestInstantiationService } from '#/_base/di/test';
 import { IAgentScopeContext } from '#/agent/scopeContext/scopeContext';
 import { IAgentToolExecutorService, type AgentCoreTool } from '#/agent/toolExecutor/toolExecutor';
@@ -18,13 +19,18 @@ import {
   type EvaluationKey,
   type EvidenceBody,
   type ReleaseSnapshot,
+  type Genome,
+  type MethodLibraryVersion,
+  type TransitionSetVersion,
 } from '#/features/tower/rts/contracts';
 import { textHash } from '#/features/tower/rts/hash';
+import { runKernel, type KernelReplay } from '#/features/tower/rts/kernel';
 import { RtsRegistry } from '#/features/tower/rts/registry';
 import type { RtsEventType, RtsRole } from '#/features/tower/rts/roles';
 import type { ClaimResult } from '#/features/tower/rts/runner';
 import { callRts, RTS_MAIN_METHODS, RTS_METHOD_INPUTS, type RtsMethod } from '#/features/tower/rts/service';
 import { TowerCompleteOp, TowerReviewOp, TowerSendOp } from '#/features/tower/sandbox/ops/messaging';
+import { ISessionUsageService } from '#/features/usage/session/sessionUsage';
 import { IAgentLifecycleService } from '#/session/agentLifecycle/agentLifecycle';
 import { ISessionContext } from '#/session/sessionContext/sessionContext';
 
@@ -43,6 +49,7 @@ let disposables: DisposableStore;
 let ix: TestInstantiationService;
 let agentId: string;
 let events: number;
+const usage: Record<string, Record<string, { inputOther: number; inputCacheRead?: number; inputCacheCreation: number; output: number }>> = {};
 
 async function git(...args: string[]): Promise<string> {
   return (await execFileAsync('git', args, { cwd: repo })).stdout.trim();
@@ -90,12 +97,23 @@ beforeEach(async () => {
         scope: (subKey?: string) => subKey ?? '',
       });
       reg.definePartialInstance(IAgentToolExecutorService, { handlers: () => [] });
-      reg.definePartialInstance(IAgentLifecycleService, { handleOf: () => undefined });
+      reg.definePartialInstance(IAgentLifecycleService, {
+        handleOf: (id: string) =>
+          usage[id] === undefined
+            ? undefined
+            : ({
+                accessor: {
+                  get: (service: unknown) =>
+                    service === ISessionUsageService ? { status: () => ({ byModel: usage[id] }) } : { agentContext: undefined },
+                },
+              } as unknown as IAgentScopeHandle),
+      });
     },
   });
 });
 
 afterEach(async () => {
+  for (const id of Object.keys(usage)) delete usage[id];
   disposables.dispose();
   await rm(repo, { recursive: true, force: true });
 });
@@ -394,6 +412,35 @@ describe('RTS registry', () => {
   });
 });
 
+describe('prompt experiment runs', () => {
+  it('takes token use from the runtime when a worker completes, and never from the call', async () => {
+    const mission = await plan('Kernel', 'src/kernel/**');
+    const tip = await commitOn(mission.branch, { 'src/kernel/k0.rs': 'k0' });
+    await enlist('builder', 'architecture', mission);
+    await new RtsRegistry(store).update((registry) => {
+      registry.runs.push({
+        sessionId: 'session-1', agentId: 'id-builder', name: 'builder', role: 'architecture', tower: 'T', missionId: mission.id,
+        promptProfile: 'tower-core', promptVersion: '2', promptConfigHash: 'a'.repeat(64), layersHash: 'a'.repeat(64), briefingHash: 'a'.repeat(64),
+        systemPromptHash: 'a'.repeat(64), interfaceVersion: null, model: 'm', thinking: 'high', tools: null, disallowedTools: [], spawnedAt: '',
+      });
+    });
+    await send('builder', 'rts.discipline-report.v1', report(tip));
+    usage['id-builder'] = { m: { inputOther: 100, inputCacheRead: 40, inputCacheCreation: 5, output: 7 }, fallback: { inputOther: 1, inputCacheCreation: 0, output: 2 } };
+    expect((await complete('builder')).output).toContain('persisted as completed');
+    expect(await rts('rts.get', { kind: 'run', id: 'builder' })).toMatchObject({ usage: [{ model: 'm', tokens: 152 }, { model: 'fallback', tokens: 3 }] });
+
+    const conditions = { experimentId: 'ab', role: 'architecture', model: 'm', effort: 'high', interfaceVersion: null, tasks: ['t'], fixedMatches: 1, fixedTokens: 100 };
+    await rts('rts.experiment', conditions);
+    await expect(rts('rts.experiment', { ...conditions, effort: 'low' })).rejects.toThrow(/other conditions/);
+    const trial = { arm: 'A', budget: 'tokens', task: 't', repeat: 0, run: { sessionId: 'session-1', agentId: 'id-builder' }, evidence: ['a'.repeat(64)] };
+    const judged = await rts<{ valid: boolean; problems: string[] }>('rts.compare', { experimentId: 'ab', trials: [trial] });
+    expect(judged.valid).toBe(false);
+    expect(judged.problems.join('\n')).toContain('used 155 tokens, over the fixed 100');
+    expect(judged.problems.join('\n')).toContain('also used model fallback');
+    expect(await rts('rts.status')).toMatchObject({ experiments: [{ experimentId: 'ab', comparisons: 1, latestValid: false }] });
+  });
+});
+
 describe('first slice: from a registered method to a release snapshot', () => {
   const SEEDS = Array.from({ length: 64 }, (_, seed) => seed);
   const CHECKS = ['[data-driven] ok, reads rules', '[replay] both sides', '[performance] measured', '[visual] not applicable'];
@@ -494,7 +541,7 @@ describe('first slice: from a registered method to a release snapshot', () => {
     const early = await rts<{ promoted: boolean; blocks: { reason: string }[] }>('rts.promote', gateFor(await git('rev-parse', 'HEAD')));
     expect(early.promoted).toBe(false);
     expect(new Set(early.blocks.map((item) => item.reason))).toEqual(
-      new Set(['mission-not-merged', 'code-not-on-base', 'level-unaccounted', 'evidence-missing', 'holdout-missing', 'regression-missing']),
+      new Set(['mission-not-merged', 'code-not-on-base', 'runtime-unverified', 'level-unaccounted', 'evidence-missing', 'holdout-missing', 'regression-missing']),
     );
 
     for (const mission of (await store.load()).missions) {
@@ -524,6 +571,16 @@ describe('first slice: from a registered method to a release snapshot', () => {
       }));
     }
 
+    const library = await rts<MethodLibraryVersion>('rts.get', { kind: 'library', id: screened.libraryHash });
+    const transitionSet = await rts<TransitionSetVersion>('rts.get', { kind: 'transitionSet', id: screened.transitionSetHash });
+    const initialState = { economy: 0, 'enemy-seen': false, pressure: 0 };
+    const replay = runKernel({ library, transitionSet, genome: genome as Genome, initialState });
+    const checkTrace = async (trace: KernelReplay['trace']) => {
+      await writeFile(store.abs(join(RTS_RESULTS_DIR, 'trace.json')), JSON.stringify({ initialState, outcome: 'completed', trace }));
+      return rts('rts.conform', { genomeHash, candidate: build, traceFile: 'trace.json' });
+    };
+    expect(await checkTrace(replay.trace)).toMatchObject({ conforms: true, transitions: ['rush-to-siege'] });
+
     const unaccounted = await rts<{ blocks: { reason: string; message: string }[] }>('rts.gate', gateFor(tip));
     expect(unaccounted.blocks).toEqual([{ reason: 'level-unaccounted', message: expect.stringContaining('L1 has neither') }]);
     await skip('L1');
@@ -535,6 +592,10 @@ describe('first slice: from a registered method to a release snapshot', () => {
     const second = await rts<{ snapshot: ReleaseSnapshot }>('rts.promote', { ...gateFor(tip), policy: { minSeedClusters: 32 } });
     expect(second.snapshot.previous).toBe(promoted.snapshot.snapshotId);
     expect(await rts('rts.rollback', { reason: 'test' })).toMatchObject({ currentSnapshot: promoted.snapshot.snapshotId });
+
+    expect(await checkTrace(replay.trace.filter((event) => !('task' in event) || event.task !== 'regroup'))).toMatchObject({ conforms: false });
+    const deviating = await rts<{ blocks: { reason: string; message: string }[] }>('rts.gate', gateFor(tip));
+    expect(deviating.blocks).toEqual([{ reason: 'runtime-unverified', message: expect.stringContaining('(bridge)') }]);
 
     await writeFile(join(repo, 'README.md'), '# moved\n');
     await git('commit', '-am', 'base moved');

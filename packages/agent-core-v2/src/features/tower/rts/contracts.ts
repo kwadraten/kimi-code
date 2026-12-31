@@ -46,6 +46,7 @@ const AtomicTaskSchema = z
     effects: z.array(EffectSchema).default([]),
     resources: z.array(ResourceDemandSchema).default([]),
     ownership: z.array(RtsIdSchema).default([]),
+    duration: z.number().int().min(1).optional(),
   })
   .strict();
 export type AtomicTask = z.infer<typeof AtomicTaskSchema>;
@@ -118,6 +119,7 @@ export const MethodPackageSchema = z
     resources: z.array(ResourceDemandSchema).default([]),
     ownership: z.array(RtsIdSchema).default([]),
     interruptPoints: z.array(RtsIdSchema).default([]),
+    entryStates: z.array(z.object({ id: RtsIdSchema, completed: z.array(RtsIdSchema).min(1) }).strict()).optional(),
     exitStates: z.array(RtsIdSchema).min(1),
     requires: z.array(RtsIdSchema).default([]),
     code: z.object({ commit: RtsCommitSchema, paths: z.array(TextSchema).min(1), packageHash: RtsHashSchema }).strict(),
@@ -140,6 +142,20 @@ export const MethodPackageSchema = z
     for (const point of method.interruptPoints) {
       if (!nodes.has(point)) {
         ctx.addIssue({ code: 'custom', path: ['interruptPoints'], message: `interrupt point "${point}" is not a node` });
+      }
+    }
+    for (const id of duplicates((method.entryStates ?? []).map((state) => state.id))) {
+      ctx.addIssue({ code: 'custom', path: ['entryStates'], message: `entry state "${id}" is declared twice` });
+    }
+    for (const state of method.entryStates ?? []) {
+      const completed = new Set(state.completed);
+      const open = method.subtasks.filter((node) => completed.has(node.id) && node.after.some((dep) => !completed.has(dep)));
+      if (state.id === 'start' || state.completed.some((id) => !nodes.has(id)) || open.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['entryStates'],
+          message: `entry state "${state.id}" must not be named "start" and must list nodes together with everything they follow`,
+        });
       }
     }
     if (topologicalOrder(method.subtasks) === undefined) {
@@ -603,6 +619,7 @@ export const ReleaseSnapshotSchema = z
     promptConfigs: z.array(RtsHashSchema),
     baseline: RtsIdSchema,
     skipped: z.array(z.object({ level: FidelitySchema, reason: z.string() }).strict()),
+    runtimeTraces: z.array(RtsHashSchema),
     policy: z.record(z.string(), z.number()),
     policyHash: RtsHashSchema,
     bindingHash: RtsHashSchema,

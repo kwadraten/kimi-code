@@ -14,6 +14,7 @@ import {
   RtsRegistryStateSchema,
   type RtsRegistryState,
   type RtsRunRecord,
+  type RtsRunUsage,
 } from './registryState';
 import type { RtsRole } from './roles';
 
@@ -96,6 +97,16 @@ export function missionRunRole(
   return registry.runs.findLast(
     (run) => run.tower === state.createdAt && run.missionId === missionId && run.role !== 'reviewer',
   )?.role;
+}
+
+export function recordRunUsage(
+  registry: RtsRegistryState,
+  run: Pick<RtsRunRecord, 'sessionId' | 'agentId'>,
+  usage: readonly RtsRunUsage[],
+): void {
+  registry.runs = registry.runs.map((entry) =>
+    entry.sessionId === run.sessionId && entry.agentId === run.agentId ? { ...entry, usage: [...usage] } : entry,
+  );
 }
 
 export function recordRun(registry: RtsRegistryState, run: RtsRunRecord): void {

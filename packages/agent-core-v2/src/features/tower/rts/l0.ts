@@ -8,8 +8,10 @@ import {
   type MethodPackage,
   type NetworkNode,
   type ResourceDemand,
+  type RtsTransition,
   type TransitionSetVersion,
 } from './contracts';
+import { ENTRY_START } from './execution';
 import { sortedUnique } from './hash';
 
 export type L0IssueCode =
@@ -54,6 +56,7 @@ class Structure {
   readonly capacity: ReadonlyMap<string, number>;
   private readonly demands = new Map<string, Demand>();
   private cutCycles = 0;
+  private enabled: readonly RtsTransition[] = [];
 
   constructor(
     readonly library: MethodLibraryVersion,
@@ -66,7 +69,9 @@ class Structure {
     this.capacity = new Map(kernel.resources.map((resource) => [resource.id, resource.capacity]));
   }
 
-  forgetDemands(): void {
+  enable(transitions: readonly string[]): void {
+    const enabled = new Set(transitions);
+    this.enabled = this.transitionSet.transitions.filter((edge) => enabled.has(edge.transitionId));
     this.demands.clear();
   }
 
@@ -128,6 +133,12 @@ class Structure {
       const demand = this.methodDemand(selection, method, next);
       for (const [id, amount] of demand.resources) resources.set(id, Math.max(resources.get(id) ?? 0, amount));
       for (const id of demand.ownership) ownership.add(id);
+      for (const edge of this.enabled.filter((item) => item.fromMethod === method.methodId)) {
+        for (const step of edge.bridge.flatMap((id) => this.atomic.get(id) ?? [])) {
+          for (const [id, amount] of demandMap(step.resources)) resources.set(id, Math.max(resources.get(id) ?? 0, amount));
+          for (const id of step.ownership) ownership.add(id);
+        }
+      }
     }
     const result = { resources, ownership };
     if (this.cutCycles === cutsBefore) this.demands.set(task, result);
@@ -148,6 +159,10 @@ class Structure {
     }
     return { resources, ownership };
   }
+}
+
+function overCapacity(structure: Structure, demands: readonly ResourceDemand[]): boolean {
+  return [...demandMap(demands)].some(([id, amount]) => amount > (structure.capacity.get(id) ?? 0));
 }
 
 function demandMap(demands: readonly ResourceDemand[]): Map<string, number> {
@@ -214,9 +229,38 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
+function transitionProblem(
+  structure: Structure,
+  edge: RtsTransition | undefined,
+  selected: ReadonlySet<string>,
+  facts: ReadonlySet<string>,
+): string | undefined {
+  if (edge === undefined) return 'is not in this transition set';
+  const { interfaceVersion } = structure.library.kernel;
+  if (edge.interfaceVersion !== interfaceVersion) return `targets interface ${edge.interfaceVersion}, not ${interfaceVersion}`;
+  const from = structure.methods.get(edge.fromMethod);
+  const to = structure.methods.get(edge.toMethod);
+  if (from === undefined || to === undefined || !selected.has(edge.fromMethod) || !selected.has(edge.toMethod)) {
+    return `needs both "${edge.fromMethod}" and "${edge.toMethod}" selected`;
+  }
+  if (from.task !== to.task) return 'connects methods of different compound tasks';
+  if (!from.exitStates.includes(edge.exitState)) {
+    return `leaves from exit state "${edge.exitState}", which "${edge.fromMethod}" does not declare`;
+  }
+  if (from.interruptPoints.length === 0) return `cannot leave "${edge.fromMethod}", which declares no interrupt point`;
+  if (edge.arrivalState !== ENTRY_START && to.entryStates?.some((state) => state.id === edge.arrivalState) !== true) {
+    return `arrives in state "${edge.arrivalState}", which "${edge.toMethod}" does not declare as an entry state`;
+  }
+  const steps = edge.bridge.map((task) => structure.atomic.get(task));
+  if (steps.includes(undefined)) return 'bridges through a task that is not atomic';
+  if (steps.some((task) => overCapacity(structure, task!.resources))) return 'bridges through a task that needs more than the capacity';
+  if (edge.guard.some((condition) => !facts.has(condition.fact))) return 'guards on a fact that nothing observes or produces';
+  return undefined;
+}
+
 function inspect(structure: Structure, selection: Selection, transitions: readonly string[]): L0Issue[] {
   const issues: L0Issue[] = [];
-  structure.forgetDemands();
+  structure.enable(transitions);
   const { kernel } = structure.library;
   const reachable = structure.reachable(selection);
   const terminating = structure.terminating(selection);
@@ -317,25 +361,7 @@ function inspect(structure: Structure, selection: Selection, transitions: readon
 
   const edges = new Map(structure.transitionSet.transitions.map((edge) => [edge.transitionId, edge]));
   for (const id of transitions) {
-    const edge = edges.get(id);
-    const problem =
-      edge === undefined
-        ? 'is not in this transition set'
-        : edge.interfaceVersion !== kernel.interfaceVersion
-          ? `targets interface ${edge.interfaceVersion}, not ${kernel.interfaceVersion}`
-          : !selected.has(edge.fromMethod) || !selected.has(edge.toMethod)
-            ? `needs both "${edge.fromMethod}" and "${edge.toMethod}" selected`
-            : structure.methods.get(edge.fromMethod)?.task !== structure.methods.get(edge.toMethod)?.task
-              ? 'connects methods of different compound tasks'
-              : !(structure.methods.get(edge.fromMethod)?.exitStates.includes(edge.exitState) ?? false)
-                ? `leaves from exit state "${edge.exitState}", which "${edge.fromMethod}" does not declare`
-                : (structure.methods.get(edge.fromMethod)?.interruptPoints.length ?? 0) === 0
-                  ? `cannot leave "${edge.fromMethod}", which declares no interrupt point`
-                  : edge.bridge.some((task) => !structure.atomic.has(task))
-                    ? 'bridges through a task that is not atomic'
-                    : edge.guard.some((condition) => !facts.has(condition.fact))
-                      ? 'guards on a fact that nothing observes or produces'
-                      : undefined;
+    const problem = transitionProblem(structure, edges.get(id), selected, facts);
     if (problem !== undefined) {
       issues.push({ code: 'illegal-transition', transition: id, message: `transition "${id}" ${problem}` });
     }

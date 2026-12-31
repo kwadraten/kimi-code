@@ -76,6 +76,7 @@ import { readTowerWorkerTranscript } from './ops/transcript';
 import {
   callerName,
   newTowerStore,
+  liveRunUsage,
   runningTowerAgentIds,
   runTowerTool,
   TOWER_MODE_USER_ENABLED_ONLY,
@@ -374,6 +375,7 @@ export class TowerExecTool implements ITowerExecTool {
         store,
         caller,
         runningAgentIds: runningTowerAgentIds(this.toolExecutor),
+        usageOf: (run) => liveRunUsage(this.agentLifecycle, this.sessionContext, run),
         notify: async (to, subject, body) => {
           const sent = await store.sendDetailed(caller, { to, subject, body });
           deliverTowerMessage(

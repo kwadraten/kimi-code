@@ -31,7 +31,7 @@ import {
 } from '#/features/tower/rts/events';
 import { completionProblems, recordEvent, routeEvent } from '#/features/tower/rts/intake';
 import { REVIEW_DISCIPLINE_TAGS } from '#/features/tower/rts/prompts/index';
-import { missionRunRole, RtsRegistry } from '#/features/tower/rts/registry';
+import { missionRunRole, recordRunUsage, RtsRegistry } from '#/features/tower/rts/registry';
 import { rosterRole } from '#/features/tower/rts/roles';
 import { TowerInboxSent } from '#/features/tower/towerOps';
 import { IAgentLifecycleService } from '#/session/agentLifecycle/agentLifecycle';
@@ -46,7 +46,7 @@ import {
   type TowerReviewInput,
   type TowerSendInput,
 } from '../schemas';
-import { runTowerCallerTool, runTowerMessagingTool, runningTowerAgentIds, towerOpPreparation } from './support';
+import { liveRunUsage, runTowerCallerTool, runTowerMessagingTool, runningTowerAgentIds, towerOpPreparation } from './support';
 
 function notificationToolReturn(output: string, ...errors: (string | undefined)[]): ToolReturn {
   return errors.some((error) => error !== undefined) ? failedToolReturn(output) : textToolReturn(output);
@@ -463,6 +463,17 @@ export class TowerCompleteOp implements AgentCoreTool<TowerCompleteInput> {
     return towerOpPreparation(this.name, 'Completing tower mission and storing its notification');
   }
 
+  private async recordUsage(store: TowerStore): Promise<void> {
+    const run = { sessionId: this.sessionContext.sessionId, agentId: this.scopeContext.agentId };
+    const registry = new RtsRegistry(store);
+    const { runs } = await registry.load();
+    if (!runs.some((item) => item.sessionId === run.sessionId && item.agentId === run.agentId)) return;
+    const usage = liveRunUsage(this.agentLifecycle, this.sessionContext, run);
+    await registry.update((draft) => {
+      recordRunUsage(draft, run, usage);
+    });
+  }
+
   execute(
     ctx: ToolExecuteContext<TowerCompleteInput, AgentToolContext, AgentToolFields, AgentToolPrepared>,
   ): Promise<ToolReturn> {
@@ -474,6 +485,7 @@ export class TowerCompleteOp implements AgentCoreTool<TowerCompleteInput> {
         args.report.trim(),
         args.key_artifacts,
       );
+      await this.recordUsage(store);
       const delivery =
         result.message !== undefined
           ? deliverTowerMessage(

@@ -9,7 +9,7 @@ Pass `role` to `tower.spawn`: `architecture`, `strategy`, `counter`, `transition
 ## Read
 
 - `await tower.rts.status()` — registered packages, evidence, jobs, budget, open issues, the three graphs, the current snapshot, and `recovery`: what to do with each agent after an interruption. Follow `recovery`; `ask-human` always means the user decides.
-- `await tower.rts.get({ kind, id })` — one full record. Kinds: method, transition, counter, library, transitionSet, genome, job, evidence, issue, snapshot, event, run.
+- `await tower.rts.get({ kind, id })` — one full record. Kinds: method, transition, counter, library, transitionSet, genome, job, evidence, issue, snapshot, event, run, conformance, experiment.
 - `await tower.rts.help({ event })` — the payload schema of one RTS message.
 - `await tower.rts.gate({ genomeHash, candidateCommit, botBuild, baseline, engineVersion, policy? })` — release blocks, without changing anything.
 
@@ -20,6 +20,22 @@ Pass `role` to `tower.spawn`: `architecture`, `strategy`, `counter`, `transition
 - `tower.rts.assess({ fidelity, candidate, eta? })` — asynchronous halving over the training evidence of that build at one level. Inconclusive candidates and candidates with a unique capability are held, not dropped. A scenario counts as unique only when every other measured genome was measured there and did not gain.
 - `tower.rts.decide({ genomeHash, candidate, level, decision, reason, evidence? })` — record a decision for one exact candidate, including `skip` for a level you leave out. The release gate needs evidence or a recorded skip for L1, L2, and L3, and accepts either only for the candidate it checks.
 - `tower.rts.qualify({ resultsFile, policy? })` — register how a fast engine mode compares with the official engine. The file holds `{ mode: "exact-fast", engineVersion, referenceVersion, runs: [{ map, seed, referenceHashes, fastHashes }] }` with one state hash per frame, or `{ mode: "approx-fast", engineVersion, referenceVersion, candidates: [{ genomeHash, referenceDelta, fastDelta }] }`. A job that names an unqualified fast mode is refused. Skipping frames or changing `tickMs` does not make an equivalent mode.
+
+## Methods at run time
+
+The kernel gives every field of a method and transition one meaning, and the bot runtime must follow the same rules:
+
+- Unordered nodes run together; a node starts when everything it follows has finished. An atomic task takes `duration` ticks (default 1) and applies its effects when it finishes.
+- A method or task holds its `resources` and `ownership` while it runs and gives them back when it ends or is cancelled. A method lends what it owns to its own nodes only.
+- The first selected method whose `preconditions` hold is used. When a node cannot start, or a `continueConditions` entry stops holding, the method is aborted, its running work is cancelled without effects, and the next untried method of that task is used.
+- A method that finishes leaves in its first `exitStates` entry. A transition is taken only at a node listed in `interruptPoints` when its `guard` holds: no new node starts, the running ones finish, the method leaves in `exitState`, the `bridge` tasks run in order, and the target begins in `arrivalState`. That state is `start` or one of the target's `entryStates`, which lists the nodes it already covers. If the bridge or the target cannot go on, the transition is dropped and the next method is used.
+
+`tower.rts.conform({ genomeHash, candidate, traceFile })` checks one recorded run of the real bot against these rules. The file holds `{ initialState, outcome: "completed" | "match-ended", trace }`. Trace events carry `tick`, and all but `facts` carry `path` (`root>node>node`, bridge steps as `path>~0`): `facts` `{ changed }`, `enter` `{ task, method, via?, entry? }`, `start` / `finish` / `cancel` `{ task }`, `exit` `{ method, state, reason, transition? }`, `drop` `{ transition }`. The result lists broken rules, and effects that turned out differently from the declared ones. The release gate needs a clean trace of this exact build that used every selected method and transition. Export the trace from the bot; never write one by hand.
+
+## Prompt experiments
+
+- `tower.rts.experiment({ experimentId, role, model, effort, tools?, interfaceVersion, tasks, fixedMatches, fixedTokens })` — fix the conditions of one A/B experiment. Arm A is `tower-core`, arm B is `claude-inspired-v1`. Spawn one worker per arm, budget kind, task, and repeat, with the same model, effort, tools, and task text.
+- `tower.rts.compare({ experimentId, trials })` — judge the finished runs. A trial is `{ arm, budget: "matches" | "tokens", task, repeat, run: { sessionId, agentId }, evidence }`. Model, effort, tools, interface version, prompt, token use, and matches come from what Tower recorded, not from the call. The comparison is valid only when every run kept to the plan and both arms were measured on the same panel. The two budgets are reported apart, as B minus A with an interval; an interval that contains zero is inconclusive.
 
 ## Runner
 

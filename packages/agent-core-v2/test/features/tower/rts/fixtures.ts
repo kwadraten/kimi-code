@@ -11,6 +11,7 @@ import {
   type PairedOutcome,
   type TransitionSetVersion,
 } from '#/features/tower/rts/contracts';
+import type { ConformanceRecord } from '#/features/tower/rts/conformance';
 import { textHash } from '#/features/tower/rts/hash';
 
 export const COMMIT = 'a'.repeat(40);
@@ -106,7 +107,7 @@ export const RUSH_TO_SIEGE = TransitionSchema.parse({
   exitState: 'interrupted',
   guard: [{ fact: 'enemy-seen', op: 'eq', value: true }],
   bridge: ['regroup'],
-  arrivalState: 'done',
+  arrivalState: 'start',
   code: { commit: COMMIT, paths: ['src/transitions/rush-to-siege.rs'], packageHash: textHash('edge') },
   tests: [{ path: 'tests/edge.rs' }],
 });
@@ -128,6 +129,20 @@ export function binding(genome: Pick<Genome, 'libraryHash' | 'transitionSetHash'
     botBuild: 'build-1',
     baseline: 'k0',
     engineVersion: ENGINE,
+    ...override,
+  };
+}
+
+export function conformance(genome: Genome, override: Partial<ConformanceRecord> = {}): ConformanceRecord {
+  return {
+    at: '',
+    binding: { ...binding(genome), genomeHash: genome.genomeHash },
+    traceHash: textHash('trace'),
+    problems: [],
+    effectDifferences: [],
+    methods: Object.values(genome.methods).flat(),
+    transitions: [...genome.transitions],
+    events: 1,
     ...override,
   };
 }
