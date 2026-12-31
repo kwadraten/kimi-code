@@ -6,7 +6,6 @@
       "risk": "P0",
       "surfaces": [
         "tui",
-        "desktop",
         "web",
         "acp"
       ],
@@ -81,7 +80,6 @@
       "risk": "P0",
       "surfaces": [
         "tui",
-        "desktop",
         "web",
         "acp"
       ],
@@ -167,7 +165,6 @@
       "risk": "P0",
       "surfaces": [
         "tui",
-        "desktop",
         "web",
         "acp"
       ],
@@ -200,7 +197,6 @@
             "conversation/selected-reply-reaches-the-model-with-the-follow-up.spec.ts",
             "errors/reconnect-keeps-the-draft-and-reads-the-current-file.spec.ts",
             "conversation/edited-paste-replaces-the-original-text.spec.ts",
-            "startup/desktop-corrects-the-external-server-token-and-restarts.spec.ts",
             "conversation/continues-after-restart.spec.ts",
             "conversation/recalls-earlier-prompts-after-restart.spec.ts",
             "sessions/search-after-a-restart-opens-the-matching-session.spec.ts",
@@ -226,8 +222,6 @@
         {
           "dimension": "two-clients",
           "scenarios": [
-            "sessions/desktop-imports-a-busy-cli-session-and-retries-once.spec.ts",
-            "sessions/cancelling-an-imported-session-send-restores-the-draft.spec.ts",
             "sessions/session-in-use-by-a-terminal-sends-once-the-terminal-exits.spec.ts"
           ]
         },
@@ -251,7 +245,6 @@
       "risk": "P1",
       "surfaces": [
         "tui",
-        "desktop",
         "web",
         "acp"
       ],
@@ -305,7 +298,6 @@
       "risk": "P0",
       "surfaces": [
         "tui",
-        "desktop",
         "web",
         "acp"
       ],
@@ -379,7 +371,7 @@
           }
         }
       ],
-      "note": "ACP 的编辑器在一个回合里只能发一个 session/prompt，插话和排队只在 TUI、Desktop、Web 上走；ACP 这一格看停止（turn/stop-mid-turn）"
+      "note": "ACP 的编辑器在一个回合里只能发一个 session/prompt，插话和排队只在 TUI、Web 上走；ACP 这一格看停止（turn/stop-mid-turn）"
     },
     {
       "id": "J6",
@@ -387,7 +379,6 @@
       "risk": "P1",
       "surfaces": [
         "tui",
-        "desktop",
         "web",
         "acp"
       ],
@@ -436,7 +427,6 @@
       "risk": "P1",
       "surfaces": [
         "tui",
-        "desktop",
         "web",
         "acp"
       ],
@@ -555,7 +545,6 @@
       "risk": "P1",
       "surfaces": [
         "tui",
-        "desktop",
         "web",
         "acp"
       ],
@@ -610,7 +599,6 @@
       "risk": "P2",
       "surfaces": [
         "tui",
-        "desktop",
         "web",
         "acp"
       ],

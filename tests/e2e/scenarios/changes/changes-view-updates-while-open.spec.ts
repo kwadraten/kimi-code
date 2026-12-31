@@ -5,8 +5,8 @@ import { scenario } from '../../support/scenario';
 scenario(
   'keeps an open Changes view in step with files the user edits, creates and deletes outside the product and with a commit, without reopening it',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web have the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
+    onlyOn: ['web'],
+    reason: 'Only Web has the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
     git: {},
     workspace: { 'README.md': '# Demo\nOld intro line.\n', 'legacy.txt': 'one\ntwo\n' },
   },

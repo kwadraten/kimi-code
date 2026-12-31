@@ -52,21 +52,6 @@ selfTest('sendFeedback', {
         expect(kimi.feedback()[0]?.uploads[0]?.request).toMatchObject({ file_name: 'screen.png' });
       },
     },
-    'ticks the diagnostic logs on Desktop': {
-      kimiAccount: true,
-      onlyOn: ['desktop'],
-      reason: 'Only Desktop offers diagnostic logs.',
-      run: async ({ product, model, kimi }) => {
-        model.script(say('Here is the answer.'));
-        await product.send('Answer something.');
-        await product.waitIdle();
-        await product.expectReply('Here is the answer.');
-        await product.signIn();
-        await product.sendFeedback('The app froze.', { diagnostics: true });
-        await expect.poll(() => kimi.feedback()[0]?.uploads.length, { timeout: 30_000 }).toBe(1);
-        expect(kimi.feedback()[0]?.body).toMatchObject({ info: { upload_logs: true } });
-      },
-    },
   },
   negative: {
     'fails when the user is not signed in, because the product asks for a sign-in instead': {

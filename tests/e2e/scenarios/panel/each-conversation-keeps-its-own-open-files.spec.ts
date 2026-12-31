@@ -5,7 +5,7 @@ import { scenario } from '../../support/scenario';
 scenario(
   'keeps the files a conversation has open while the user visits another one, shows what changed on disk, and closes only the tab the user closes',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'Only the windows open files in tabs beside the conversation.',
     workspace: { 'src/alpha.ts': 'const alpha = 1;\n', 'src/beta.ts': 'const beta = 2;\n' },
   },

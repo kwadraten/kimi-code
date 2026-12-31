@@ -22,7 +22,7 @@
 - 占位的撤销、重做、展开、调回历史，旧输入框的占位：`composer.test.ts` 和同目录的 `custom-editor.test.ts`。
 - 粘贴的图片：`files/`。
 - 多行提示原样到达模型，在四个面上都查：`conversation/multi-line-prompt-reaches-the-model-as-typed`。
-- Desktop 和 Web 的输入框：文字编辑归浏览器，折叠粘贴的编辑见 `conversation/edited-paste-replaces-the-original-text`。
+- Web 的输入框：文字编辑归浏览器，折叠粘贴的编辑见 `conversation/edited-paste-replaces-the-original-text`。
 
 ## 红了先看
 

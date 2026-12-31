@@ -4,7 +4,7 @@ import { scenario } from '../../support/scenario';
 
 scenario(
   'lists each background sub agent with its own state, opens the conversation of the one that finished with only its reply, and still opens a sub agent conversation from the conversation after a restart',
-  { onlyOn: ['desktop', 'web'], reason: 'Only Desktop and Web show background agents above the message input and open a sub agent conversation in the detail panel.' },
+  { onlyOn: ['web'], reason: 'Only Web shows background agents above the message input and open a sub agent conversation in the detail panel.' },
   async ({ product, model }) => {
     const audit = { prompt: 'Audit the workspace files and record the result', description: 'Audit files' };
     const lint = { prompt: 'Lint the workspace sources and report findings', description: 'Lint sources' };

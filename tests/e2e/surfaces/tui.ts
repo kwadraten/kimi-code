@@ -3597,7 +3597,7 @@ export class TuiDriver implements SurfaceDriver<'tui'> {
     this.assertEmptyInput('steer()', screen);
     if (queuedMessages(screen).length > 0) {
       throw this.failure(
-        'steer() needs an empty queue: with messages queued, Ctrl+S on the terminal UI steers the whole queue into the turn along with this message, while Desktop and Web steer only this one. Let the queue run first.',
+        'steer() needs an empty queue: with messages queued, Ctrl+S on the terminal UI steers the whole queue into the turn along with this message, while Web steers only this one. Let the queue run first.',
         screen,
       );
     }
@@ -3747,7 +3747,7 @@ export class TuiDriver implements SurfaceDriver<'tui'> {
     const queued = queuedMessages(screen);
     if (queued.length !== 1) {
       throw this.failure(
-        `steerQueued() needs exactly one message in the queue, but ${queued.length} wait there: with several queued, Ctrl+S on the terminal UI steers them all into the turn while Desktop and Web steer only the first.`,
+        `steerQueued() needs exactly one message in the queue, but ${queued.length} wait there: with several queued, Ctrl+S on the terminal UI steers them all into the turn while Web steers only the first.`,
         screen,
       );
     }

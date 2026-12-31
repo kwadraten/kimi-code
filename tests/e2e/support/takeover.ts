@@ -7,14 +7,12 @@ import type { ScenarioContext, SecondTerminal } from './scenario';
 
 export const TERMINAL_AND_WEB = {
   onlyOn: ['tui', 'web'],
-  reason: 'kimi acp has no "Session in use" prompt; Desktop hides sessions kimi in a terminal creates until the user imports them.',
+  reason: 'kimi acp has no "Session in use" prompt.',
 } as const;
 
 const DOOR = { 'door.txt': 'Open\n' };
 
-export const ON_WEB = { onlyOn: ['web'], reason: 'Desktop has its own case, because it imports the session before it opens it.', workspace: DOOR } as const;
-
-export const ON_DESKTOP = { onlyOn: ['desktop'], reason: 'Web has its own case, because it opens the session without an import.', workspace: DOOR } as const;
+export const ON_WEB = { onlyOn: ['web'], reason: 'Only a window turns read-only and offers to take the session back.', workspace: DOOR } as const;
 
 const WAIT_FOR_GATE = "const fs=require('fs');if(fs.existsSync('slow')){fs.writeFileSync('closing','');const open=()=>fs.existsSync('gate');const watcher=fs.watch('.',()=>{if(open())watcher.close()});if(open())watcher.close()}";
 
@@ -35,7 +33,7 @@ export async function holdNextClose(workspace: ScenarioContext<'web'>['workspace
   };
 }
 
-export async function busyTerminal({ product, model, secondTerminal, idleSessionsReleased }: ScenarioContext<'desktop' | 'tui' | 'web'>): Promise<SecondTerminal> {
+export async function busyTerminal({ product, model, secondTerminal, idleSessionsReleased }: ScenarioContext<'tui' | 'web'>): Promise<SecondTerminal> {
   model.script(say('Ready.'), held('busy', say('Done over there.')));
   const terminal = await secondTerminal();
   await terminal.send('Get ready.');
@@ -53,10 +51,6 @@ export function webTakenOver(context: ScenarioContext<'web'>): Promise<SecondTer
     await context.product.resize('tall');
     await context.product.restart();
   });
-}
-
-export function desktopTakenOver(context: ScenarioContext<'desktop'>): Promise<SecondTerminal> {
-  return windowTakenOver(context, 'Kimi Code Desktop', () => context.product.importCliSession('Get ready.'));
 }
 
 async function windowTakenOver(

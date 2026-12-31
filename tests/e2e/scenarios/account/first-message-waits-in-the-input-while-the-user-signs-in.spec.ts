@@ -8,9 +8,9 @@ scenario(
   'keeps the first message in the input while the product asks the user to sign in, and sends it once after they sign in',
   {
     kimiAccount: true,
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason:
-      'Only Desktop and Web hold a message the user already sent behind a sign-in dialog; the terminal UI asks for /login at start and kimi acp answers session/new with authRequired before there is a message.',
+      'Only Web holds a message the user already sent behind a sign-in dialog; the terminal UI asks for /login at start and kimi acp answers session/new with authRequired before there is a message.',
   },
   async ({ product, model, kimi, configure }) => {
     model.script(say('Signed in; here is the plan.'));

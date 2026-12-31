@@ -4,8 +4,8 @@ import { expect, publishPlugin, selfTest } from '../support/scenario';
 
 const PING = { name: 'ping', description: 'Check the issue tracker.', inputSchema: { properties: {}, required: [] }, reply: 'pong from the issue tracker' };
 const TRACKER_KIT = {
-  onlyOn: ['desktop', 'web'],
-  reason: 'Only Desktop and Web open the authorization page of a plugin app right after the install.',
+  onlyOn: ['web'],
+  reason: 'Only Web opens the authorization page of a plugin app right after the install.',
   kimiAccount: true,
   mcp: { tracker: { oauth: true, from: 'plugin', tools: [PING] } },
 } as const;

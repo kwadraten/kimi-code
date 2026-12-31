@@ -153,17 +153,6 @@ await test('the repeat plan tracks each index separately', () => {
   assert.equal(partialEvidence(log, plan, run).unconfirmed, 1);
 });
 
-await test('each Desktop repeat job reads only the progress of its own engine process mode', () => {
-  const [item] = catalog.cases;
-  const day = [0, 1, 2, 3, 4, 5, 6].find(d => repeatFiles([item.file], d).length);
-  const engineSource = 'e2e-results-repeat-desktop-inline-engine';
-  const reports = [{ source: 'e2e-results-repeat-desktop', projects: [projectName] }, { source: engineSource, projects: [projectName] }];
-  const plan = { ...catalog, reports: [], repeat: { day, reports } };
-  const log = logOf([item, item, item], ['passed'], true, engineSource);
-  assert.equal(partialEvidence(log, plan, run, 'Repeat cases three times (optional, desktop inline engine)').passed, 1);
-  assert.throws(() => partialEvidence(log, plan, run, 'Repeat cases three times (optional, desktop)'));
-});
-
 await test('a driver failure does not become a product regression or erase the product count', () => {
   const plan = { ...catalog, cases: [entry('early'), entry('later', 'self-test')] };
   const record = night('current', [['early', 'passed'], ['later', 'failed']]);
@@ -171,7 +160,7 @@ await test('a driver failure does not become a product regression or erase the p
   assert.match(card.headline, /产品场景：1 条通过.*驱动检查：首跑失败 1 条.*执行完整性：常规齐全/);
   const workflow = readFileSync(new URL('../../.github/workflows/e2e.yml', import.meta.url), 'utf8');
   const sources = [...workflow.matchAll(/E2E_PROGRESS_SOURCE: (.+)/g)].map(m => m[1]);
-  assert.equal(sources.length, 8);
+  assert.equal(sources.length, 7);
   for (const name of sources) assert.ok(workflow.includes(`name: ${name}\n`));
 });
 

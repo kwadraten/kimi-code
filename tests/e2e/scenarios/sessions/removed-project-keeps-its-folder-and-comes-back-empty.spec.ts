@@ -6,7 +6,7 @@ scenario(
   'removes the project from the sidebar without touching its folder, and adding the folder back starts it without the old sessions, as the confirmation says',
   {
     onlyOn: ['web'],
-    reason: 'Only the Web interface adds a project through a page dialog; Desktop uses the native folder picker, and the terminal UI and ACP have no list of projects.',
+    reason: 'Only the Web interface adds a project through a page dialog; the terminal UI and ACP have no list of projects.',
     workspace: { 'notes.txt': 'keep me\n' },
   },
   async ({ product, model, workspace }) => {

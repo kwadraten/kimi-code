@@ -263,20 +263,6 @@ void test('desktop only defers pnpm cache writes for a new CLI release, not a pr
   assert.equal(readFileSync(f.env.GITHUB_OUTPUT, 'utf8'), outputFor(`${cli.name}@${cli.version}`));
 });
 
-void test('only CLI-only installs opt out of the Electron rebuild', () => {
-  const f = fixture();
-  const marker = join(f.dir, 'electron-rebuilt');
-  const bin = join(f.dir, 'bin', process.platform === 'win32' ? 'electron-rebuild.cmd' : 'electron-rebuild');
-  writeFileSync(bin, process.platform === 'win32' ? '@echo off\r\ntype nul > "%REBUILD_MARKER%"\r\n' : '#!/bin/sh\ntouch "$REBUILD_MARKER"\n', { mode: 0o755 });
-  const script = fileURLToPath(new URL('../apps/desktop/scripts/rebuild-native.mjs', import.meta.url));
-  for (const skip of ['1', '']) {
-    const result = spawnSync(process.execPath, [script], { env: { ...f.env, REBUILD_MARKER: marker, KIMI_SKIP_DESKTOP_PTY_REBUILD: skip } });
-    assert.equal(result.status, 0, result.stderr.toString());
-    if (skip === '1') assert.throws(() => readFileSync(marker), { code: 'ENOENT' });
-    else assert.equal(readFileSync(marker).length, 0);
-  }
-});
-
 void test('workflow release titles use product names and full versions', () => {
   const workflow = (name) => readFileSync(fileURLToPath(new URL(`../.github/workflows/${name}`, import.meta.url)), 'utf8');
   const stable = workflow('release.yml');
@@ -285,91 +271,6 @@ void test('workflow release titles use product names and full versions', () => {
   const canary = workflow('canary-release.yml');
   assert.equal(canary.split('--title "Kimi Code CLI ${CANARY_VERSION}"').length - 1, 2);
   assert.doesNotMatch(canary, /--title "\$CANARY_TAG"/);
-  const desktop = workflow('desktop-build.yml');
-  assert.match(desktop, /--title "Kimi Code Desktop \$\{version\}"/);
-  assert.doesNotMatch(desktop, /--title "Kimi Code Canary/);
-});
-
-void test('Windows Bash verification handles literal executable names and the Actions summary file', async (t) => {
-  const workflow = readFileSync(new URL('../.github/workflows/desktop-build.yml', import.meta.url), 'utf8');
-  const step = workflow.split('      - name: Verify Windows Bash runtime\n')[1]?.split('\n      - name:')[0];
-  assert.ok(step);
-  await t.test('does not treat [.exe as a wildcard when checking signatures', () => {
-    assert.match(step, /Get-AuthenticodeSignature -LiteralPath \$file\.FullName/);
-  });
-  await t.test('appends both size reports to the PowerShell environment path', () => {
-    for (const label of ['Windows Bash runtime:', 'Windows installer size:']) {
-      const report = step.split('\n').find(line => line.trimStart().startsWith(`"${label}`));
-      assert.match(report ?? '', />> "\$env:GITHUB_STEP_SUMMARY"$/);
-    }
-  });
-});
-
-void test('Windows installers and their corresponding sources ship through the same release channels', () => {
-  const workflow = readFileSync(new URL('../.github/workflows/desktop-build.yml', import.meta.url), 'utf8');
-  const steps = workflow.split('      - name: ');
-  const release = steps.find(step => step.startsWith('Upload release bundle\n'));
-  const preview = steps.find(step => step.startsWith('Upload Windows Preview Bash sources\n'));
-  assert.ok(release?.includes('apps/desktop/dist-app/Windows-Bash-Sources.tar'));
-  assert.ok(preview?.includes('apps/desktop/dist-app/Windows-Bash-Sources.tar'));
-  assert.ok(preview.includes("runner.os == 'Windows' && inputs.preview"));
-  assert.match(workflow, /steps\.upload-preview-sources\.outputs\.artifact-url/);
-  assert.match(workflow, /--bundle-sources apps\/desktop\/dist-app/);
-});
-
-void test('a regular Desktop build prepares Bash without running dev or dist first', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'desktop-build-hook-'));
-  dirs.push(dir);
-  const { scripts } = JSON.parse(readFileSync(new URL('../apps/desktop/package.json', import.meta.url), 'utf8'));
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: {
-    prebuild: scripts.prebuild,
-    'prepare:windows-bash': `node -e "require('node:fs').writeFileSync('runtime-ready', 'yes')"`,
-    'build:renderer': `node -e "require('node:fs').writeFileSync('renderer-ready', 'yes')"`,
-    build: `node -e "for (const f of ['runtime-ready','renderer-ready']) require('node:fs').accessSync(f)"`,
-  } }));
-  const result = spawnSync('npm', ['run', 'build', '--silent'], { cwd: dir, encoding: 'utf8', shell: process.platform === 'win32' });
-  assert.equal(result.status, 0, result.stderr);
-});
-
-void test('the Windows Bash smoke checks reject broken command lookup and diff errors', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'windows-bash-smoke-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const bin = join(dir, 'bin');
-  mkdirSync(bin);
-  const script = fileURLToPath(new URL('../apps/desktop/scripts/verify-windows-bash.sh', import.meta.url)).replaceAll('\\', '/');
-  const runCheck = (command, ...args) => spawnSync('bash', ['--noprofile', '--norc', '-c', `source "$1"; shift; ${command} "$@"`, 'smoke-test', script, ...args], {
-    cwd: dir, env: { ...process.env, BASH_ENV: '' }, encoding: 'utf8',
-  });
-  const commands = () => runCheck('PATH="$PWD/bin"; check_commands', 'cat', 'awk', 'sed');
-  for (const tool of ['cat', 'awk', 'sed']) writeFileSync(join(bin, tool), '#!/bin/sh\n', { mode: 0o755 });
-  const complete = commands();
-  assert.equal(complete.status, 0, complete.stderr);
-  await t.test('Git on the isolated PATH is a hard failure', () => {
-    writeFileSync(join(bin, 'git'), '#!/bin/sh\n', { mode: 0o755 });
-    const result = spawnSync('bash', ['-c', 'PATH="$PWD/bin"; exec "$BASH" -s -- marker'], {
-      cwd: dir, env: { ...process.env, BASH_ENV: '' }, input: readFileSync(script), encoding: 'utf8',
-    });
-    rmSync(join(bin, 'git'));
-    assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stderr, /unexpected git/i);
-  });
-  await t.test('one missing command fails even when the others exist', () => {
-    rmSync(join(bin, 'awk'));
-    const result = commands();
-    assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stderr, /missing.*command: awk/i);
-  });
-  writeFileSync(join(dir, 'left'), 'alpha\nbeta\n');
-  writeFileSync(join(dir, 'right'), 'alpha\n');
-  const different = runCheck('check_different_files', 'left', 'right');
-  assert.equal(different.status, 0, different.stderr);
-  for (const [file, code] of [['left', 0], ['missing-file', 2]]) {
-    await t.test(`diff exit ${code} is not an expected difference`, () => {
-      const result = runCheck('check_different_files', 'left', file);
-      assert.equal(result.status, 1, result.stderr);
-      assert.match(result.stderr, new RegExp(`diff.*expected 1.*got ${code}`));
-    });
-  }
 });
 
 void test('release workflow runs candidate tests directly and supports manual SHA reruns', () => {
@@ -551,17 +452,6 @@ void test('VS Code publish gate checks marketplaces even when the version bump l
   assert.deepEqual(runGate({ PREV_VERSION: '0.11.0', OVSX_ONLINE: 'true', VSIX_ONLINE: 'true' }), { version: '0.11.0', ovsx_published: 'true', vsix_published: 'true', should_publish: 'false' });
   assert.deepEqual(runGate({ OVSX_ONLINE: 'false', VSIX_ONLINE: 'true' }), { version: '0.11.0', ovsx_published: 'false', vsix_published: 'true', should_publish: 'true' });
   assert.deepEqual(runGate({ BEFORE_SHA: '', OVSX_ONLINE: 'true', VSIX_ONLINE: 'true' }), { version: '0.11.0', ovsx_published: 'true', vsix_published: 'true', should_publish: 'false' });
-});
-
-void test('desktop canary fetches the main base ref when resolving versions on main', () => {
-  const workflow = parse(readFileSync(fileURLToPath(new URL('../.github/workflows/desktop-build.yml', import.meta.url)), 'utf8'));
-  const steps = workflow.jobs['matrix-source'].steps;
-  const fetchBase = steps.find((step) => step.name === 'Fetch Changesets base branch');
-  assert.ok(fetchBase);
-  assert.equal(fetchBase.run, 'git fetch --no-tags origin main:refs/heads/main');
-  assert.match(fetchBase.if, /startsWith\(github\.ref, 'refs\/heads\/release\/'\)/);
-  assert.match(fetchBase.if, /github\.ref == 'refs\/heads\/main'/);
-  assert.match(fetchBase.if, /inputs\.canary/);
 });
 
 test('version command records the consumed changesets and changed package versions', () => {

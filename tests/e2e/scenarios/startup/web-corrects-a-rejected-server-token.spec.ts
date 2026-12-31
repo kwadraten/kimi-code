@@ -6,7 +6,7 @@ scenario(
   'asks again after a wrong server token and resumes with the corrected token after reopening the web address',
   {
     onlyOn: ['web'],
-    reason: 'The user opens the address printed by kimi web without the token fragment. Desktop normally starts its own server.',
+    reason: 'The user opens the address printed by kimi web without the token fragment.',
     serverToken: 'corrected',
   },
   async ({ product, model }) => {

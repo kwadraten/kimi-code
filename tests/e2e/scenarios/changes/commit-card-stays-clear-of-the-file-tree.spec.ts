@@ -7,8 +7,8 @@ const REASONS = Array.from({ length: 20 }, (_, index) => `Reason ${index + 1} fo
 scenario(
   'keeps the buttons of an expanded commit card clear of the file tree opened after it in a narrow panel',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web have the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
+    onlyOn: ['web'],
+    reason: 'Only Web has the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
     git: {},
     workspace: { 'README.md': '# Demo\nOld intro line.\n' },
   },

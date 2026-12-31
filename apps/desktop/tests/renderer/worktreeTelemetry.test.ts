@@ -1,19 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { DesktopEventPayloads } from '../../src/main/diagnostics/telemetry-events';
-import { rendererTrackEventSchema, type RendererEventPayloads } from '../../src/shared/track-events';
-
-type AssertAssignable<T extends U, U> = T;
-type WorktreeRendererEventsInDesktop = AssertAssignable<
-  | RendererEventPayloads['worktree_remove_finished']
-  | RendererEventPayloads['worktree_entry_selected']
-  | RendererEventPayloads['worktree_entry_selector_opened']
-  | RendererEventPayloads['worktree_manage_viewed']
-  | RendererEventPayloads['worktree_artifact_opened'],
-  DesktopEventPayloads[keyof DesktopEventPayloads]
->;
-const desktopCompatibilityCheck: WorktreeRendererEventsInDesktop | undefined = undefined;
-void desktopCompatibilityCheck;
+import { rendererTrackEventSchema } from '../../src/shared/track-events';
 
 describe('worktree renderer telemetry schema', () => {
   it('accepts session_created with and without worktree attributes', () => {

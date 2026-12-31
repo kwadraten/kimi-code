@@ -10,9 +10,9 @@ const AFTER_DELETE = 'Is anyone still listening?';
 scenario(
   'answers from a custom provider the user added, keeps it after a restart, and asks for another model once the provider is deleted',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason:
-      'Only Desktop and Web have a settings form where the user types the address, the key and the models of a provider; the terminal UI adds providers from a catalog or a registry, and ACP has no request that adds one.',
+      'Only Web has a settings form where the user types the address, the key and the models of a provider; the terminal UI adds providers from a catalog or a registry, and ACP has no request that adds one.',
   },
   async ({ product, model }) => {
     model.script(say('Alt Lab lists two pull requests.'), say('Alt Lab says the first one is older.'), say('The default model is listening.'));

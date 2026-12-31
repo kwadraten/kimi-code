@@ -7,7 +7,7 @@ scenario(
   {
     kimiAccount: 'only',
     config: { extra: { auto_session_title: true } },
-    except: { desktop: 'The session list stays in the sidebar beside the conversation, so there is nothing to leave.', web: 'The session list stays in the sidebar beside the conversation, so there is nothing to leave.', acp: 'The editor draws its own session list.' },
+    except: { web: 'The session list stays in the sidebar beside the conversation, so there is nothing to leave.', acp: 'The editor draws its own session list.' },
   },
   async ({ product, model, kimi }) => {
     model.script(say('The build is green.'), say('Still green.'));

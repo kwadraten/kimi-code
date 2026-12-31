@@ -26,7 +26,7 @@ selfTest('queue', {
         await product.expectReply('Queued message answered.');
       },
     },
-    'counts a long queued message that the queue folds once, next to a short one': selfTestCase({ onlyOn: ['web', 'desktop'], reason: LONG_ONLY_IN_APPS }, async ({ product, model }) => {
+    'counts a long queued message that the queue folds once, next to a short one': selfTestCase({ onlyOn: ['web'], reason: LONG_ONLY_IN_APPS }, async ({ product, model }) => {
       model.script(held('first', say(['Working on the ', 'first answer.']), 1), say('Long one answered.'), say('Both answered.'));
       await product.send(PROMPT);
       await model.hold('first').reached();
@@ -98,7 +98,7 @@ selfTest('queue', {
     },
     'fails on the terminal UI when the queue cuts the message short': {
       onlyOn: ['tui'],
-      reason: 'Only the terminal UI cuts a queued message down to one line; Desktop and Web show it whole.',
+      reason: 'Only the terminal UI cuts a queued message down to one line; Web shows it whole.',
       run: async ({ product, model }) => {
         const long = `Then answer this, ${'and keep going '.repeat(8)}until the end.`;
         model.script(held('first', say(['Working on the ', 'first answer.']), 1), say('Queued message answered.'));

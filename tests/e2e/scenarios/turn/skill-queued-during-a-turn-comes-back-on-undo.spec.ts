@@ -13,7 +13,7 @@ scenario(
   'puts a skill that ran from the queue back into the message input on undo, with a file among its arguments too, and runs it again with the same arguments',
   {
     workspace: { '.kimi-code/skills/quote/SKILL.md': QUOTE, 'notes.txt': 'Remember the milk.\n' },
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'Only the window clients show a picked skill as a label in the message; the terminal UI and ACP send the typed command.',
   },
   async ({ product, model }) => {

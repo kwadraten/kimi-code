@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'sends the edited contents of a long pasted block and retains just the saved version after reopening',
-  { onlyOn: ['web', 'desktop'], reason: 'The graphical composer lets the user edit a pasted block in a dialog.', clipboard: true },
+  { onlyOn: ['web'], reason: 'The graphical composer lets the user edit a pasted block in a dialog.', clipboard: true },
   async ({ product, model }) => {
     const body = 'The route follows the north bank. '.repeat(68);
     const original = `Old manifest. ${body}Ship Friday.`;

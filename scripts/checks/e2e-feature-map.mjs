@@ -19,8 +19,8 @@ export const RECORD_SETUP_FILE = 'tests/e2e/support/scenario.ts';
 export const RECORD_FILE = 'tests/e2e/support/run-record.ts';
 export const LANES_FILE = 'packages/testkit/src/model/lanes.ts';
 export const GENERIC_VERBS = new Set(['send', 'submit', 'waitIdle', 'expectReply', 'expectTranscript', 'expectTool', 'expectAbsent', 'expectNotice', 'expectError']);
-export const SURFACES = ['tui', 'desktop', 'web', 'acp', 'cli', 'kap'];
-export const E2E_SURFACES = ['tui', 'desktop', 'web', 'acp'];
+export const SURFACES = ['tui', 'web', 'acp', 'cli', 'kap'];
+export const E2E_SURFACES = ['tui', 'web', 'acp'];
 export const RISKS = ['P0', 'P1', 'P2'];
 export const DIMENSIONS = ['old-session', 'restart', 'mid-turn-event', 'cancel-undo-compact', 'two-clients', 'windows-text', 'bad-config'];
 
@@ -42,8 +42,8 @@ const CLI_UNDER_HIDDEN = new Map([
 ]);
 const SOURCE_SURFACES = {
   'tui-command': ['tui'],
-  'app-command': ['desktop', 'web'],
-  'settings-tab': ['desktop', 'web'],
+  'app-command': ['web'],
+  'settings-tab': ['web'],
   'acp-command': ['acp'],
   'acp-method': ['acp'],
   'acp-client': ['acp'],
@@ -137,7 +137,7 @@ function settingsTabNames(text) {
     const items = tableElements(`const items = ${group.raw.slice(openAt)}`, 'items');
     if (items === undefined) return undefined;
     for (const item of items) {
-      if (item.property('kind') !== 'tab') continue;
+      if (item.property('kind') !== 'tab' || /\bdesktopOnly: true\b/.test(item.raw)) continue;
       names.push(item.property('id'));
     }
   }

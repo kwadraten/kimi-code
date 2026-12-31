@@ -678,8 +678,8 @@ await test('starts from a push without self-tests only for a job whose scenarios
   const dir = mkdtempSync(join(tmpdir(), 'e2e-nightly-notify-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const written = {
-    'e2e-results-desktop-1': results('linux', { current: 1, total: 5 }, [caseIn('desktop', 'scenarios/turn/a.spec.ts', 'stops')]),
-    'e2e-results-desktop-2': results('linux', { current: 2, total: 5 }, [caseIn('desktop', 'scenarios/turn/b.spec.ts', 'queues'), caseIn('desktop', 'self-test/send.spec.ts', 'send positive: sends')]),
+    'e2e-results-web-1': results('linux', { current: 1, total: 5 }, [caseIn('web', 'scenarios/turn/a.spec.ts', 'stops')]),
+    'e2e-results-web-2': results('linux', { current: 2, total: 5 }, [caseIn('web', 'scenarios/turn/b.spec.ts', 'queues'), caseIn('web', 'self-test/send.spec.ts', 'send positive: sends')]),
     'e2e-results-tui': results('linux', null, [caseIn('tui', 'self-test/send.spec.ts', 'send positive: sends')]),
     'e2e-results-acp': results('linux', null, [], ['the suite ran out of time']),
   };
@@ -687,7 +687,7 @@ await test('starts from a push without self-tests only for a job whose scenarios
     mkdirSync(join(dir, folder));
     writeFileSync(join(dir, folder, 'e2e-results.json'), JSON.stringify(content));
   }
-  const all = ['Desktop (optional, 1/5)', 'Desktop (optional, 2/5)', 'TUI (optional)', 'ACP (optional)'];
+  const all = ['Web (optional, 1/5)', 'Web (optional, 2/5)', 'TUI (optional)', 'ACP (optional)'];
   const scenarioPush = baseRun(46, 'push', '2026-11-26T14:00:00Z');
   const fullPush = baseRun(45, 'push', '2026-11-26T12:00:00Z');
   const night = baseRun(41, 'schedule', '2026-11-25T20:07:00Z');
@@ -696,7 +696,7 @@ await test('starts from a push without self-tests only for a job whose scenarios
     runs: { push: [scenarioPush, fullPush], schedule: [night] },
     jobsOf: {
       42: [...all.map(name => job(name, 'failure')), notifyJob],
-      46: leftOut(['Desktop (optional, 1/2)', 'Desktop (optional, 2/2)', 'TUI (optional)', 'ACP (optional)'].map(name => job(name, 'success'))),
+      46: leftOut(['Web (optional, 1/2)', 'Web (optional, 2/2)', 'TUI (optional)', 'ACP (optional)'].map(name => job(name, 'success'))),
       45: all.slice(1).map(name => job(name, 'success')),
     },
   });
@@ -705,7 +705,7 @@ await test('starts from a push without self-tests only for a job whose scenarios
   await notify({ runId: '42', resultsDir: dir, github, post: async card => posted.push(card), appendSummary: text => summaries.push(text) });
   assertBriefCard(posted[0]);
   assert.deepEqual(summarySections(summaries[0]), [
-    ['**上次通过以来的提交**', since('Desktop (optional, 1/5)', scenarioPush, 1), listed(46).join('\n'), since('Desktop (optional, 2/5)、TUI (optional)、ACP (optional)', fullPush, 1), listed(45).join('\n')],
+    ['**上次通过以来的提交**', since('Web (optional, 1/5)', scenarioPush, 1), listed(46).join('\n'), since('Web (optional, 2/5)、TUI (optional)、ACP (optional)', fullPush, 1), listed(45).join('\n')],
   ]);
 });
 

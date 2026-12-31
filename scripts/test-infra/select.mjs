@@ -6,7 +6,7 @@ const TEST_DIRECTORY = /(^|\/)(?:tests?|__tests__|__snapshots__|test-fixtures|te
 const TEST_FILE = /\.(?:test|spec|integration|e2e|perf)\.[cm]?[jt]sx?$|\.snap$/;
 const RUNNER_CONFIG = /(^|\/)(?:vitest|playwright)(?:\.[\w-]+)*\.[cm]?[jt]s$/;
 const TEST_SCRIPT = /^scripts\/(?:test-infra\/|release-smoke\/|(?:checks\/)?(?:e2e-|vitest-|nightly-|unit-coverage-|select-vitest-|test-preset\.|test-doubles\.))/;
-const WORKFLOW = /^\.github\/workflows\/(?:ci|desktop-ci|test-infra|e2e|unit-tests|unit-coverage|mutation|release-artifacts)\.ya?ml$/;
+const WORKFLOW = /^\.github\/workflows\/(?:ci|unit-tests-manual|test-infra|e2e|unit-tests|unit-coverage|mutation|release-artifacts)\.ya?ml$/;
 const COVERAGE_BATCH = '.github/actions/e2e-coverage-batch/';
 
 function testInput(path) {

@@ -44,7 +44,9 @@ function pageName(url: string): string {
   return last === undefined ? 'page' : last.replace(/\.html$/, '').replaceAll(/[^\w.-]+/g, '_');
 }
 
-export abstract class PageDriver implements SurfaceDriver<'desktop' | 'web'> {
+type WebOnlyAction = 'holdServerMessages' | 'releaseServerMessages' | 'reloadPage' | 'resize';
+
+export abstract class PageDriver implements Omit<SurfaceDriver<'web'>, WebOnlyAction> {
   protected readonly beyond: string[] = [];
   protected readonly trace: string;
   protected readonly context: BrowserContext;
@@ -481,14 +483,6 @@ export abstract class PageDriver implements SurfaceDriver<'desktop' | 'web'> {
     return this.window().importProjectDirectory(directory);
   }
 
-  newSessionByKey(): Promise<void> {
-    return this.window().newSessionByKey();
-  }
-
-  switchSessionByKey(direction: 'previous' | 'next', title: string): Promise<void> {
-    return this.window().switchSessionByKey(direction, title);
-  }
-
   renameListedSession(from: string, to: string): Promise<void> {
     return this.window().renameListedSession(from, to);
   }
@@ -861,10 +855,6 @@ export abstract class PageDriver implements SurfaceDriver<'desktop' | 'web'> {
 
   protected resizeWindow(viewport: { readonly width: number; readonly height: number }): Promise<void> {
     return this.window().resize(viewport);
-  }
-
-  protected switchBrowserControl(enabled: boolean): Promise<void> {
-    return this.window().setBrowserControl(enabled);
   }
 
   protected async enterServerToken(page: Page, token: string, corrected: boolean): Promise<void> {

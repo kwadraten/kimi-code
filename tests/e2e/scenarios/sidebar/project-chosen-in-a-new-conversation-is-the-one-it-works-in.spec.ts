@@ -6,7 +6,7 @@ scenario(
   'works in the project the user switches to before sending the first message of a new conversation',
   {
     onlyOn: ['web'],
-    reason: 'Desktop picks the folder of a new project in a native dialog; the terminal UI and an ACP editor have no list of projects.',
+    reason: 'The terminal UI and an ACP editor have no list of projects.',
     workspace: { 'api/port.txt': '8080\n', 'site/port.txt': '3000\n' },
   },
   async ({ product, model }) => {

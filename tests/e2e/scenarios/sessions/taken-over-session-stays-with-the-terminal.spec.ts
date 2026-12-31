@@ -6,7 +6,7 @@ scenario(
   'keeps a session with the terminal that took it over when the window reopens it while the terminal still reads it again',
   {
     onlyOn: ['web'],
-    reason: 'Only a window reopens a session on its own, and Desktop shares this code with Web.',
+    reason: 'Only a window reopens a session on its own.',
     config: HELD_CLOSE,
   },
   async ({ product, model, workspace, secondTerminal, idleSessionsReleased, sessionInUse }) => {

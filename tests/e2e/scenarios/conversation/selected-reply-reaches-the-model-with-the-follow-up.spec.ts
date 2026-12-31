@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'adds just the selected part of a reply to the next question and keeps it after reopening',
-  { onlyOn: ['desktop', 'web'], reason: 'These clients offer Add to chat when selecting an answer.' },
+  { onlyOn: ['web'], reason: 'These clients offer Add to chat when selecting an answer.' },
   async ({ product, model }) => {
     const question = 'Which pier serves it?';
     model.script(say('Juniper\n\nOak'), say('Pier seven.'), say('Berth two.'));

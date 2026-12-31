@@ -1,6 +1,6 @@
 import { expect, publishPlugin, RELEASE_BOARD, RELEASE_BOARD_GRANTS, selfTest } from '../support/scenario';
 
-const IN_THE_APP = { onlyOn: ['desktop', 'web'], reason: 'Only the app has a place for plugin pages.', releaseChannel: 'canary', kimiAccount: true } as const;
+const IN_THE_APP = { onlyOn: ['web'], reason: 'Only the app has a place for plugin pages.', releaseChannel: 'canary', kimiAccount: true } as const;
 
 selfTest('openPluginPage', {
   positive: {

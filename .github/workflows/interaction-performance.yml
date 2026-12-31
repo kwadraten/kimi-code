@@ -10,7 +10,7 @@ on:
     inputs:
       profile:
         type: choice
-        options: [daily, web, desktop, sessions, macos, windows, all]
+        options: [daily, web, sessions, macos, windows, all]
         default: daily
 
 permissions:
@@ -51,10 +51,8 @@ jobs:
       run:
         shell: bash
     env:
-      KIMI_SKIP_DESKTOP_PTY_REBUILD: ${{ !matrix.desktop && '1' || '' }}
       PROFILE: ${{ matrix.name }}
       REFERENCE_COMMIT: ${{ matrix.reference }}
-      PERF_SURFACE: ${{ matrix.desktop && 'desktop' || 'web' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -70,27 +68,19 @@ jobs:
         with:
           name: e2e-cli
           path: apps/kimi-code
-      - if: inputs.day != '' && matrix.desktop
-        uses: actions/download-artifact@v8
-        with:
-          name: e2e-desktop
-          path: apps/desktop
       - name: Build the selected revision for a standalone replay
         if: inputs.day == ''
         env:
           # Bundling the Web assets can run out of Node's default heap on macOS,
           # as in _native-build.yml.
           NODE_OPTIONS: ${{ runner.os == 'macOS' && '--max-old-space-size=4096' || '' }}
-        run: |
-          pnpm --filter @moonshot-ai/kimi-code run build
-          if [[ "$PROFILE" == desktop ]]; then pnpm --filter kimi-code-app run build; fi
+        run: pnpm --filter @moonshot-ai/kimi-code run build
       - name: Prepare the timing reference
         id: timing
         uses: ./.github/actions/interaction-reference
         with:
           commit: ${{ matrix.reference }}
           directory: .tmp/ref
-          desktop: ${{ matrix.desktop }}
       - name: Prepare the reference with next-prompt prediction enabled by default
         id: submit
         if: matrix.submitReference
@@ -98,7 +88,6 @@ jobs:
         with:
           commit: ${{ matrix.submitReference }}
           directory: .tmp/submit
-          desktop: ${{ matrix.desktop }}
       - name: Prepare the request cost reference
         id: cost
         if: matrix.costReference
@@ -111,10 +100,6 @@ jobs:
           node -p "'PLAYWRIGHT_BROWSERS_PATH='+require('node:path').join(process.env.RUNNER_TEMP,'browsers')" >> "$GITHUB_ENV"
       - if: matrix.browser
         run: pnpm --filter @moonshot-ai/e2e exec playwright install chromium --only-shell
-      - if: matrix.desktop
-        run: |
-          bash scripts/test-infra/install-desktop-deps.sh
-          pnpm --filter kimi-code-app exec node -e "require('electron')"
       - name: Alternate the reference and candidate on this runner
         id: samples
         env:
@@ -131,11 +116,7 @@ jobs:
         run: |
           git rev-parse HEAD
           read -ra suites <<< "$FILES"
-          prefix=()
-          if [[ "$PROFILE" == desktop ]]; then
-            prefix=(xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24")
-          fi
-          "${prefix[@]}" pnpm exec vitest run --config apps/desktop/tests/perf/interaction/vitest.config.ts \
+          pnpm exec vitest run --config apps/desktop/tests/perf/interaction/vitest.config.ts \
             --reporter=default --reporter=./scripts/vitest-nightly-results.mjs "${suites[@]}"
       - name: Check the selected suites and scorecard metrics
         run: node scripts/interaction-perf.mjs verify "$PROFILE"

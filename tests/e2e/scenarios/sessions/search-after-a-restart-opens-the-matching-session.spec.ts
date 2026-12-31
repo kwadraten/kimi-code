@@ -8,7 +8,7 @@ const SUMMIT = '列出登山要带的装备';
 
 scenario(
   'finds an earlier session by searching after a restart, and continues only its conversation',
-  { onlyOn: ['tui', 'desktop', 'web'], reason: 'ACP has no search: session/list takes only a folder and a cursor, and the editor filters the list itself.' },
+  { onlyOn: ['tui', 'web'], reason: 'ACP has no search: session/list takes only a folder and a cursor, and the editor filters the list itself.' },
   async ({ product, model }) => {
     model.script(say('Harbor plan ready.'), say('Meadow notes ready.'), say('Summit list ready.'), say('Added the ferry.'));
 

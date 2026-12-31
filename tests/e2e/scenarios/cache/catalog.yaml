@@ -324,13 +324,6 @@ entries:
       - kind: explicit
         test: tests/e2e/scenarios/cache/skill-keeps-the-prefix.spec.ts
 
-  - id: C5
-    operation: Turn the Desktop built-in browser control off and on again
-    promise: keeps
-    coverage:
-      - kind: explicit
-        test: tests/e2e/scenarios/cache/turning-the-browser-control-off-and-on-keeps-the-prefix.spec.ts
-
   - id: C6
     operation: An ACP editor passes MCP servers in session/new or session/load
     promise: keeps

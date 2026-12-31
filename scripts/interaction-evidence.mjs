@@ -1,7 +1,6 @@
 const groups = {
   daily: ['stream', 'terminal', 'continuation', 'worktree', 'coding', 'first', 'handoff', 'submit'],
   web: ['history', 'reading', 'background', 'recovery', 'instrument'],
-  desktop: ['history', 'stream', 'reading', 'background', 'recovery', 'continuation', 'worktree', 'coding', 'first', 'handoff', 'submit'],
   sessions: ['long', 'editor'],
   windows: ['cost', 'stream', 'continuation', 'first', 'handoff', 'submit'],
   macos: ['terminal', 'history', 'worktree'],
@@ -35,7 +34,7 @@ const windowsReference = '885e1d565921212b10caebe41b8043c803e9d0e0';
 const submitReference = '39d41cb5d02ed2e7d9297ba7da98bd97865019dd';
 const windowsCostReference = '2d85444334677e82ecf5dd7ae6a216e0bf38fa53';
 
-const weekly = ['web', 'desktop', 'sessions', 'windows', 'web', 'macos', 'sessions'];
+const weekly = ['web', 'sessions', 'windows', 'web', 'macos', 'sessions'];
 
 export function interactionJobs(day, selection = 'scheduled') {
   if (!Number.isSafeInteger(day) || day < 0) throw new Error('Expected the UTC day from the E2E gate');
@@ -44,7 +43,7 @@ export function interactionJobs(day, selection = 'scheduled') {
     if (!Object.hasOwn(groups, name)) throw new Error(`Unknown interaction profile: ${name}`);
     return {
       name, os: name === 'windows' ? 'windows-latest' : name === 'macos' ? 'macos-15' : 'ubuntu-latest',
-      browser: name !== 'sessions', desktop: name === 'desktop',
+      browser: name !== 'sessions',
       reference: name === 'windows' ? windowsReference : reference,
       ...(groups[name].includes('submit') && { submitReference }),
       ...(name === 'windows' && { costReference: windowsCostReference }),
@@ -54,10 +53,9 @@ export function interactionJobs(day, selection = 'scheduled') {
 }
 
 function validBudget(profile, timing, over, stalls, limit) {
-  const surface = profile === 'desktop' ? 'desktop' : 'web';
   const samples = [timing, over, stalls];
   if (samples.some(item => !item || !Number.isFinite(item.value) || item.labels.mode !== 'budget' ||
-    item.labels.profile !== profile || item.labels.samples !== '4' || item.labels.surface !== surface ||
+    item.labels.profile !== profile || item.labels.samples !== '4' || item.labels.surface !== 'web' ||
     !item.labels.candidate || item.labels.candidate !== timing.labels.candidate)) return false;
   if (timing.kind !== 'wallclock' || timing.unit !== 'ms' || timing.value <= 0 || timing.baseline !== limit) return false;
   if ([over, stalls].some(item => item.kind !== 'count' || item.unit !== 'samples' ||

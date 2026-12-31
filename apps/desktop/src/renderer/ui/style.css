@@ -987,7 +987,7 @@ html[data-color-scheme="dark"] {
 
 /* macOS desktop vibrancy tint. The sidebar column on the desktop app is
    otherwise unpainted so the window's native vibrancy material ('menu',
-   pinned to visualEffectState 'active' — see apps/desktop/src/main/window/main-window.ts)
+   pinned to visualEffectState 'active' — set by the native window)
    reads through with the desktop showing behind it; this single translucent
    wash presses that material one small step in each scheme (a shade darker
    in dark mode, a shade brighter in light) so ink stays legible over the

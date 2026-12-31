@@ -5,8 +5,8 @@ import { scenario } from '../../support/scenario';
 scenario(
   'warns that an open Changes view may be out of date while git fails, never calls it up to date, and recovers by itself',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web have the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
+    onlyOn: ['web'],
+    reason: 'Only Web has the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
     git: {},
     workspace: { 'README.md': '# Demo\nOld intro line.\n' },
   },

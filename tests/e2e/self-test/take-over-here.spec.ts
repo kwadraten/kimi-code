@@ -1,6 +1,6 @@
 import { say } from '@moonshot-ai/testkit/model';
 
-import { desktopTakenOver, expect, ON_DESKTOP, ON_WEB, type ScenarioContext, type SecondTerminal, selfTest, selfTestCase, webTakenOver } from '../support/scenario';
+import { expect, ON_WEB, type ScenarioContext, type SecondTerminal, selfTest, selfTestCase, webTakenOver } from '../support/scenario';
 
 type Window = Pick<ScenarioContext<'web'>, 'model'> & {
   readonly product: Pick<ScenarioContext<'web'>['product'], 'expectReply' | 'expectTakenOver' | 'submit' | 'takeOverHere' | 'waitIdle'>;
@@ -21,9 +21,6 @@ selfTest('takeOverHere', {
   positive: {
     'makes the Web window writable again, so the draft goes out': selfTestCase(ON_WEB, async (context) => {
       await sendsTheDraft(context, await webTakenOver(context));
-    }),
-    'makes the Desktop window writable again, so the draft goes out': selfTestCase(ON_DESKTOP, async (context) => {
-      await sendsTheDraft(context, await desktopTakenOver(context));
     }),
   },
   negative: {

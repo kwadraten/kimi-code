@@ -5,7 +5,6 @@ import { basename, dirname, join } from 'node:path';
 import { METRIC_PREFIX, parseMetric, type Metric } from './metrics';
 import { evidenceText, failureEvidence } from './failure-evidence';
 import { CLEANUP_ERROR, DEFINED_AT, readRecordData, RECORD_DATA, SELF_TEST, type RecordData } from './record-data';
-import { WINDOWS_CLEANUP, type DesktopCleanup } from './windows-desktop';
 import { PRODUCT_LOG, REPLAY_TYPES, SECOND_TERMINAL_CAST } from './replay';
 import {
   buildRecord,
@@ -75,7 +74,7 @@ const RECORDING_TYPES: ReadonlySet<string> = new Set(Object.values(REPLAY_TYPES)
 const MARKED_TYPES: ReadonlySet<string> = new Set([REPLAY_TYPES.cast, REPLAY_TYPES.wire]);
 const PULL_REF = /^refs\/pull\/(\d+)\//;
 const FRAME = /\.(?:png|txt)$/;
-const RESULT_SOURCE = /^e2e-results-((?:windows-|macos-)?(?:acp|(?:tui|desktop|web)(?:-\d+)?|tui-(?:dom|kitty|regular))|webkit|repeat-(?:tui-acp|desktop(?:-inline-engine)?|web))$/;
+const RESULT_SOURCE = /^e2e-results-((?:windows-|macos-)?(?:acp|(?:tui|web)(?:-\d+)?|tui-(?:dom|kitty|regular))|webkit|repeat-(?:tui-acp|web))$/;
 
 function failureSource(record: RunRecord, index: number | undefined): string {
   const { file } = record.case;
@@ -328,10 +327,7 @@ export default class RunRecords {
     const body = result.attachments.find((attachment) => attachment.name === RECORD_DATA)?.body;
     if (body === undefined) return undefined;
     try {
-      const data = readRecordData(body);
-      const cleanup = result.attachments.find(attachment => attachment.name === WINDOWS_CLEANUP)?.body;
-      if (data.expectsDesktopCleanup && !cleanup) problems.push('Windows Desktop cleanup evidence is missing');
-      return cleanup ? { ...data, desktopCleanup: JSON.parse(cleanup.toString('utf8')) as DesktopCleanup } : data;
+      return readRecordData(body);
     } catch (error) {
       problems.push(`the record data attachment is not JSON: ${error instanceof Error ? error.message : String(error)}`);
       return undefined;

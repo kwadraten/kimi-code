@@ -8,10 +8,10 @@
 
 新增驱动动作时，在 [动作表](support/verbs.ts) 声明适用面，用 [驱动自测](self-test/) 覆盖成功和应拒绝的操作。等待界面给出动作生效的证据；驱动需要的新能力先核对是否能通过公开的用户操作表达。
 
-Web 用 CLI 携带的界面，验证渲染改动前运行 `pnpm sync:web`。Desktop 需要先运行 `pnpm --filter kimi-code-app run build`。排查失败时先看该步保留的终端画面、窗口或编辑器事件，再定位驱动和产品。
+Web 用 CLI 携带的界面，验证渲染改动前运行 `pnpm sync:web`。排查失败时先看该步保留的终端画面、窗口或编辑器事件，再定位驱动和产品。
 
 验证升级后的会话时，用 `releasedSession` 选定发布版语料，从产品会话列表重开。见[旧会话场景](scenarios/sessions/README.md)。
 
 场景来源和断言的维护责任见 [README](README.md)。从仓库根目录用 `pnpm --filter @moonshot-ai/e2e exec playwright test --project=tui` 运行 TUI 场景。验证其他面时选择对应的 Playwright project。
 
-Desktop 安静模式无法证明系统焦点、真实帧调度和窗口行为。焦点逻辑用组件测试，滚动用 Web 面，窗口和系统集成用主进程测试；要求真实系统前台的行为应注明验证范围。
+E2E 无法证明系统焦点。焦点逻辑用组件测试，滚动用 Web 面；要求真实系统前台的行为应注明验证范围。

@@ -4,7 +4,7 @@ import { scenario } from '../../support/scenario';
 
 scenario(
   'moves pinned conversations to the top and to the very end by dragging them, and keeps that order after a restart',
-  { onlyOn: ['desktop', 'web'], reason: 'Only the windows have a pinned section whose rows can be dragged.' },
+  { onlyOn: ['web'], reason: 'Only the windows have a pinned section whose rows can be dragged.' },
   async ({ product, model }) => {
     model.script(say('One.'), say('Two.'), say('Three.'), say('Done.'));
     for (const prompt of ['First errand', 'Second errand', 'Third errand']) {

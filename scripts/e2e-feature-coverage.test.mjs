@@ -160,7 +160,7 @@ await test('looks at no more than seven recorded nights', () => {
 
 await test('writes the journey table with the Linux, Windows and macOS symbols of each surface', () => {
   const markdown = featureCoverageMarkdown(featureCoverage({ catalog: CATALOG, map: map(), nights: NIGHTS }));
-  assert.match(markdown, /\| 旅程 \| 档 \| TUI \| Desktop \| Web \| ACP \|\n\|---\|---\|---\|---\|---\|---\|\n\| J1 拿到第一条回复 \| P0 \| ✅🟡· \| {2}\| ❌·· \| {2}\|/);
+  assert.match(markdown, /\| 旅程 \| 档 \| TUI \| Web \| ACP \|\n\|---\|---\|---\|---\|---\|\n\| J1 拿到第一条回复 \| P0 \| ✅🟡· \| ❌·· \| {2}\|/);
   assert.match(markdown, /- J1 Web · Linux：有一晚没过/);
   assert.match(markdown, /- T03 功能 T03/);
   assert.match(markdown, /- J1 `two-clients`：还没有两个客户端的场景/);
@@ -180,7 +180,7 @@ await test('reads a surface from the Playwright project the journey names for it
   const coverage = featureCoverage({ catalog: CATALOG, map: lan, nights });
   assert.equal(states(coverage)['web linux'], 'covered');
   assert.equal(states(featureCoverage({ catalog: CATALOG, map: map(), nights }))['web linux'], 'failing');
-  assert.match(featureCoverageMarkdown(coverage), /\| J1 拿到第一条回复 \| P0 \| {2}\| {2}\| ✅·· \| {2}\|\n\n- J1：从别的设备经局域网地址打开 Web\n/);
+  assert.match(featureCoverageMarkdown(coverage), /\| J1 拿到第一条回复 \| P0 \| {2}\| ✅·· \| {2}\|\n\n- J1：从别的设备经局域网地址打开 Web\n/);
 });
 
 await test('scores journeys with the regular E2E results only, not the repeat runs', () => {

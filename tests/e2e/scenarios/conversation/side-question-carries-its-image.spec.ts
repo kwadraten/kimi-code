@@ -7,7 +7,7 @@ const DOT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 scenario(
   'sends the image attached to a side question along with the question, and keeps it out of the main conversation',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'Only these windows attach an image with a file picker before a side question.',
     workspace: { 'shots/dot.png': DOT },
     provider: { capabilities: ['image_in'] },

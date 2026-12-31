@@ -1,8 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { configDefaults } from 'vitest/config';
 import { kimiRendererViteConfig } from '@moonshot-ai/vite-preset';
-import { KIMI_CORE_VERSION } from './scripts/kimi-core-version.mjs';
-import { HOST_COMPAT } from './scripts/pr-preview-compat.mjs';
 
 const appRoot = import.meta.dirname;
 const iconsDir = fileURLToPath(
@@ -52,10 +50,6 @@ export const desktopProjects = [
     root: appRoot,
     plugins: desktopPreset.plugins,
     assetsInclude: desktopPreset.assetsInclude,
-    define: {
-      __KIMI_CORE_VERSION__: JSON.stringify(KIMI_CORE_VERSION),
-      __KIMI_HOST_COMPAT__: JSON.stringify(HOST_COMPAT),
-    },
     resolve: {
       alias: {
         'katex/dist/contrib/mhchem': 'katex/contrib/mhchem',
@@ -66,7 +60,6 @@ export const desktopProjects = [
       environment: 'node',
       include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
       exclude: [...configDefaults.exclude, ...layerProjects.flatMap((project) => project.test.include)],
-      globalSetup: ['tests/globalSetup.ts'],
       setupFiles: ['tests/setup.ts'],
       server: {
         deps: {

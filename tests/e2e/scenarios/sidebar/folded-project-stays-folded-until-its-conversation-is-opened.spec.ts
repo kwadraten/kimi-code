@@ -4,7 +4,7 @@ import { scenario } from '../../support/scenario';
 
 scenario(
   'folds a project out of sight, keeps it folded after a restart, and unfolds it for a conversation opened from the search',
-  { onlyOn: ['desktop', 'web'], reason: 'Only the windows group conversations by project.' },
+  { onlyOn: ['web'], reason: 'Only the windows group conversations by project.' },
   async ({ product, model }) => {
     model.script(say('The harbor is drawn.'), say('The meadow is painted.'), say('The boats are added.'));
     await product.send('Draw the harbor');

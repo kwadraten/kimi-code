@@ -12,7 +12,7 @@ scenario(
   {
     onlyOn: ['tui', 'web'],
     reason:
-      'kimi acp has no "Session in use" prompt to take a session over from. Desktop hides sessions that kimi in a terminal creates until the user imports them, and it shares these dialogs with Web.',
+      'kimi acp has no "Session in use" prompt to take a session over from.',
   },
   async ({ product, model, workspace, secondTerminal, idleSessionsReleased }) => {
     model.script(

@@ -6,7 +6,7 @@ scenario(
   'keeps the Changes view usable in a small window: the file tree opens from the menu, both sides fit without the sidebar, and a comment reaches the model',
   {
     onlyOn: ['web'],
-    reason: 'Only a page has a window a scenario can resize; Desktop meets a small screen on the Windows runners.',
+    reason: 'Only a page has a window a scenario can resize.',
     git: {},
     workspace: { 'README.md': '# Demo\nOld intro line.\n' },
   },

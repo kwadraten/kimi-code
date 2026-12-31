@@ -245,8 +245,6 @@ export const STEP_TITLES: { readonly [Name in Verb]: (...args: Parameters<Action
   renameProject: (from, to) => `用户将项目${quote(from)}改名为${quote(to)}`,
   setProjectPinned: (name, pinned) => `用户${pinned ? '置顶' : '取消置顶'}项目${quote(name)}`,
   importProjectDirectory: (directory) => `用户从本地项目配置导入目录${quote(directory)}并保存`,
-  newSessionByKey: () => '用户按 Ctrl/Cmd+N 新建会话',
-  switchSessionByKey: (direction, title) => `用户按快捷键切到${direction === 'next' ? '下' : '上'}一个会话，打开的是${quote(title)}`,
   renameListedSession: (from, to) => `用户在侧栏双击会话${quote(from)}，改名为${quote(to)}`,
   setSessionListView: (view) => `用户把侧栏改成${view === 'flat' ? '平铺列表' : '按项目分组'}`,
   expectSessionListView: (view) => `检查侧栏是${view === 'flat' ? '平铺列表' : '按项目分组'}`,
@@ -309,16 +307,6 @@ export const STEP_TITLES: { readonly [Name in Verb]: (...args: Parameters<Action
   closeAuthorizationPage: (app) => `浏览器打开了${quote(app)}的授权页，用户没有授权就关掉了`,
   connectPluginApp: (plugin, app) => `用户在插件${quote(plugin)}的详情里给应用${quote(app)}点 Connect，在浏览器里授权，产品显示已连接`,
   addDir: (path) => `用户用 /add-dir 把${quote(path)}加进本会话的工作区`,
-  setBrowserControl: (state) => (state === 'off' ? '用户在设置里关掉「让 agent 控制内置浏览器」' : '用户在设置里打开「让 agent 控制内置浏览器」'),
-  setAgentDownloadLimit: (limit) => `用户在浏览器设置里把 agent 下载上限改为「${limit}」`,
-  takeOverBrowser: () => '用户接管内置浏览器，等控制工具栏消失',
-  answerUpload: (choice, file) => `用户核对上传文件${quote(file)}，${choice === 'allow' ? '允许上传一次' : '拒绝上传'}`,
-  expectPageDialog: (message, answerer) => `检查内置浏览器弹出了写着${quote(message)}的网页对话框，${answerer === 'agent' ? '标着由 agent 回答' : '没有 agent 的标记，由用户回答'}`,
-  answerPageDialog: (message, button) => `用户在写着${quote(message)}的网页对话框里点「${button}」`,
-  closeBrowserTab: (title) => `用户关掉内置浏览器里标题为${quote(title)}的标签`,
-  setSitePermission: (permission, setting) => `用户在地址栏的站点信息里把「${permission}」设成「${setting}」`,
-  copyFromLinkedPage: (link, button, copied) => `用户点开回复里的本地页面链接${quote(link)}，在页面上按「${button}」，剪贴板里是${quote(copied)}`,
-  deleteSiteData: () => '用户在地址栏的站点信息里删除这个站点的数据',
   setPlanMode: (state) => (state === 'on' ? '用户打开计划模式' : '用户关掉计划模式'),
   expectModes: (modes) => (modes.length === 0 ? '检查底栏没有显示任何模式' : `检查底栏显示的模式依次是${modes.map((mode) => MODE_WORDS[mode]).join('、')}`),
   btw: (question, reply) => `用户用 /btw 问旁路问题${quote(question)}，看到旁路回答${quote(reply)}后回到主对话`,
@@ -326,21 +314,14 @@ export const STEP_TITLES: { readonly [Name in Verb]: (...args: Parameters<Action
   startGoal: (objective, by) => `用户${by === 'command' ? '在输入框里用 /goal ' : ''}开始一个目标${quote(objective)}`,
   controlGoal: (action, by) => `${GOAL_ACTION_STEPS[action]}${by === 'command' ? `，用输入框里的 /goal ${action}` : ''}`,
   expectGoal: (state) => GOAL_STATE_STEPS[state],
-  runInTerminal: (command) => `用户在终端面板里运行${quote(command)}`,
-  expectTerminal: (line) => `检查终端面板里有一行${quote(line)}`,
   runShell: (command) => `用户在输入框里按 ! 进入 shell 模式，运行${quote(command)}`,
   expectShellOutput: (command, line) => `检查对话里${quote(command)}的输出有一行${quote(line)}`,
-  closeTerminal: (answer) => (answer === undefined ? '用户关掉当前的终端标签，产品不问就关掉' : answer === 'cancel' ? '用户关当前的终端标签，产品问要不要结束正在跑的程序，用户点「Cancel」，标签还在' : '用户关当前的终端标签，产品问要不要结束正在跑的程序，用户点「Terminate and close」'),
-  quoteTerminalOutput: (line, text) => `用户选中终端里的${quote(line)}，点「Add to chat」，接着输入${quote(text)}发送`,
   expectTodos: (todos) => (todos.length === 0 ? '检查没有待办清单' : `检查待办清单依次是${todos.map(({ title, status }) => `${quote(title)}（${TODO_STATUS_WORDS[status]}）`).join('、')}`),
   addProvider: (provider) => `用户在设置里添加 OpenAI 兼容的自定义服务商${quote(provider.name)}`,
   editProvider: (name, change) => `用户在设置里${'displayName' in change ? '修改显示名称' : '更换密钥'}，服务商为${quote(name)}`,
   deleteProvider: (name) => `用户在设置里删除服务商${quote(name)}`,
   sendWithoutModel: (text) => `用户发送${quote(text)}，产品先要求选择模型、什么也没发`,
   sendWithoutSignIn: (text) => `用户没登录时发送${quote(text)}，产品先要求登录；用户取消，文字一直留在输入框里`,
-  expectStartupFailure: (reason) => `查 Desktop 打开的是「本地服务起不来」的故障页，写明原因${quote(reason)}，并给出「Retry connection」`,
-  retryConnection: () => '用户在故障页上点「Retry connection」，Desktop 重新启动本地服务、进入主界面',
-  importCliSession: (title) => `用户从侧栏导入并打开另一个终端的会话${quote(title)}`,
   sendWhileInUse: (text, holder) => `用户发送${quote(text)}，产品说这个会话正被另一个 ${holder} 使用，没有发出去`,
   retrySend: () => '用户在「Session in use」提示里选 Retry，消息发了出去',
   retryStillInUse: () => '用户在「Session in use」提示里选 Retry，产品说会话仍被占用，给出「Take over」',
@@ -384,7 +365,6 @@ export const CLOCK_TITLE = (time: string): string => `本机的时间变成${quo
 
 export const CONFIG_TITLE = '用户编辑配置文件';
 
-export const FREE_SERVER_FOLDER_TITLE = '用户删掉占着 server/instances 登记目录位置的文件';
 
 export const IDLE_SESSIONS_RELEASED_TITLE = '等几秒，直到没有客户端还占着空闲的会话';
 

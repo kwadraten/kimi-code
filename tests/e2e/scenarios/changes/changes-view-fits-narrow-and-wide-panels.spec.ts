@@ -5,8 +5,8 @@ import { scenario } from '../../support/scenario';
 scenario(
   'fits the Changes view to a narrow and a wide panel: unified with the file tree on demand, then side by side with the tree docked',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web have the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
+    onlyOn: ['web'],
+    reason: 'Only Web has the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
     git: {},
     workspace: { 'README.md': '# Demo\nOld intro line.\n', 'src/index.ts': "export * from './greet';\n" },
   },

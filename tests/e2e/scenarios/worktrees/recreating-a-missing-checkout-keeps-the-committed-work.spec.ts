@@ -8,7 +8,7 @@ const inventory = 'Apricots: 23\n';
 scenario(
   'recreates a missing checkout at its saved branch tip and continues the original conversation',
   {
-    onlyOn: ['web', 'desktop'],
+    onlyOn: ['web'],
     reason: 'Only the window clients offer a recovery card in a conversation whose checkout has gone away.',
     git: {},
     signedOutGh: true,

@@ -1,4 +1,4 @@
-import { desktopTakenOver, expect, ON_DESKTOP, ON_WEB, type ScenarioContext, type SecondTerminal, selfTest, selfTestCase, webTakenOver } from '../support/scenario';
+import { expect, ON_WEB, type ScenarioContext, type SecondTerminal, selfTest, selfTestCase, webTakenOver } from '../support/scenario';
 
 type Window = { readonly product: Pick<ScenarioContext<'web'>['product'], 'expectComposer' | 'expectTakenOver'>; readonly model: ScenarioContext<'web'>['model'] };
 
@@ -23,9 +23,6 @@ selfTest('expectTakenOver', {
   positive: {
     'sees the read-only Web window name the terminal, and keep the draft when the user presses Enter': selfTestCase(ON_WEB, async (context) => {
       await keepsTheDraft(context, await webTakenOver(context));
-    }),
-    'sees the read-only Desktop window name the terminal, and keep the draft when the user presses Enter': selfTestCase(ON_DESKTOP, async (context) => {
-      await keepsTheDraft(context, await desktopTakenOver(context));
     }),
   },
   negative: {

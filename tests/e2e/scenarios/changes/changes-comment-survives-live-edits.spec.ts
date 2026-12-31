@@ -9,8 +9,8 @@ const text = (lines: readonly string[]): string => `${lines.join('\n')}\n`;
 scenario(
   'keeps a half-written comment with its line while the file changes on disk, and keeps its text when the line is gone',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web have the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
+    onlyOn: ['web'],
+    reason: 'Only Web has the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
     git: {},
     workspace: { 'guide.md': text(LINES) },
   },

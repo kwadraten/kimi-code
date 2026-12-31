@@ -1228,7 +1228,7 @@ export class AcpDriver implements SurfaceDriver<'acp'> {
     if (turn === undefined || turn.done) throw new Error(`stop() needs a running turn, but the product is idle.\n${this.describe()}`);
     if (this.permissions.some(asksQuestion)) {
       throw new Error(
-        `stop() cannot stop the turn: ${QUESTION_PENDING}. The terminal UI, Desktop and Web cannot stop a turn without answering its question, so the editor does not either.\n${this.describe()}`,
+        `stop() cannot stop the turn: ${QUESTION_PENDING}. The terminal UI and Web cannot stop a turn without answering its question, so the editor does not either.\n${this.describe()}`,
       );
     }
     await this.connection.agent.notify(methods.agent.session.cancel, { sessionId: this.sessionId });

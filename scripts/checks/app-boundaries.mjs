@@ -62,7 +62,6 @@ const UPWARD_FORBIDDEN = {
   'app-composer': /^app-(?:client|components|markdown|ui)$/,
   'app-i18n': /^app-(?:core|client|components|composer|markdown|ui)$/,
   'desktop:shared': /^app-(?:client|components|markdown|ui|composer)$/,
-  'desktop:main': /^app-(?:client|components|markdown|ui|composer)$/,
 };
 
 export function isCheckedFile(file) {
@@ -78,7 +77,6 @@ export function isCheckedFile(file) {
 export function packageOfFile(file) {
   const layer = Object.keys(LAYER_DIRS).find((key) => file.startsWith(LAYER_DIRS[key]));
   if (layer !== undefined) return layer;
-  if (file.startsWith('apps/desktop/src/main/')) return 'desktop:main';
   if (file.startsWith('apps/desktop/src/renderer/')) return 'desktop:renderer';
   if (file.startsWith('apps/desktop/src/shared/')) return 'desktop:shared';
   return undefined;

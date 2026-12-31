@@ -11,8 +11,8 @@ const AGENT_CHANGES = {
 scenario(
   'lists in the Changes view what the agent and the user changed in the working tree with their lines, clears it after a commit, and compares later edits with the commit',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web have the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
+    onlyOn: ['web'],
+    reason: 'Only Web has the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
     git: {},
     workspace: { 'README.md': '# Demo\nOld intro line.\n', 'legacy.txt': 'one\ntwo\n', 'src/index.ts': "export * from './greet';\n" },
   },

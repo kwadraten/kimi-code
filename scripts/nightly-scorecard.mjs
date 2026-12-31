@@ -368,7 +368,6 @@ function labelText(labels) {
 
 export function scorecardMarkdown(card) {
   const headlineNames = new Set(['nightly.jobs.ran', 'nightly.jobs.failed', 'nightly.green', 'nightly.green_nights', 'nightly.green_rate', 'nightly.red_streak', 'e2e.cases.ran', 'e2e.cases.failed', 'e2e.cases.pass_rate', 'e2e.repeat.cases.ran', 'e2e.repeat.cases.failed', 'e2e.cases.unstable', 'e2e.cases.unstable_rate', 'nightly.failures', 'unit.files.ran', 'unit.tests.ran', 'unit.tests.failed', 'unit.coverage.tests_ran', 'unit.coverage.tests_failed']);
-  const versions = card.metrics.filter(item => item.name === 'artifacts.checks.ran' && item.labels.artifact === 'desktop');
   for (const suffix of ['complete', 'command_failed', 'ran', 'failed']) headlineNames.add(PI_TUI_COVERAGE + suffix);
   const own = card.metrics.filter(entry => headlineNames.has(entry.name));
   const others = card.metrics.filter(entry => !entry.name.startsWith('interaction.') && !headlineNames.has(entry.name) && !COVERAGE_METRICS.has(entry.name));
@@ -390,11 +389,6 @@ export function scorecardMarkdown(card) {
     ] : []),
     ...(card.repeatExecution ? [
       `额外重复执行 ${card.repeatExecution.ran}/${card.repeatExecution.expected} 次，${card.repeatExecution.problems.length ? '证据不足' : '记录齐全'}。`, '',
-    ] : []),
-    ...(versions.length ? [
-      '### Desktop 安装验证版本', '',
-      ...versions.map(({ labels }) => `- ${labels.platform} · ${labels.version ?? '版本未知'}`),
-      ...(new Set(versions.map(item => item.labels.version)).size > 1 ? ['各系统安装的 canary 版本不同，请按平台核对结果。'] : []), '',
     ] : []),
     ...(card.missingServices?.length ? [
       '### 常规单测的未注册依赖', '',

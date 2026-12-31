@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'lists the conversations of a project searched by name, and opens the one chosen with the arrow keys and Enter',
-  { onlyOn: ['desktop', 'web'], reason: 'Only the windows search sessions by the name of their project.' },
+  { onlyOn: ['web'], reason: 'Only the windows search sessions by the name of their project.' },
   async ({ product, model }) => {
     const harbor = 'Draw the harbor';
     const meadow = 'Paint the meadow';

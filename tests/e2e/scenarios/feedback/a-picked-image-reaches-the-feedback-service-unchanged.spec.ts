@@ -8,8 +8,8 @@ scenario(
   'uploads the image the user picks in the feedback dialog to the feedback service, byte for byte, as part of that feedback',
   {
     kimiAccount: true,
-    onlyOn: ['desktop', 'web'],
-    reason: 'Feedback goes out from the /feedback dialog of Desktop and Web, where the user adds pictures and videos. The terminal UI and ACP cannot attach media to feedback.',
+    onlyOn: ['web'],
+    reason: 'Feedback goes out from the /feedback dialog of Web, where the user adds pictures and videos. The terminal UI and ACP cannot attach media to feedback.',
     workspace: { 'shots/chart.png': CHART },
   },
   async ({ product, model, kimi }) => {

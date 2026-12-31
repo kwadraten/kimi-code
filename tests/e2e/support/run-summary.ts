@@ -173,7 +173,7 @@ const RUN_WORDS: Readonly<Record<RunStatus, string>> = {
   interrupted: '被中断',
 };
 
-const SURFACE_NAMES: Readonly<Record<Surface, string>> = { tui: 'TUI', acp: 'ACP', desktop: 'Desktop', web: 'Web', print: 'kimi -p' };
+const SURFACE_NAMES: Readonly<Record<Surface, string>> = { tui: 'TUI', acp: 'ACP', web: 'Web', print: 'kimi -p' };
 
 const VARIANT_TITLES: Readonly<Record<Variant, string>> = {
   'kitty-keyboard': '终端支持 Kitty 键盘协议',
@@ -187,14 +187,13 @@ const VARIANT_TITLES: Readonly<Record<Variant, string>> = {
 const FRAME_PLACES: Readonly<Record<Surface, string>> = {
   tui: '每一步之后的终端屏幕在「Attachments」里',
   acp: 'ACP 没有界面，每一步之后编辑器收到的内容在「Attachments」里',
-  desktop: '每一步之后的截图在「Screenshots」里',
   web: '每一步之后的截图在「Screenshots」里',
   print: '每一步之后的终端内容在「Attachments」里',
 };
 
 const ARTIFACT_PLATFORMS: Readonly<Partial<Record<NodeJS.Platform, string>>> = { win32: 'windows-', darwin: 'macos-' };
 
-const HAS_TRACE: Readonly<Record<Surface, boolean>> = { tui: false, acp: false, desktop: true, web: true, print: false };
+const HAS_TRACE: Readonly<Record<Surface, boolean>> = { tui: false, acp: false, web: true, print: false };
 
 function isSurface(name: unknown): name is Surface {
   return (ALL_SURFACES as readonly unknown[]).includes(name);

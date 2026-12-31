@@ -5,7 +5,7 @@ import { expect, feedbackArchive, scenario } from '../../support/scenario';
 scenario(
   'shares only the selected session in feedback and attaches a rating to the chosen reply after switching sessions',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'The window lets users include the conversation in general feedback and in a reply rating.',
     kimiAccount: true,
   },

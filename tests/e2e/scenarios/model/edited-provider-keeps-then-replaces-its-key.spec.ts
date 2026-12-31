@@ -5,8 +5,8 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'keeps the provider key on a display name edit and uses a replacement key after restarting',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web have a settings form for editing an existing custom provider.',
+    onlyOn: ['web'],
+    reason: 'Only Web has a settings form for editing an existing custom provider.',
   },
   async ({ product, model }) => {
     model.script(say('Ready to draft.'), say('The draft has two sections.'), say('The last section covers testing.'));

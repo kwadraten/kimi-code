@@ -107,9 +107,9 @@ await test('reads every kind of source from product code, the manifests and the 
     `record turn.prompt @ ${WIRE_MANIFEST}`,
     `config loopControl @ ${CONFIG_MANIFEST}`,
     `config thinking @ ${CONFIG_MANIFEST}`,
-    'command new @ on TUI, Desktop and Web',
+    'command new @ on TUI, Web',
     'command compact @ on TUI, ACP, VS Code',
-    'command clear @ on Desktop and Web',
+    'command clear @ on Web',
     'command reset @ on VS Code',
   ]);
 });
@@ -136,7 +136,7 @@ await test('reports a registration it cannot name instead of skipping it', () =>
     'cannot read why replaceHistory() is called at packages/core/src/loop.ts:4; pass the reason as a string literal',
     `${WIRE_MANIFEST}: the index says 3 record types but lists 1`,
     `cannot find the index of ${CONFIG_MANIFEST}`,
-    `cannot read the slash commands of Desktop and Web from SLASH_COMMANDS in ${APP}`,
+    `cannot read the slash commands of Web from SLASH_COMMANDS in ${APP}`,
     `cannot read the slash commands of ACP from ACP_BUILTIN_SLASH_COMMANDS in ${ACP}`,
     `cannot read the slash commands of VS Code from HOST_COMMANDS in ${VSCODE}`,
   ]);

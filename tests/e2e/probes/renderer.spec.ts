@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { findMenuOverlayWindow } from '../surfaces/desktop';
 import { readSidebar, RendererSurface } from '../surfaces/renderer';
 import { SecondTab } from '../surfaces/second-tab';
 import { clockTime } from '../support/sent-time';
@@ -267,35 +266,6 @@ test('Continue keeps a pending decision visible and accepts a new stop', async (
   await driver.waitIdle();
 });
 
-async function terminalCloseDialog(page: Page, detail: string): Promise<void> {
-  await page.setContent(`<section aria-label="Terminal">
-    <div role="tablist"><button role="tab" aria-selected="true">Shell</button></div>
-    <button onclick="document.querySelector('dialog').showModal()">Close terminal</button>
-    <dialog>Close running terminals?<p>${detail}</p>
-      <button onclick="this.closest('dialog').close()">Cancel</button>
-      <button onclick="document.querySelector('section').remove()">Terminate and close</button>
-    </dialog>
-  </section>`);
-}
-
-test('unknown terminal activity cannot satisfy a busy check or authorize termination', async ({ page }) => {
-  for (const answer of [undefined, 'cancel', 'terminate'] as const) {
-    await terminalCloseDialog(page, 'Could not determine process status');
-    await expect(renderer(page).closeTerminal(answer)).rejects.toThrow('could not confirm a running program');
-    await expect(page.getByRole('dialog')).toBeHidden();
-    await expect(page.getByRole('tab')).toBeVisible();
-  }
-});
-
-test('a close dialog with a process distinguishes cancel, unexpected activity and termination', async ({ page }) => {
-  await terminalCloseDialog(page, 'node (PID 42)');
-  const driver = renderer(page);
-  await driver.closeTerminal('cancel');
-  await expect(driver.closeTerminal()).rejects.toThrow(/found a program running in the terminal.*node/);
-  await driver.closeTerminal('terminate');
-  await expect(page.getByRole('tab')).toBeHidden();
-});
-
 const checkoutCreated = '<ol><li data-step="create" data-state="done">Worktree created from main</li></ol>';
 
 function worktreeRow(status: string, steps = ''): string {
@@ -387,45 +357,4 @@ test('controlGoal refuses an ambiguous close action', async ({ page }) => {
     </div>
   `);
   await expect(renderer(page).controlGoal('pause')).rejects.toThrow('multiple Close panel buttons');
-});
-
-test('menu and browser overlay helpers ignore toast overlay windows that share the browser-overlay.html prefix', async ({ page, context }) => {
-  const withUrl = (target: Page, url: string): Page =>
-    new Proxy(target, {
-      get(current, prop, receiver) {
-        if (prop === 'url') return () => url;
-        const value = Reflect.get(current, prop, receiver) as unknown;
-        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(current) : value;
-      },
-    });
-
-  const toast = withUrl(await context.newPage(), 'app://renderer/browser-overlay.html?surface=toast');
-  const closedOverlay = withUrl(await context.newPage(), 'app://renderer/browser-overlay.html');
-  await closedOverlay.close();
-  const overlay = withUrl(await context.newPage(), 'app://renderer/browser-overlay.html');
-  const windows = [page, toast, closedOverlay, overlay];
-
-  expect(findMenuOverlayWindow([page, toast, closedOverlay])).toBeUndefined();
-  expect(findMenuOverlayWindow(windows)).toBe(overlay);
-
-  await page.setContent(conversation(['upload', reply('Waiting')]));
-  await toast.setContent(`
-    <div role="dialog" aria-label="Decoy toast dialog">Toast decoy</div>
-    <div role="menu"><button role="menuitem">Toast menu decoy</button></div>
-  `);
-  await overlay.setContent(`
-    <div id="upload" role="dialog" aria-label="Allow upload?">
-      <ul><li>/project/receipt.txt</li></ul>
-      <button onclick="document.getElementById('upload').style.display = 'none'">Allow once</button>
-    </div>
-    <div id="page-alert" role="dialog">
-      <p>Leave this page?</p>
-      <button onclick="document.getElementById('page-alert').remove()">Stay</button>
-    </div>
-  `);
-
-  const driver = new RendererSurface(page, '/project', async () => findMenuOverlayWindow(windows)!, undefined, undefined);
-  await driver.answerUpload(() => windows, 'allow', '/project/receipt.txt');
-  await driver.expectPageDialog(() => windows, 'Leave this page?', 'user');
-  await driver.answerPageDialog(() => windows, 'Leave this page?', 'Stay');
 });

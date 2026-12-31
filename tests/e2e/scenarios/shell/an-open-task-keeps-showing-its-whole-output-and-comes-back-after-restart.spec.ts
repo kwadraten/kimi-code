@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'keeps the output of a command moved to the background up to date in its open tab, from before the hand-off to the end, and opens the tab again after a restart',
-  { onlyOn: ['desktop', 'web'], reason: 'Only Desktop and Web open a task beside the conversation and keep it open across a restart.' },
+  { onlyOn: ['web'], reason: 'Only Web opens a task beside the conversation and keep it open across a restart.' },
   async ({ product, model, workspace }) => {
     const command = "printf 'step-%s\\n' one two; while [ ! -f gate.txt ]; do sleep 0.1; done; printf 'step-%s\\n' three four";
     const description = 'Run the long job';

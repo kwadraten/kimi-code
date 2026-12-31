@@ -12,7 +12,7 @@ for (const choice of ['retry', 'local'] as const) {
       ? 'retries a failed checkout and runs the original message exactly once in the new worktree'
       : 'switches to local mode after a checkout failure and runs the pending message only in the source',
     {
-      onlyOn: ['desktop', 'web'],
+      onlyOn: ['web'],
       reason: 'The window clients hold the first prompt while the checkout is created and offer recovery actions.',
       workspace: { 'trail.txt': source, '.gitattributes': 'trail.txt filter=trail\n' },
       git: {},

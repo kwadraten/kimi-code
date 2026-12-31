@@ -4,7 +4,7 @@ import { expect, selfTest, type ScenarioContext } from '../support/scenario';
 
 const title = 'Plan the walk';
 
-async function begin({ product, model }: ScenarioContext<'desktop' | 'web'>) {
+async function begin({ product, model }: ScenarioContext<'web'>) {
   model.script(say('The walk is ready.'));
   await product.newWorktreeSession();
   await product.send(title);

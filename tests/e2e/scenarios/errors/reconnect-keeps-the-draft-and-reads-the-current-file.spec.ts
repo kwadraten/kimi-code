@@ -5,7 +5,7 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'restores an unsent draft when the external service returns and edits only the file read after reconnecting',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'The window can stay open while the user restarts a separate kimi web service.',
     outsideGit: 'The pending edit is where the scenario checks what the reconnected window sent.',
     serverToken: 'typed',

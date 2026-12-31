@@ -13,7 +13,7 @@ scenario(
   {
     onlyOn: ['web'],
     reason:
-      'Only a window turns read-only and offers to take the session back; the terminal UI and kimi acp learn about a takeover with the next message. Desktop has its own scenario, because the user first imports the session there.',
+      'Only a window turns read-only and offers to take the session back; the terminal UI and kimi acp learn about a takeover with the next message.',
     workspace: { 'hotels.txt': 'Harbor View\n' },
   },
   async ({ product, model, workspace, secondTerminal, idleSessionsReleased }) => {

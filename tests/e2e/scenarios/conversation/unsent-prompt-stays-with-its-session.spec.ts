@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'keeps an unsent prompt in the session it was written in, across a switch to another session and a restart',
-  { onlyOn: ['desktop', 'web'], reason: 'Only the windows keep a draft per session; the terminal UI has one input, and an ACP editor keeps its own.' },
+  { onlyOn: ['web'], reason: 'Only the windows keep a draft per session; the terminal UI has one input, and an ACP editor keeps its own.' },
   async ({ product, model }) => {
     const trip = 'Plan the trip.';
     const draft = 'Book the hotel.';

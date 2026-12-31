@@ -8,7 +8,7 @@
 
 | 场景 | 保障什么 | 来源 | 改动须知 |
 |---|---|---|---|
-| `reconnect-keeps-the-draft-and-reads-the-current-file` | Desktop 和 Web 断线后保留未发送草稿。外部修改同名文件之一，恢复后手动提交，模型读到新内容，批准前不落盘。重启后核对两次读取、一次编辑和两份文件 | #6424 | 契约。造景：独立服务在同一端口重启，窗口始终打开。断线期间的修改来自用户 |
+| `reconnect-keeps-the-draft-and-reads-the-current-file` | Web 断线后保留未发送草稿。外部修改同名文件之一，恢复后手动提交，模型读到新内容，批准前不落盘。重启后核对两次读取、一次编辑和两份文件 | #6424 | 契约。造景：独立服务在同一端口重启，窗口始终打开。断线期间的修改来自用户 |
 | `reopened-retry-keeps-only-the-successful-answer` | 流中断后自动重试成功，重开会话并追问，界面和模型历史都只留成功答复，原问题和追问各一份 | 延伸 #5460 的流式重试 | 先在界面确认半截草稿出现，再断流。主动停止时保留半截的行为由 turn 单独验证。ACP 缺少已传文本的重置信号。 |
 | `retryable-error-retries-and-completes` | 503 这类暂时性错误自动重试，第二次请求和第一次一样，回合完成 | #5373 | 契约：503 会重试。造景：`retryAfterSeconds: 1` 只为快 |
 | `stop-while-waiting-for-the-network` | 断网时界面写明正在第几次重试，用户能停下，网络回来后下一条消息正常 | 断网后最多要等约两分钟，看得见进度、停得下来由各面自己实现 | 契约：停下之后不再替用户重发。恢复后接着做和地址从没通过时立即失败在引擎里，由 `packages/agent-core-v2/test/integration/conversation/network-loss.test.ts` 守着。造景：假服务真的停止监听，再在同一端口回来。Desktop 排除是驱动的限制，对话页和 Web 是同一份 |
@@ -31,7 +31,7 @@
 | `retry-leaves-only-the-final-reply` | 回复流到一半被截断、重试成功后，界面上只留重试后的回复 | 修 bug #5460（TUI 留下了半截回复） | 契约：截断的那段消失。ACP 排除是现状（Product gap）：编辑器把两段收成一条消息，负责人定了 ACP 怎么区分之后，去掉 `except` |
 | `retry-progress-is-reported` | ACP 编辑器能看到「第几次重试、状态码」的进度通知 | 修 bug #5417（ACP 不报重试进度） | 契约：通知里有次数和状态码。通知原文是现状，改措辞时同步改 |
 | `failed-turn-stays-failed-after-restart` | 重启后，失败的回合仍显示为失败，不会被当成成功或者消失 | 修 bug #5617（恢复会话后看不出之前的回合怎么结束） | 契约。ACP 排除是协议如此：`session/load` 的回放里没有「回合失败」这种消息 |
-| `continue-finishes-a-failed-turn` | 在失败的回合上点 Continue，产品接着做，不发一条新的用户消息 | #5373 | 契约：不出现 `Continue` 这条用户消息。提醒原文是提示词，改提示词时同步改这里。只在 Desktop、Web 跑是现状：TUI 和 ACP 没有 Continue |
+| `continue-finishes-a-failed-turn` | 在失败的回合上点 Continue，产品接着做，不发一条新的用户消息 | #5373 | 契约：不出现 `Continue` 这条用户消息。提醒原文是提示词，改提示词时同步改这里。只在 Web 跑是现状：TUI 和 ACP 没有 Continue |
 | `continue-a-failed-turn-after-restart` | 重启之后，失败的回合仍然可以 Continue | #5423，迁自 P0 journey | 同上 |
 | `message-sent-while-kimi-web-is-stopped-goes-out-once-it-is-back` | kimi web 停着时发送：提示「Cannot connect」，消息不显示成已发出，文字回到输入框，模型什么也没收到；在同一端口重新启动后，开着的页面不刷新就自己连回去，再发一次只发出一次；重启后模型收到的历史里这句也只有一次 | #5981，迁自旧 Desktop journey `lifecycle-connection`（#5079 带进仓库） | 契约：失败的那次不进历史。只在 Web 跑是产品如此：只有 kimi web 的服务是用户能单独停、起的进程，Desktop 的服务在应用里面 |
 
@@ -41,7 +41,6 @@
 - 错误文案的分类（例如超限、限流）：`tests/e2e/AGENTS.md` 要求场景里的错误消息用中性文字，避免改变产品的分类。
 - 发送失败提示的详情（操作名、会话 ID、连接状态、失败阶段）：`apps/desktop/tests/renderer/client/warnings-store.test.ts`。「Copy diagnostics」复制出的文字要读剪贴板，E2E 读不到。
 - 页面在服务停着时刷新，启动画面上的「Connecting…」和「(retry N)」：组件测试 `apps/desktop/tests/renderer/features/globalLoading.test.ts` 和启动流程的单元测试 `apps/desktop/tests/renderer/client/workspace-boot.test.ts`。刷新时 kimi web 停着，浏览器连页面都打不开，E2E 走不到这个画面。
-- Desktop 菜单里的「Retry Connection」：主进程单元测试 `apps/desktop/tests/main/shell/menu.test.ts`。它是 Electron 原生菜单，E2E 点不到。
 
 ## 红了先看
 

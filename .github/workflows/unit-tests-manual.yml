@@ -1,4 +1,4 @@
-name: desktop-ci
+name: unit-tests-manual
 
 on:
   workflow_dispatch:
@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-ci-${{ github.ref }}
+  group: unit-tests-manual-${{ github.ref }}
 
 jobs:
   # 每晚的单测用构建好的 CLI。跑全量时照做，只跑几个文件时默认从源码启动，省下这台 runner。

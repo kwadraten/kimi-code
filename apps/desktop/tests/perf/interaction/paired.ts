@@ -29,7 +29,6 @@ async function fingerprint(entry: string, surface: string) {
   const app = resolve(entry, '../app.mjs');
   const assets = existsSync(app) ? [entry, app] : [entry];
   if (surface === 'web') assets.push(resolve(entry, '../../web-dist/index.html'));
-  if (surface === 'desktop') assets.push(resolve(entry, '../../../desktop/desktop-dist/index.html'), resolve(entry, '../../../desktop/out/main.cjs'));
   const hash = createHash('sha256');
   for (const bytes of await Promise.all(assets.map(file => readFile(file)))) hash.update(bytes);
   return hash.digest('hex');
@@ -52,7 +51,7 @@ async function collect(name: string, keys: readonly string[], measure: Measure, 
   const reference = kind === 'budget' ? undefined : mode === 'self' ? candidate : process.env[source];
   if (kind === 'pairs' && !reference) throw new Error(`Set ${source} or explicitly choose PERF_MODE=self`);
   const entries = { reference, candidate };
-  const surface = ['terminal', 'editor', 'long'].includes(name) ? name : process.env['PERF_SURFACE'] ?? 'web';
+  const surface = ['terminal', 'editor', 'long'].includes(name) ? name : 'web';
   const [headHash, baseHash] = await Promise.all([
     fingerprint(candidate, surface),
     reference && fingerprint(reference, surface),

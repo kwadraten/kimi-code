@@ -5,8 +5,8 @@ import { scenario } from '../../support/scenario';
 scenario(
   'marks a session that finished in the background as unread, and one waiting for an approval with a badge, until the user opens it',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web list sessions side by side with marks; the terminal UI shows one session at a time and an ACP editor keeps its own list.',
+    onlyOn: ['web'],
+    reason: 'Only Web lists sessions side by side with marks; the terminal UI shows one session at a time and an ACP editor keeps its own list.',
   },
   async ({ product, model, workspace }) => {
     model.script(

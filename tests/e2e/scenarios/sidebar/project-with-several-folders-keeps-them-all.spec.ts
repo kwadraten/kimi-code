@@ -6,7 +6,7 @@ scenario(
   'keeps every folder the user picks for a new project, also after a restart',
   {
     onlyOn: ['web'],
-    reason: 'Desktop picks the folders of a new project in a native dialog; the terminal UI and an ACP editor have no list of projects.',
+    reason: 'The terminal UI and an ACP editor have no list of projects.',
     workspace: { 'api/port.txt': '8080\n', 'site/host.txt': 'orchard\n', 'docs/guide.txt': 'Start here\n' },
   },
   async ({ product, model, workspace }) => {

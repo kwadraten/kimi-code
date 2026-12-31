@@ -97,7 +97,6 @@ function signalsOf(record: RunRecord): string[] {
   if (!record.calls) legacyChecks(record, signals);
   if (record.cleanupError === 'home') signals.add('临时目录删除报错');
   if (record.cleanupError === 'services') signals.add('服务关闭报错');
-  if (record.desktopCleanup?.home === 'failed' || record.desktopCleanup?.pending.length) signals.add('桌面退出清理');
   for (const step of record.steps) {
     if (actionName(step.action) !== 'stop' || !step.requests?.length) continue;
     for (const index of step.requests) {
@@ -162,10 +161,7 @@ export function failureEvidence(record: RunRecord): FailureEvidence | undefined 
   if (!step) {
     const hold = holdSignals(record);
     if (hold) return { ...evidence, phase: 'model-wait', signals: [...hold, ...evidence.signals] };
-    const cleanup = record.desktopCleanup;
-    const late = cleanup?.home === 'failed' || (cleanup?.home === 'removed' && cleanup.pending.length > 0);
-    const onlyCleanup = late && record.closing?.ran && !record.closing.problems.length && !record.problems.length;
-    return { ...evidence, phase: onlyCleanup ? 'cleanup' : 'unknown' };
+    return { ...evidence, phase: 'unknown' };
   }
   const { action, index } = step;
   const progress = callSignal(record, step);

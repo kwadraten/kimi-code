@@ -10,7 +10,7 @@ const command = `node -e "require('node:fs').writeFileSync('tiles.dat', Buffer.a
 scenario(
   'refreshes the disk usage of two worktrees and opens the session that owns the larger checkout',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'Only the window clients show session links and disk usage in Worktree settings.',
     workspace: { 'map.txt': 'Source map\n' },
     git: {},

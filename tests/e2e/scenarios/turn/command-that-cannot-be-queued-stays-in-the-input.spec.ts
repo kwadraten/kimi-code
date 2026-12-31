@@ -9,8 +9,8 @@ scenario(
   'says why a command cannot be queued during a turn and leaves it in the message input',
   {
     workspace: { '.kimi-code/skills/quote/SKILL.md': QUOTE },
-    onlyOn: ['desktop', 'web'],
-    reason: 'Desktop and Web share the composer this guards; the terminal UI has its own input and its own rules for commands during a turn.',
+    onlyOn: ['web'],
+    reason: 'Web has the composer this guards; the terminal UI has its own input and its own rules for commands during a turn.',
   },
   async ({ product, model }) => {
     model.script(held('first', say(['Working on the ', 'first answer.']), 1));

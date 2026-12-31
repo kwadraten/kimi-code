@@ -56,7 +56,7 @@ export function reportPlan({ macos = true, selfTests = true, yaml = readFileSync
     const name = jobs.tui.name?.replace(tuiVariant, variant ? ` ${variant}` : '');
     add('linux', artifact, projectsOf(projects), 1, 1, pushJob(jobs.tui, name));
   }
-  for (const job of ['acp', 'desktop', 'web']) {
+  for (const job of ['acp', 'web']) {
     const suite = jobs[job].steps.find(step => step.id === 'suite');
     const shards = shardsOf(jobs[job], selfTests);
     for (const shard of shards) {

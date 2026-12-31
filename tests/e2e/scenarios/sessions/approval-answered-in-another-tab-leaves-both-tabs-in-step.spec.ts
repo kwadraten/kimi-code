@@ -6,7 +6,7 @@ scenario(
   'lets the user approve in a second tab on the same session, and both tabs follow the turn and the next message',
   {
     onlyOn: ['web'],
-    reason: 'Only the Web UI lets the user open the same session in a second tab of one running product; Desktop has one window, and the terminal UI and an ACP editor each drive their own process.',
+    reason: 'Only the Web UI lets the user open the same session in a second tab of one running product; the terminal UI and an ACP editor each drive their own process.',
   },
   async ({ product, model, workspace, secondClient }) => {
     const command = 'printf built > out.txt';

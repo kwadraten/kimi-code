@@ -6,7 +6,7 @@ scenario(
   'installs a plugin with a page of its own in a canary build, works in that page and sends a message from it, finds both after a restart, and loses the page once the plugin is turned off',
   {
     onlyOn: ['web'],
-    reason: 'The terminal UI and an editor over ACP have no place for plugin pages. Desktop has one, but a message sent from a plugin page arrives while the plugin is told that it failed, which Desktop reports as an uncaught error; add desktop here once the plugin gets the real result. The web page has the same problem, but the browser does not report it to this test.',
+    reason: 'The terminal UI and an editor over ACP have no place for plugin pages. A message sent from a plugin page arrives while the plugin is told that it failed; the browser does not report that to this test.',
     releaseChannel: 'canary',
     kimiAccount: true,
   },

@@ -6,8 +6,8 @@ scenario(
   'sends feedback without the conversation unless the user ticks it, and uploads the conversation once when ticked',
   {
     kimiAccount: true,
-    onlyOn: ['desktop', 'web'],
-    reason: 'Feedback goes out from the /feedback dialog of Desktop and Web. The driver does not drive the panel the terminal UI opens for /feedback yet, and ACP has no request that sends feedback.',
+    onlyOn: ['web'],
+    reason: 'Feedback goes out from the /feedback dialog of Web. The driver does not drive the panel the terminal UI opens for /feedback yet, and ACP has no request that sends feedback.',
   },
   async ({ product, model, kimi }) => {
     model.script(say('The deploy script looks fine.'));

@@ -49,13 +49,13 @@ interface ServerAddress {
 
 const NOTHING_BUT_LOOPBACK = { server: 'http://127.0.0.1:9', bypass: '127.0.0.1,localhost' };
 
-function startServerProcess(home: TestHome, account: KimiAccount | undefined, port: string, workspaceTrust: SurfaceLaunch['workspaceTrust'], overLan: boolean, desktop: boolean, command: NodeCommand): Promise<TerminalProcess> {
+function startServerProcess(home: TestHome, account: KimiAccount | undefined, port: string, workspaceTrust: SurfaceLaunch['workspaceTrust'], overLan: boolean, command: NodeCommand): Promise<TerminalProcess> {
   return TerminalProcess.start({
     label: 'kimi web',
     command,
     args: ['web', '--port', port, '--no-open', ...(overLan ? ['--allowed-host', LAN_HOSTNAME] : [])],
     cwd: home.workspace,
-    env: productEnv(home, account, { FORCE_COLOR: '0', ...(desktop ? { KIMI_CODE_CORS_ORIGINS: 'app://renderer' } : {}), ...(workspaceTrust === undefined ? {} : { KIMI_CODE_TRUST_WORKSPACE: undefined }) }),
+    env: productEnv(home, account, { FORCE_COLOR: '0', ...(workspaceTrust === undefined ? {} : { KIMI_CODE_TRUST_WORKSPACE: undefined }) }),
     logDir: home.root,
     fetchStubs: offlineStubs(),
     ...SERVER_TERMINAL,
@@ -75,15 +75,6 @@ async function tokenOf(server: TerminalProcess): Promise<string> {
   const [, token] = TOKEN.exec(line) ?? [];
   if (token === undefined) throw new Error(`kimi web printed a token line the driver could not read: ${line}`);
   return token;
-}
-
-export interface DesktopServer {
-  readonly origin: string;
-  readonly credential: string;
-  readonly corrected: boolean;
-  stop(): Promise<void>;
-  start(watch: () => () => boolean): Promise<void>;
-  close(): Promise<void>;
 }
 
 function withoutToken(address: string): string {
@@ -150,25 +141,6 @@ class WebDriver extends PageDriver {
     return this.serverMessages;
   }
 
-  async forDesktop(corrected: boolean): Promise<DesktopServer> {
-    return {
-      origin: `http://127.0.0.1:${this.port}`,
-      credential: await tokenOf(this.server),
-      corrected,
-      stop: () => this.stopServer(),
-      start: (watch) => this.restartService(watch, true),
-      close: async () => {
-        try {
-          await this.close();
-          const violations = await this.networkViolations();
-          if (violations.length) throw new Error(violations.join('\n'));
-        } finally {
-          await this.kill();
-        }
-      },
-    };
-  }
-
   async stopServer(): Promise<void> {
     if (this.stopped) throw new Error(`stopServer() found kimi web already stopped; start it again with startServer().\n${this.describe()}`);
     if (this.server.exited) throw new Error(`The web server exited before the user stopped it.\n${this.describe()}`);
@@ -181,14 +153,14 @@ class WebDriver extends PageDriver {
   }
 
   startServer(): Promise<void> {
-    return this.restartService(() => this.watchReconnect(), false);
+    return this.restartService(() => this.watchReconnect());
   }
 
-  private async restartService(watch: () => () => boolean, desktop: boolean): Promise<void> {
+  private async restartService(watch: () => () => boolean): Promise<void> {
     if (!this.stopped) throw new Error(`startServer() found kimi web still running on port ${this.port}; stop it first with stopServer().\n${this.describe()}`);
     const reconnected = watch();
     this.stoppedServers.push(this.server);
-    this.server = await startServerProcess(this.home, this.account, this.port, this.workspaceTrust, this.overLan, desktop, this.command);
+    this.server = await startServerProcess(this.home, this.account, this.port, this.workspaceTrust, this.overLan, this.command);
     this.stopped = false;
     const { port } = await addressOf(this.server, this.filter);
     if (port !== this.port) {
@@ -446,7 +418,7 @@ function launchPort(reopen: SurfaceLaunch['reopen'], ownPorts: PortRange): strin
   return String(ownPorts.low + ((Number(previous) - ownPorts.low + 1) % count));
 }
 
-export async function startWeb({ home, reopen, workspaceTrust, kimiAccount, variant, serverToken, withoutProject, sessionLoadLagMs, serverMessageGapMs, serverMessagesCanBeHeld, releaseChannel }: SurfaceLaunch, diagnostics: Diagnostics, desktop = false): Promise<WebDriver> {
+export async function startWeb({ home, reopen, workspaceTrust, kimiAccount, variant, serverToken, withoutProject, sessionLoadLagMs, serverMessageGapMs, serverMessagesCanBeHeld, releaseChannel }: SurfaceLaunch, diagnostics: Diagnostics): Promise<WebDriver> {
   const installed = installedKimiCliEntry();
   const root = installed === undefined ? repoPath('apps', 'kimi-code') : dirname(dirname(installed));
   const assets = join(root, 'web-dist', 'index.html');
@@ -459,7 +431,7 @@ export async function startWeb({ home, reopen, workspaceTrust, kimiAccount, vari
   const overLan = variant === 'insecure-origin';
   const command = releaseChannel === undefined ? kimiCliCommand() : await cliRelease(home, releaseChannel);
   const inWebKit = variant === 'webkit';
-  const server = await startServerProcess(home, kimiAccount, wanted ?? String(ownPorts.low), workspaceTrust, overLan, desktop, command);
+  const server = await startServerProcess(home, kimiAccount, wanted ?? String(ownPorts.low), workspaceTrust, overLan, command);
   let context: BrowserContext | undefined;
   let driver: WebDriver | undefined;
   try {

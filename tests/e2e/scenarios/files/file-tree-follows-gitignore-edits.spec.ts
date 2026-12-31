@@ -7,7 +7,7 @@ const ONLY_DOCS = '/*\n!/docs/\n';
 scenario(
   'shows the folders that .gitignore lets back in, and another one as soon as the file lets it in too',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'Only the windows have a file tree.',
     workspace: { '.gitignore': ONLY_DOCS, 'docs/routes/east.txt': 'Stops at Elm.\n', 'plans/next.txt': 'Leave at nine.\n' },
   },

@@ -8,8 +8,8 @@ const text = (lines: readonly string[]): string => `${lines.join('\n')}\n`;
 scenario(
   'turns down a base that does not exist and keeps comparing with the current one, then switches to a base that does',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web have the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
+    onlyOn: ['web'],
+    reason: 'Only Web has the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
     git: {},
     workspace: { 'guide.md': text(LINES) },
   },

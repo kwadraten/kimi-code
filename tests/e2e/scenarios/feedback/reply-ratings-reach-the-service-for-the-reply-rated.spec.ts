@@ -10,8 +10,8 @@ scenario(
   'sends each reply rating with the turn and reply it belongs to, sends the conversation with the details only when the user ticks it, and withdraws a rating the user removes',
   {
     kimiAccount: true,
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web put rating buttons under each reply. The terminal UI only asks now and then how the whole session went, and ACP has no request that rates a reply.',
+    onlyOn: ['web'],
+    reason: 'Only Web puts rating buttons under each reply. The terminal UI only asks now and then how the whole session went, and ACP has no request that rates a reply.',
   },
   async ({ product, model, kimi }) => {
     model.script(say('The first plan.'), say('The second plan.'), say('Still here.'));

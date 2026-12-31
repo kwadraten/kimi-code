@@ -10,7 +10,7 @@ import { catalogCaseId } from './e2e-catalog.mjs';
 export const COVERAGE_NIGHTS = 7;
 const PLATFORMS = ['linux', 'win32', 'darwin'];
 const PLATFORM_NAMES = { linux: 'Linux', win32: 'Windows', darwin: 'macOS' };
-const SURFACE_NAMES = { tui: 'TUI', desktop: 'Desktop', web: 'Web', acp: 'ACP' };
+const SURFACE_NAMES = { tui: 'TUI', web: 'Web', acp: 'ACP' };
 const CELL_STATES = ['covered', 'partial', 'failing', 'not_run', 'not_applicable', 'gap', 'unknown'];
 const CELL_SYMBOLS = { covered: '✅', partial: '🟡', failing: '❌', not_run: '·', not_applicable: '—', gap: '✖', unknown: '?' };
 const CELL_WORDS = { partial: '适用用例有通过，仍有缺报或跳过', failing: '有一晚没过', not_run: '适用用例没有实际执行结果', gap: '还没有金路径场景', unknown: '目录或执行证据不足' };

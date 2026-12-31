@@ -6,7 +6,7 @@ scenario(
   'keeps a pinned conversation pinned when the web UI is opened on another port',
   {
     onlyOn: ['web'],
-    reason: 'Only the web UI is opened at an address a user can change; a new port is a new browser origin with empty browser storage. Desktop gets a new server port on every launch, which restart() already covers.',
+    reason: 'Only the web UI is opened at an address a user can change; a new port is a new browser origin with empty browser storage.',
   },
   async ({ product, model }) => {
     const prompt = 'Remember this conversation for later.';

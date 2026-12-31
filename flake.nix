@@ -196,7 +196,7 @@
               ''}
               # The SEA blob step (scripts/native/02-sea-blob.mjs) embeds the
               # Kimi web assets from apps/kimi-code/web-dist. The bundle is not
-              # committed — build it from the desktop renderer's web variant,
+              # committed — build it from apps/desktop/src/renderer,
               # then verify it is in place before producing the native
               # executable.
               node apps/kimi-code/scripts/sync-web-dist.mjs

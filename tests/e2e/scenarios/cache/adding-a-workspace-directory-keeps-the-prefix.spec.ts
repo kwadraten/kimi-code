@@ -9,7 +9,7 @@ scenario(
   {
     workspace: { 'docs/guide.md': '# Guide\n' },
     onlyOn: ['tui'],
-    reason: 'Only the terminal UI has /add-dir; Desktop and the web UI add a directory to the whole project, and ACP cannot add one to a running session.',
+    reason: 'Only the terminal UI has /add-dir; the web UI adds a directory to the whole project, and ACP cannot add one to a running session.',
   },
   async ({ product, model }) => {
     model.script(say('Ready.'), say('The docs directory is in the workspace now.'), say('Still the same workspace.'));

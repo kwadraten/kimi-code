@@ -11,7 +11,6 @@ const TOAST_TYPES = 'apps/desktop/src/renderer/ui/components/ui/toastTypes.ts';
 const SESSIONS_STORE = 'apps/desktop/src/renderer/client/stores/sessions.ts';
 const WORKSPACES_STORE = 'apps/desktop/src/renderer/client/stores/workspaces.ts';
 const PINIA_STORE = 'apps/desktop/src/renderer/client/stores/pinia.ts';
-const MENU = 'apps/desktop/src/main/shell/menu.ts';
 const BROWSER_TAB = 'apps/desktop/src/renderer/components/browser/PanelBrowserTab.vue';
 const CONVERSATION = 'apps/desktop/src/renderer/components/chat/ConversationPane.vue';
 
@@ -101,7 +100,6 @@ await test('packageOfFile maps flattened layer directories to their layer before
   assert.equal(packageOfFile('apps/desktop/src/renderer/features/index.ts'), 'app-components');
   assert.equal(packageOfFile('apps/desktop/src/renderer/featuresExtra.ts'), 'desktop:renderer');
   assert.equal(packageOfFile(CONVERSATION), 'desktop:renderer');
-  assert.equal(packageOfFile(MENU), 'desktop:main');
   assert.equal(packageOfFile('apps/desktop/src/renderer/client/client/deps.ts'), 'app-client');
   assert.equal(packageOfFile('apps/desktop/tests/renderer/features/chatPane.test.ts'), undefined);
 });
@@ -162,15 +160,13 @@ await test('self-package imports and intra-package barrel cycles are allowed', (
   assert.deepEqual(counts, {});
 });
 
-await test('lower-level packages and main/shared processes cannot import upper-level packages', () => {
+await test('lower-level packages cannot import upper-level packages', () => {
   const counts = measure({
     [MARKDOWN]: '<script setup lang="ts">import { overlayScrollbarThumb } from "../client/composables";\nimport { Icon } from "../ui";</script>',
     'apps/desktop/src/renderer/client/composables/index.ts': 'export const overlayScrollbarThumb = 1;',
     [TOAST_TYPES]: 'import type { AppNoticeDetail } from "../../../core/api";\nimport { copyTextToClipboard } from "../../../core/lib";',
     'apps/desktop/src/renderer/core/api/index.ts': 'export type AppNoticeDetail = {};',
     'apps/desktop/src/renderer/core/lib/index.ts': 'export const copyTextToClipboard = 1;',
-    [MENU]: 'import { Composer } from "../../renderer/features";',
-    'apps/desktop/src/renderer/features/index.ts': 'export const Composer = 1;',
     'apps/desktop/src/shared/browser-panel-state.ts': 'import type { BrowserPanelSession } from "../renderer/core/client/browserPanelState";',
     [CHAT_PANE]: '<script setup lang="ts">import { useWorkspaceViews } from "../../client/client";\nimport { formatTokens } from "../../core/lib";</script>',
     'apps/desktop/src/renderer/client/client/index.ts': 'export const useWorkspaceViews = 1;',
@@ -179,7 +175,6 @@ await test('lower-level packages and main/shared processes cannot import upper-l
     'upward-package-import': {
       [MARKDOWN]: 1,
       [TOAST_TYPES]: 1,
-      [MENU]: 1,
     },
   });
 });

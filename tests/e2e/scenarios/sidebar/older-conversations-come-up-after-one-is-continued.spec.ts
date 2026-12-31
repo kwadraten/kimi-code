@@ -6,7 +6,7 @@ const ERRANDS = ['Buy milk', 'Mend the gate', 'Post the parcel', 'Water the fern
 
 scenario(
   'lists the older conversations of a project after the oldest one on screen was continued, and opens one of them',
-  { onlyOn: ['desktop', 'web'], reason: 'Only the windows list the conversations of a project a few at a time.' },
+  { onlyOn: ['web'], reason: 'Only the windows list the conversations of a project a few at a time.' },
   async ({ product, model }) => {
     model.script(...ERRANDS.map((errand) => say(`Noted: ${errand}.`)), say('Two pints.'), say('Red paint.'));
     for (const errand of ERRANDS) {

@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'sends a queued message as the user edited it after taking it back, once, and in its place in the queue',
-  { except: { desktop: 'The up key takes a queued message back only in the terminal UI.', web: 'The up key takes a queued message back only in the terminal UI.', acp: 'ACP has no way to queue a message for the next turn while one runs.' } },
+  { except: { web: 'The up key takes a queued message back only in the terminal UI.', acp: 'ACP has no way to queue a message for the next turn while one runs.' } },
   async ({ product, model }) => {
     const prompt = 'Draft the release notes.';
     const first = 'List the breaking changes.';

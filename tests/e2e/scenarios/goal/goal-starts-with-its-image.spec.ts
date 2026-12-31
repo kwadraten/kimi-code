@@ -7,7 +7,7 @@ const DOT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 scenario(
   'sends the image attached to a /goal command along with the objective',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'Only these windows attach an image with a file picker before a command.',
     workspace: { 'shots/dot.png': DOT },
     provider: { capabilities: ['image_in'] },

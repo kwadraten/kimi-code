@@ -201,8 +201,8 @@ function scope(t, event, options = {}) {
   return { ...outputs, windows: names(outputs.windows), macos_jobs: names(outputs.macos_jobs) };
 }
 
-const ALL_SURFACES = 'tui acp desktop web';
-const ALL_WINDOWS = ['tui 1/2', 'tui 2/2', 'tui dom 1/1', ...Object.entries({ acp: 1, desktop: 5, web: 6 }).flatMap(([surface, shards]) => Array.from({ length: shards }, (_, index) => `${surface} ${index + 1}/${shards}`))];
+const ALL_SURFACES = 'tui acp web';
+const ALL_WINDOWS = ['tui 1/2', 'tui 2/2', 'tui dom 1/1', ...Object.entries({ acp: 1, web: 6 }).flatMap(([surface, shards]) => Array.from({ length: shards }, (_, index) => `${surface} ${index + 1}/${shards}`))];
 
 await test('a manual run takes the user scenarios on Linux unless its inputs ask for more or for less', t => {
   const file = 'scenarios/turn/stop-running-command.spec.ts';
@@ -214,7 +214,7 @@ await test('a manual run takes the user scenarios on Linux unless its inputs ask
     everything: [{ system: 'both', full: true }, { linux: ALL_SURFACES, windows: ALL_WINDOWS, self_tests: 'true', extras: 'true' }],
     'one surface with its self-tests': [{ surface: 'acp', full: true }, { linux: 'acp', self_tests: 'true', extras: 'false' }],
     'chosen cases': [{ cases: ` ${file}  self-test/send.spec.ts:12 `, system: 'both' }, {
-      linux: ALL_SURFACES, windows: ['tui 1/1', 'acp 1/1', 'desktop 1/1', 'web 1/1'], self_tests: 'true', extras: 'false',
+      linux: ALL_SURFACES, windows: ['tui 1/1', 'acp 1/1', 'web 1/1'], self_tests: 'true', extras: 'false',
       cases: `${file} self-test/send.spec.ts:12`, filter: `--pass-with-no-tests ${file} self-test/send.spec.ts:12`,
     }],
     'one surface on macOS': [{ surface: 'web', macos: true }, { macos: 'true', macos_jobs: ['web 1/4', 'web 2/4', 'web 3/4', 'web 4/4'] }],
@@ -291,7 +291,7 @@ await test('every surface follows the choice of the gate, and a mistyped case fa
   for (const name of [...ALL_SURFACES.split(' '), 'windows', 'macos']) {
     assert.match(jobs[name].steps.find(step => step.id === 'suite').run, /playwright test \$\{\{ needs\.gate\.outputs\.filter \}\} (?:--project=|\$\{\{ matrix\.projects \}\}$)/, name);
   }
-  for (const name of ['desktop', 'web']) assert.match(jobs[name].strategy.matrix.shard, /fromJSON\(needs\.gate\.outputs\.cases != '' && '\[1\]' \|\| /);
+  assert.match(jobs.web.strategy.matrix.shard, /fromJSON\(needs\.gate\.outputs\.cases != '' && '\[1\]' \|\| /);
   const { steps } = jobs.build;
   const check = steps.findIndex(step => step.name === 'Check that each chosen case exists');
   assert.ok(check > 0 && check < steps.findIndex(step => step.run === 'pnpm run build'));
@@ -316,7 +316,7 @@ await test('Windows waits for Linux to pass, while nightly runs start it right a
   const atOnce = [false, true];
   for (const [name, expected, ...run] of [
     ['a green pull request', afterLinux, 'pull_request'],
-    ['a red Linux job', neither, 'pull_request', { desktop: 'failure' }],
+    ['a red Linux job', neither, 'pull_request', { web: 'failure' }],
     ['a Linux job out of time', neither, 'pull_request', { web: 'cancelled' }],
     ['a failed build', neither, 'pull_request', { build: 'failure' }],
     ['nothing selected', neither, 'pull_request', { build: 'skipped', windows: '' }],
@@ -374,7 +374,7 @@ await test('a run without self-tests keeps every surface, takes fewer shards and
   assert.equal(jobs.gate.outputs.self_tests, '${{ steps.decide.outputs.self_tests }}');
   const flag = "${{ needs.gate.outputs.self_tests == 'false' && '1' || '' }}";
   const flagged = Object.entries(jobs).filter(([, { steps }]) => steps?.some(step => step.env?.E2E_SCENARIOS_ONLY !== undefined));
-  assert.deepEqual(flagged.map(([name]) => name), ['build', 'tui', 'acp', 'desktop', 'web', 'windows', 'windows-nightly']);
+  assert.deepEqual(flagged.map(([name]) => name), ['build', 'tui', 'acp', 'web', 'windows', 'windows-nightly']);
   for (const [name, { needs, steps }] of flagged) {
     assert.ok([needs].flat().includes('gate'), name);
     const own = name.startsWith('windows') ? "${{ (needs.gate.outputs.self_tests == 'false' || matrix.scenariosOnly) && '1' || '' }}" : flag;
@@ -390,16 +390,16 @@ await test('a run without self-tests keeps every surface, takes fewer shards and
   const windows = options => reportPlan(options).filter(report => report.platform === 'win32');
   assert.deepEqual(windows({ selfTests: false }), windows());
   const names = (plan, surface) => plan.flatMap(({ push }) => (push?.name.startsWith(surface) ? [push.name] : []));
-  assert.deepEqual(names(linux({ selfTests: false }), 'Desktop'), ['Desktop (optional, 1/2)', 'Desktop (optional, 2/2)']);
+  assert.deepEqual(names(linux({ selfTests: false }), 'Web'), ['Web (optional, 1/2)', 'Web (optional, 2/2)']);
   assert.deepEqual(names(linux(), 'Web').at(-1), 'Web (optional, 4/4)');
-  for (const name of ['desktop', 'web']) assert.match(jobs[name].steps.find(step => step.id === 'suite').run, /--shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}$/);
+  assert.match(jobs.web.steps.find(step => step.id === 'suite').run, /--shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}$/);
 });
 
 await test('only selected PRs aggregate regular results, and PR reporting cannot block the original jobs', () => {
   const summary = jobs['pr-summary'];
   assert.match(summary.if, /!cancelled\(\).*github.event_name == 'pull_request'.*needs.gate.outputs.run == 'true'/);
   assert.equal(summary['continue-on-error'], true);
-  for (const name of ['tui', 'acp', 'desktop', 'web', 'windows', 'macos']) {
+  for (const name of ['tui', 'acp', 'web', 'windows', 'macos']) {
     assert.ok(summary.needs.includes(name));
     const steps = jobs[name].steps;
     const upload = steps.find(step => step.with?.name?.startsWith('e2e-results-'));

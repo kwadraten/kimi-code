@@ -1,23 +1,9 @@
 import { held, say } from '@moonshot-ai/testkit/model';
 
-import { expect, occupyImportedSession, selfTest, selfTestCase } from '../support/scenario';
+import { expect, selfTest, selfTestCase } from '../support/scenario';
 
 selfTest('cancelBusySend', {
   positive: {
-    'restores the draft of an imported session': selfTestCase(
-      { onlyOn: ['desktop'], reason: 'Desktop imports sessions created by another client.' },
-      async context => {
-        const { model, product } = context;
-        const terminal = await occupyImportedSession(context, 'Check the crates.', 'Check the road.', 'Clear.');
-        await product.sendWhileInUse('Check the signs.', 'Kimi Code CLI');
-        await product.cancelBusySend();
-        await product.expectComposer('Check the signs.');
-        model.hold('route').release();
-        await terminal.waitIdle();
-        await terminal.exit();
-        expect(model.requests('main')).toHaveLength(3);
-      },
-    ),
     'restores the unsent message on the Web': selfTestCase(
       { onlyOn: ['web'], reason: 'Web can reopen an active CLI session without importing it.' },
       async ({ product, model, secondTerminal }) => {

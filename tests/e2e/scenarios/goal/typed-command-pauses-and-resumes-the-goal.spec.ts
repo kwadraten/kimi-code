@@ -6,7 +6,7 @@ const CONTINUE = /^Continue working toward the active goal\./;
 
 scenario(
   'keeps the goal when the user types /goal pause, and goes on with it after /goal resume',
-  { onlyOn: ['desktop', 'web'], reason: 'The goal scenarios press the buttons of these windows; on the terminal UI they already type the commands, and kimi acp does not publish /goal.' },
+  { onlyOn: ['web'], reason: 'The goal scenarios press the buttons of these windows; on the terminal UI they already type the commands, and kimi acp does not publish /goal.' },
   async ({ product, model }) => {
     model.script(say('Drafted the changelog.'), held('polishing', say('Never shown.')), updateGoal('complete'), say('The changelog is complete.'));
     await product.startGoal('Write the changelog for the release');

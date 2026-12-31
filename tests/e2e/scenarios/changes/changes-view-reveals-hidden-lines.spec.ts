@@ -8,8 +8,8 @@ const EDITED = LINES.with(19, 'step twenty').with(44, 'step forty-five').with(74
 scenario(
   'reveals every unchanged line one folded part of the Changes view says it hides, and leaves the other parts folded',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web have the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
+    onlyOn: ['web'],
+    reason: 'Only Web has the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
     git: {},
     workspace: { 'steps.txt': `${LINES.join('\n')}\n` },
   },

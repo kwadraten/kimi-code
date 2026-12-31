@@ -14,7 +14,6 @@ scenario(
   {
     except: {
       tui: 'Blocked prompts render without a user message until the interaction commit lands, so send() cannot see the prompt arrive; turnOver() also does not recognize a hook-blocked turn',
-      desktop: 'Blocked prompts render without a user message until the interaction commit lands, so send() cannot see the prompt arrive',
       web: 'Blocked prompts render without a user message until the interaction commit lands, so send() cannot see the prompt arrive',
     },
     workspace: { 'app.log': 'ready\n' },

@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'sends the comment the user writes on a selected part of a reply together with the quoted text',
-  { onlyOn: ['desktop', 'web'], reason: 'These clients offer Comment when selecting an answer.' },
+  { onlyOn: ['web'], reason: 'These clients offer Comment when selecting an answer.' },
   async ({ product, model }) => {
     const comment = 'Is this one seaworthy?';
     model.script(say('Juniper\n\nOak'), say('Yes, since the spring refit.'));

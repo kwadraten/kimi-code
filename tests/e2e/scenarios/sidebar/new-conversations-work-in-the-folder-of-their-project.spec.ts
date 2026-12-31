@@ -8,7 +8,7 @@ scenario(
   'starts a conversation in the project whose button the user presses, and keeps each conversation in its own folder after a restart',
   {
     onlyOn: ['web'],
-    reason: 'Desktop picks the folder of a new project in a native dialog; the terminal UI and an ACP editor have no list of projects.',
+    reason: 'The terminal UI and an ACP editor have no list of projects.',
     workspace: { 'api/port.txt': '8080\n', 'site/port.txt': '3000\n' },
   },
   async ({ product, model }) => {

@@ -9,7 +9,7 @@ const local = 'Call this project Amber Lake.\n';
 scenario(
   'uses the saved global instructions in a new session after discarding another draft and restarting',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'Only the window clients offer the global AGENTS.md editor in Settings.',
     workspace: { 'AGENTS.md': local },
   },

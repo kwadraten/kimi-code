@@ -7,9 +7,6 @@ inputs:
   directory:
     description: Independent checkout under the workspace
     required: true
-  desktop:
-    description: Also build the Electron app
-    default: 'false'
 outputs:
   entry:
     description: Absolute path to this checkout's CLI
@@ -29,19 +26,16 @@ runs:
     - uses: actions/cache@v5
       id: reference
       with:
-        key: interaction-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.desktop }}-${{ inputs.commit }}-${{ hashFiles('.nvmrc') }}
+        key: interaction-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.commit }}-${{ hashFiles('.nvmrc') }}
         path: |
           ${{ inputs.directory }}/apps/kimi-code/dist
           ${{ inputs.directory }}/apps/kimi-code/web-dist
           ${{ inputs.directory }}/apps/kimi-code/native
-          ${{ inputs.directory }}/apps/desktop/out
-          ${{ inputs.directory }}/apps/desktop/desktop-dist
     - id: build
       shell: bash
       working-directory: ${{ inputs.directory }}
       env:
         EXPECTED_COMMIT: ${{ inputs.commit }}
-        DESKTOP: ${{ inputs.desktop }}
         REUSED: ${{ steps.reference.outputs.cache-hit }}
         NODE_OPTIONS: ${{ runner.os == 'macOS' && '--max-old-space-size=4096' || '' }}
       run: |
@@ -49,7 +43,6 @@ runs:
         pnpm install --frozen-lockfile
         if [[ "$REUSED" != true ]]; then
           pnpm --filter @moonshot-ai/kimi-code run build
-          if [[ "$DESKTOP" == true ]]; then pnpm --filter kimi-code-app run build; fi
         fi
         test -s apps/kimi-code/dist/main.mjs
         test -s apps/kimi-code/web-dist/index.html

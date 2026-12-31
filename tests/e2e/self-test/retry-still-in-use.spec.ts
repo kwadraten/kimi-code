@@ -1,22 +1,9 @@
 import { say } from '@moonshot-ai/testkit/model';
 
-import { busyTerminal, expect, occupyImportedSession, selfTest, selfTestCase, TERMINAL_AND_WEB } from '../support/scenario';
+import { busyTerminal, expect, selfTest, TERMINAL_AND_WEB } from '../support/scenario';
 
 selfTest('retryStillInUse', {
   positive: {
-    'sees Desktop offer to take an imported session over while the terminal still replies': selfTestCase(
-      { onlyOn: ['desktop'], reason: 'Desktop imports sessions created by another client.' },
-      async (context) => {
-        const { product, model } = context;
-        const terminal = await occupyImportedSession(context, 'Check the crates.', 'Check the road.', 'Clear.');
-        await product.sendWhileInUse('Are you there?', 'Kimi Code CLI');
-        await product.retryStillInUse();
-        await product.takeOver({ refusedBecause: 'is running a turn right now' });
-        model.hold('route').release();
-        await terminal.waitIdle();
-        expect(model.requests('main')).toHaveLength(3);
-      },
-    ),
     'sees the offer to take the session over while the other terminal still replies': {
       ...TERMINAL_AND_WEB,
       run: async (context) => {

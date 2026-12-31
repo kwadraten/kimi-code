@@ -2,7 +2,7 @@ import { held, say } from '@moonshot-ai/testkit/model';
 
 import { expect, selfTest, selfTestCase } from '../support/scenario';
 
-const SWITCH_WHILE_BUSY = 'Desktop and Web let the user switch sessions in the sidebar while the open session still runs a turn.';
+const SWITCH_WHILE_BUSY = 'Web lets the user switch sessions in the sidebar while the open session still runs a turn.';
 const NO_SWITCH_WHILE_BUSY = {
   tui: 'The terminal UI refuses to switch sessions while a turn runs; the negative case covers it.',
   acp: 'An ACP editor sends session/load only for an idle session; the negative case covers it.',
@@ -85,7 +85,7 @@ selfTest('openSession', {
     }),
   },
   negative: {
-    'fails while a turn is running': selfTestCase({ except: { desktop: SWITCH_WHILE_BUSY, web: SWITCH_WHILE_BUSY } }, async ({ product, model }) => {
+    'fails while a turn is running': selfTestCase({ except: { web: SWITCH_WHILE_BUSY } }, async ({ product, model }) => {
       model.script(say('The earlier answer.'), held('busy', say('Finished in the later session.'), 1));
       await product.send('Ask the earlier question.');
       await product.waitIdle();

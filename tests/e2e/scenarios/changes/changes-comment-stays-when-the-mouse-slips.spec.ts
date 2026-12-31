@@ -5,8 +5,8 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'keeps a comment in the message input when the mouse slips while the user clicks it, or when the user clicks it three times',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web have the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
+    onlyOn: ['web'],
+    reason: 'Only Web has the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
     git: {},
     workspace: { 'README.md': '# Demo\nOld intro line.\n' },
   },

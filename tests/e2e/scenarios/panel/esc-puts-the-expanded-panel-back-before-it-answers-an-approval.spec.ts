@@ -7,7 +7,7 @@ const COMMAND = "printf 'x\\n' > marker.txt";
 scenario(
   'puts an expanded panel back with Esc and leaves the approval that is waiting for the next key',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'Only the windows have a panel that can cover the conversation.',
     workspace: { 'notes.txt': 'Bump the version.\n' },
   },

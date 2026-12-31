@@ -8,7 +8,7 @@ const PING_TOOL = 'mcp__plugin-tracker-kit_tracker__ping';
 scenario(
   'opens the authorization page of a newly installed plugin app that needs OAuth, and after a restart offers Connect for it in the plugin details',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason:
       '/plugins in the terminal UI neither starts authorizing a plugin app after the install nor offers Connect for it: the terminal UI authorizes an MCP server only when the model calls its authenticate tool. kimi acp has no way to install a plugin.',
     kimiAccount: true,

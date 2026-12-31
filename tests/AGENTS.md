@@ -14,7 +14,7 @@ PR 默认不跑选测脚本里 `AFTER_MERGE` 登记的慢测试，也不在第�
 - 权限和安全：`packages/agent-core-v2/test/agent/` 下的 `permissionRules/`、`permissionPolicy/`、`toolApproval/`，走真实的规则和策略。
 - KAP 的字段、错误码和帧：`packages/kap-server/test/`。跨服务端与引擎的行为用 [KAP 场景](scenarios/AGENTS.md)。
 - TUI 的显示、按键和文案：`apps/kimi-code/test/tui/`。
-- 桌面端和 Web：`apps/desktop/tests/`。
+- Web 界面：`apps/desktop/tests/`。
 - `kimi -p`：参数和输出格式在 `apps/kimi-code/test/cli/`，退出码、管道和 `Ctrl+C` 在 `tests/e2e/scenarios/print/`。
 - 已发布版本写的会话：`tests/scenarios/released-sessions.test.ts`，新语料用 `pnpm qa:capture-released <版本>` 生成。
 - 进程被强杀后恢复：`tests/scenarios/cold-recovery.test.ts`。
@@ -35,7 +35,7 @@ PR 默认不跑选测脚本里 `AFTER_MERGE` 登记的慢测试，也不在第�
 
 ## 修 bug
 
-写一条能复现这个 bug 的测试。撤回修复、保留测试，它必须失败，在 PR 里写明是哪条。造不出稳定的测试时，例如要真实模型或第三方服务才能复现，在 PR 里写明原因。Desktop 和 Web 的 E2E 跑的是构建产物，撤回后要重新构建。
+写一条能复现这个 bug 的测试。撤回修复、保留测试，它必须失败，在 PR 里写明是哪条。造不出稳定的测试时，例如要真实模型或第三方服务才能复现，在 PR 里写明原因。Web 的 E2E 跑的是构建产物，撤回后要重新构建。
 
 修的是测试工具自己时，例如该报错却通过了，补一个反例：在旧工具上它通过，在新工具上它报错。驱动的反例放 `tests/e2e/self-test/`，testkit 的放 `packages/testkit/test/`。
 

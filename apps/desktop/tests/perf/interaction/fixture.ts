@@ -51,7 +51,6 @@ export async function withSession<T>(entry: string, run: (session: Session) => P
       home: workload.home,
       env: {
         KIMI_CODE_PERSISTENCE_MINIDB_READMODEL: undefined,
-        ...(process.env['PERF_SURFACE'] === 'desktop' ? { KIMI_CODE_CORS_ORIGINS: 'app://renderer' } : {}),
       },
       command: { entry },
       fetchStubs: offlineStubs(),

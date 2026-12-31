@@ -11,7 +11,6 @@ scenario(
   {
     except: {
       acp: 'kimi acp has no "Session in use" prompt to take a session over from.',
-      desktop: 'Desktop hides sessions that kimi in a terminal creates until the user imports them, and it shares these dialogs with Web.',
     },
   },
   async ({ product, model, secondTerminal }) => {

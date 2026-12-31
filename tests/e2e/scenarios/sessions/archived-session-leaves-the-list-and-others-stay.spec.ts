@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'archives one session without touching the others, keeps it out of the list after a restart, and restores it with its conversation',
-  { onlyOn: ['desktop', 'web'], reason: 'Only Desktop and Web can archive a session; the terminal UI and ACP can only delete one.' },
+  { onlyOn: ['web'], reason: 'Only Web can archive a session; the terminal UI and ACP can only delete one.' },
   async ({ product, model }) => {
     model.script(say('Alpha reply.'), say('Beta reply.'), say('Alpha again.'), say('Alpha once more.'), say('Beta again.'));
 
@@ -47,7 +47,7 @@ scenario(
   {
     onlyOn: ['web'],
     reason:
-      'Only the Web driver can hold back what the server sends the page and open a second tab; Desktop runs the same list code.',
+      'Only the Web driver can hold back what the server sends the page and open a second tab.',
     serverMessagesCanBeHeld: true,
   },
   async ({ product, model, secondClient }) => {

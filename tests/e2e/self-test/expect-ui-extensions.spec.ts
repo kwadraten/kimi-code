@@ -2,7 +2,7 @@ import { say } from '@moonshot-ai/testkit/model';
 
 import { expect, selfTest } from '../support/scenario';
 
-const IN_THE_APP = { onlyOn: ['desktop', 'web'], reason: 'Only the app has a place for UI extensions.' } as const;
+const IN_THE_APP = { onlyOn: ['web'], reason: 'Only the app has a place for UI extensions.' } as const;
 
 selfTest('expectUiExtensions', {
   positive: {

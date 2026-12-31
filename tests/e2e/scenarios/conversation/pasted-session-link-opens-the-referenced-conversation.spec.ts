@@ -5,7 +5,7 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'sends a pasted session link with the correct reference and follows it back to the source conversation',
   {
-    onlyOn: ['web', 'desktop'],
+    onlyOn: ['web'],
     reason: 'Session mentions are available in the graphical composer with the experimental setting enabled.',
     clipboard: true,
     config: { extra: { experimental: { cli: { session_mentions: true }, desktop: { session_mentions: true } } } },

@@ -6,7 +6,7 @@ const COMMAND = "printf 'shipped\\n' > shipped.txt";
 
 scenario(
   'rings the terminal when a turn ends or needs an approval while the user is in another window, also in a session started later, and stays quiet while the user watches',
-  { except: { desktop: 'Only the terminal UI notifies through the bell of the terminal.', web: 'Only the terminal UI notifies through the bell of the terminal.', acp: 'The editor decides how to notify its user.' } },
+  { except: { web: 'Only the terminal UI notifies through the bell of the terminal.', acp: 'The editor decides how to notify its user.' } },
   async ({ product, model, workspace }) => {
     model.script(
       held('first', say(['Checked the ', 'release.']), 1),

@@ -8,7 +8,7 @@ const LARGE_PICTURE = Buffer.concat([solidPng(240, 60, [...PURPLE, 255]), Buffer
 scenario(
   'shows a large local picture written as HTML while the reply continues, and keeps it when the reply ends',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'The terminal UI prints the text of a reply without its pictures, and an ACP editor renders the reply itself.',
     workspace: { 'shots/large.png': LARGE_PICTURE },
   },

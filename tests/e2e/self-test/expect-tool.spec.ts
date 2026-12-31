@@ -20,7 +20,6 @@ const TWO_WAITS = [
 ] as const;
 const ONLY_OVER_ACP = {
   tui: 'This case waits for the usage updates that only an ACP editor receives; the case before it covers the other surfaces.',
-  desktop: 'This case waits for the usage updates that only an ACP editor receives; the case before it covers the other surfaces.',
   web: 'This case waits for the usage updates that only an ACP editor receives; the case before it covers the other surfaces.',
 };
 const FINISHED_WAIT_ON_ACP =
@@ -33,7 +32,7 @@ const NO_AGENT_OPENED_TURN_ON_ACP =
   'An ACP editor sees no start of a turn the agent opens on its own, only the usage_update at its end, so the steps cannot wait for the reply of the report turn; turn/background-task-reply-reaches-acp-editor covers that delivery with waitForUsageUpdates.';
 const COUNT = { prompt: 'Count the workspace files and report the number', description: 'Count files' };
 
-type WaitObserver = Pick<ScenarioContext<'tui' | 'desktop' | 'web' | 'acp'>['product'], 'expectTool'>;
+type WaitObserver = Pick<ScenarioContext<'tui' | 'web' | 'acp'>['product'], 'expectTool'>;
 
 async function checkPendingWait(product: WaitObserver): Promise<void> {
   await product.expectTool({ name: 'TaskOutput', status: 'done', outcome: 'timed out' });

@@ -6,7 +6,7 @@ const FILLER = Array.from({ length: 60 }, (_, index) => `Step ${index + 1}: walk
 
 scenario(
   'finds a word in a long conversation, brings each place into view in turn, steps back through them, and lets the user go on typing',
-  { onlyOn: ['desktop', 'web'], reason: 'Only the windows have a search inside the conversation.' },
+  { onlyOn: ['web'], reason: 'Only the windows have a search inside the conversation.' },
   async ({ product, model }) => {
     model.script(say('Pack the lantern first.'), say(FILLER), say('Oil the lantern now.'), say('Leave the lantern by the door.'), say('Good night.'));
     await product.send('What do I pack?');

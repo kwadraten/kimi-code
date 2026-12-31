@@ -1,16 +1,12 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const KIT = path.join(ROOT, 'scripts', 'icon-tools', 'brand');
-const BUILD = path.join(ROOT, 'apps', 'desktop', 'build');
 
 const ICON_CORNER_RATIO = 0.26;
-const ICON_MARGIN = 100 / 1024;
 const CONTINUOUS_CORNER = [1.52866483, 1.08849323, 0.86840689, 0.07491176, 0.63149399, 0.37282392, 0.16906013];
 const ICO_HEADER = 6;
 const ICO_ENTRY = 16;
@@ -83,19 +79,6 @@ function icoBuffer(framePngs, sizes) {
   return Buffer.concat([header, entries, ...framePngs]);
 }
 
-async function fitOnCanvas(img, w, h, canvas, box) {
-  const r = Math.min(box / w, box / h);
-  const rw = Math.round(w * r);
-  const rh = Math.round(h * r);
-  const scaled = await sharp(img).resize(rw, rh, { kernel: 'lanczos3' }).png().toBuffer();
-  return sharp({
-    create: { width: canvas, height: canvas, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
-  })
-    .composite([{ input: scaled, left: Math.floor((canvas - rw) / 2), top: Math.floor((canvas - rh) / 2) }])
-    .png()
-    .toBuffer();
-}
-
 async function rasterizeTile(svgPath, bgColor, size) {
   const meta = await sharp(svgPath).metadata();
   return sharp(svgPath, { density: 72 * (size / meta.width) })
@@ -105,135 +88,11 @@ async function rasterizeTile(svgPath, bgColor, size) {
     .toBuffer();
 }
 
-async function composeIconCanvas(svgPath, bgColor) {
-  const C = 2048;
-  const margin = Math.round(C * ICON_MARGIN);
-  const T = C - 2 * margin;
-  const field = await rasterizeTile(svgPath, bgColor, C);
-  const tileRaw = await sharp(field).resize(T, T, { kernel: 'lanczos3' }).png().toBuffer();
-  const tile = await applyMask(tileRaw, T);
-  return sharp({
-    create: { width: C, height: C, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
-  })
-    .composite([{ input: tile, left: margin, top: margin }])
-    .png()
-    .toBuffer();
-}
-
-async function buildAppIcons() {
-  if (process.platform !== 'darwin') {
-    throw new Error('icon.icns can only be regenerated on macOS (iconutil) — re-run `pnpm build:icons` on a Mac before committing.');
-  }
-  const src = path.join(KIT, 'White Background.svg');
-  const canvas = await composeIconCanvas(src, '#ffffff');
-  const resize = (s) => sharp(canvas).resize(s, s, { kernel: 'lanczos3' }).png().toBuffer();
-
-  save(path.join(BUILD, 'icon.png'), await resize(512));
-
-  const darkCanvas = await composeIconCanvas(path.join(KIT, 'Black Background.svg'), '#000000');
-  save(
-    path.join(BUILD, 'icon-dark.png'),
-    await sharp(darkCanvas).resize(512, 512, { kernel: 'lanczos3' }).png().toBuffer(),
-  );
-
-  const icoSizes = [16, 24, 32, 48, 64, 128, 256];
-  const full = await applyMask(await rasterizeTile(src, '#ffffff', 2712), 2712);
-  const resizeFull = (s) => sharp(full).resize(s, s, { kernel: 'lanczos3' }).png().toBuffer();
-  const ico = icoBuffer(await Promise.all(icoSizes.map(resizeFull)), icoSizes);
-  save(path.join(BUILD, 'icon.ico'), ico);
-  save(path.join(ROOT, 'apps', 'desktop', 'src', 'renderer', 'public', 'favicon.ico'), ico);
-
-  const iconset = fs.mkdtempSync(path.join(os.tmpdir(), 'brand-icon-')) + '/icon.iconset';
-  fs.mkdirSync(iconset, { recursive: true });
-  for (const base of [16, 32, 128, 256, 512]) {
-    fs.writeFileSync(`${iconset}/icon_${base}x${base}.png`, await resize(base));
-    fs.writeFileSync(`${iconset}/icon_${base}x${base}@2x.png`, await resize(base * 2));
-  }
-  const icnsOut = path.join(BUILD, 'icon.icns');
-  const res = spawnSync('iconutil', ['-c', 'icns', iconset, '-o', icnsOut], { stdio: 'inherit' });
-  if (res.status !== 0) throw new Error('iconutil failed');
-  written.push(path.relative(ROOT, icnsOut));
-}
-
-const CANARY_RECOLORS = [
-  ['#117DFB', '#F0A500'],
-  ['#449BFF', '#FFC61A'],
-  ['#77B6FF', '#FFD964'],
-  ['#2389FF', '#FFC61A'],
-  ['#1783FF', '#F0A500'],
-  ['#007CFF', '#FFC61A'],
-];
-
-const PREVIEW_RECOLORS = [
-  ['#117DFB', '#159A55'],
-  ['#449BFF', '#36B96E'],
-  ['#77B6FF', '#72D599'],
-  ['#2389FF', '#36B96E'],
-  ['#1783FF', '#159A55'],
-  ['#007CFF', '#36B96E'],
-];
-
-function channelRecolor(svg, srcName, channel, recolors) {
-  let out = svg;
-  for (const [from, to] of recolors) {
-    if (!out.includes(from)) throw new Error(`${srcName}: ${channel} recolor source ${from} not found`);
-    out = out.split(from).join(to);
-  }
-  return out;
-}
-
-async function buildChannelIcons(channel, recolors) {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `brand-${channel}-`));
-  const recolor = (srcName) => {
-    const srcPath = path.join(KIT, srcName);
-    const out = path.join(tmpDir, `${channel}-${srcName}`);
-    fs.writeFileSync(out, channelRecolor(fs.readFileSync(srcPath, 'utf8'), srcName, channel, recolors));
-    return out;
-  };
-  const lightSource = recolor('White Background.svg');
-  const lightCanvas = await composeIconCanvas(lightSource, '#ffffff');
-  const darkCanvas = await composeIconCanvas(recolor('Black Background.svg'), '#000000');
-  const resize = (canvas) => (s) => sharp(canvas).resize(s, s, { kernel: 'lanczos3' }).png().toBuffer();
-
-  save(path.join(BUILD, `icon-${channel}.png`), await resize(lightCanvas)(512));
-  save(path.join(BUILD, `icon-${channel}-dark.png`), await resize(darkCanvas)(512));
-  if (channel === 'preview' || channel === 'canary') {
-    const sizes = [16, 24, 32, 48, 64, 128, 256];
-    const full = await applyMask(await rasterizeTile(lightSource, '#ffffff', 2712), 2712);
-    save(path.join(BUILD, `icon-${channel}.ico`), icoBuffer(await Promise.all(sizes.map(resize(full))), sizes));
-  }
-
-  const iconset = path.join(tmpDir, 'icon.iconset');
-  fs.mkdirSync(iconset, { recursive: true });
-  const resizeLight = resize(lightCanvas);
-  for (const base of [16, 32, 128, 256, 512]) {
-    fs.writeFileSync(`${iconset}/icon_${base}x${base}.png`, await resizeLight(base));
-    fs.writeFileSync(`${iconset}/icon_${base}x${base}@2x.png`, await resizeLight(base * 2));
-  }
-  const icnsOut = path.join(BUILD, `icon-${channel}.icns`);
-  const res = spawnSync('iconutil', ['-c', 'icns', iconset, '-o', icnsOut], { stdio: 'inherit' });
-  if (res.status !== 0) throw new Error(`iconutil (${channel}) failed`);
-  written.push(path.relative(ROOT, icnsOut));
-}
-
-async function buildTrayIcons() {
-  const aw = await sharp(path.join(KIT, 'All White.png')).png().toBuffer();
-  const { width: awW, height: awH } = await sharp(aw).metadata();
-  for (const [canvas, box] of [[22, 16], [44, 32]]) {
-    const png = await fitOnCanvas(aw, awW, awH, canvas, box);
-    const suffix = canvas === 22 ? '' : '@2x';
-    save(path.join(BUILD, `trayTemplate${suffix}.png`), png);
-  }
-
-  const sizes = [16, 24, 32, 48];
-  const full = await applyMask(
-    await rasterizeTile(path.join(KIT, 'White Background.svg'), '#ffffff', 512),
-    512,
-  );
+async function buildFavicon() {
+  const sizes = [16, 24, 32, 48, 64, 128, 256];
+  const full = await applyMask(await rasterizeTile(path.join(KIT, 'White Background.svg'), '#ffffff', 2712), 2712);
   const resize = (s) => sharp(full).resize(s, s, { kernel: 'lanczos3' }).png().toBuffer();
-  save(path.join(BUILD, 'tray.png'), await resize(22));
-  save(path.join(BUILD, 'tray@2x.png'), await resize(44));
-  save(path.join(BUILD, 'tray.ico'), icoBuffer(await Promise.all(sizes.map(resize)), sizes));
+  save(path.join(ROOT, 'apps', 'desktop', 'src', 'renderer', 'public', 'favicon.ico'), icoBuffer(await Promise.all(sizes.map(resize)), sizes));
 }
 
 const fmt = (x) => {
@@ -389,13 +248,7 @@ function buildComponentMarks() {
   spliceBrandMark(path.join(app, 'components/Sidebar.vue'), sidebarLogo, 'Original Logo.svg');
 }
 
-const channelsOnly = process.argv.includes('--channels-only');
-if (!channelsOnly) await buildAppIcons();
-await buildChannelIcons('canary', CANARY_RECOLORS);
-await buildChannelIcons('preview', PREVIEW_RECOLORS);
-if (!channelsOnly) {
-  await buildTrayIcons();
-  buildComponentMarks();
-}
+await buildFavicon();
+buildComponentMarks();
 console.log('Regenerated brand resources:');
 for (const f of written) console.log('  ✓', f);

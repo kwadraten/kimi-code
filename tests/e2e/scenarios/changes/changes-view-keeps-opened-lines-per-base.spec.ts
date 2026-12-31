@@ -12,8 +12,8 @@ const OPENED = [...LINES.slice(16, 19), ...LINES.slice(20, 44), ...LINES.slice(4
 scenario(
   'keeps the unchanged lines the user opened in the Changes view open after comparing with another base and coming back',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web have the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
+    onlyOn: ['web'],
+    reason: 'Only Web has the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
     git: {},
     workspace: { 'steps.txt': `${LINES.join('\n')}\n` },
   },

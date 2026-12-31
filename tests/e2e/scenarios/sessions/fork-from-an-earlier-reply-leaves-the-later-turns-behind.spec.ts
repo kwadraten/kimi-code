@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'forks from an earlier reply: the fork has the conversation up to that reply, and the source keeps everything',
-  { onlyOn: ['desktop', 'web'], reason: 'Only the windows have a fork button under each reply; the terminal UI and an ACP editor fork a session as a whole.' },
+  { onlyOn: ['web'], reason: 'Only the windows have a fork button under each reply; the terminal UI and an ACP editor fork a session as a whole.' },
   async ({ product, model }) => {
     const trip = 'Plan the trip.';
     const hotel = 'Book the hotel.';

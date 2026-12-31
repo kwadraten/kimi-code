@@ -19,13 +19,13 @@ ACP 上编辑器在一个回合里只能发一个 `session/prompt`，所以排�
 | `stop-while-the-prompt-hook-runs-drops-the-prompt` | 发出提示后 `UserPromptSubmit` hook 还在跑时立即停止：提示被取消、不发给模型，下一条提示照常回答 | #5587（并入 #5831） | 契约：被停的提示不进任何模型请求，hook 子进程随取消结束 |
 | `stop-in-hook-then-steer-and-restart` | 在 `UserPromptSubmit` hook 运行期停止并撤回首问后，下一问中途插话再重启：被撤回的提示不进任何请求，插话中断旧流，未输出的尾文在重启前后和模型历史中都不出现 | #5831（477 C09b / C11b） | 契约：撤回回合复用编号、插话只进当前回合；ACP 排除是协议不支持插话 |
 | `blocked-first-prompt-allows-follow-up` | 首句被钩子拒绝后，在同一终端直接改问另一条问题 | 守 #5337 至 #6454 之间的终端回归 | 契约：显示本次拒绝原因，首句不触发模型，下一问只送达一次并显示回复。只跑 TUI，覆盖终端撤下回显后的本地提交与排队。 |
-| `blocked-prompt-allows-compact-and-stays-out-of-requests` | 一轮正常对话后提示被 `UserPromptSubmit` hook 拦截：手动压缩不报忙，被拦的提示和拦截原因都不进压缩请求和下一问，下一问正常回答 | #5831（守 #5241 / #5518）；refact-533 改为被拦提示只记结局 | 契约：被拦提示的正文和拦截原因不进上下文，压缩只带拦截之前的对话。refact-533 过渡期被拦提示不显示用户消息，`send()` 看不到提示送达，TUI、Desktop、Web 排除；被拦提示的交互提交恢复用户消息后放开全部面 |
+| `blocked-prompt-allows-compact-and-stays-out-of-requests` | 一轮正常对话后提示被 `UserPromptSubmit` hook 拦截：手动压缩不报忙，被拦的提示和拦截原因都不进压缩请求和下一问，下一问正常回答 | #5831（守 #5241 / #5518）；refact-533 改为被拦提示只记结局 | 契约：被拦提示的正文和拦截原因不进上下文，压缩只带拦截之前的对话。refact-533 过渡期被拦提示不显示用户消息，`send()` 看不到提示送达，TUI、Web 排除；被拦提示的交互提交恢复用户消息后放开全部面 |
 | `ctrl-c-clears-the-draft-before-it-stops-the-turn` | 回合进行中，输入框里有草稿时按 Ctrl+C 只清草稿，回合继续；再按一次才停止，草稿不会发给模型 | #6818 | 契约：第一次 Ctrl+C 不打断回合。只在 TUI 上跑，Ctrl+C 是终端的按键 |
 | `queued-message-is-taken-back-and-edited` | 用户按上键取回最后一条排队消息，补几个字再排队；回合结束后按新内容只发一次，前面排队的消息不受影响 | #6818 | 契约：旧内容不发、新内容只发一次、顺序不变。只在 TUI 上跑，上键取回是终端的操作 |
 | `message-typed-during-compaction-is-answered-from-the-summary` | 用户手动压缩上下文，没等压缩完就打了下一条。那条消息先排着，压缩完只发一次，模型从摘要接着答；重启后还在 | #5948、#6042 | 契约：压缩没完不发请求，压缩完按摘要发一次。界面自己排队的逻辑由各自的单测守，这里守界面、队列和压缩接在一起的那一段 |
 | `queued-messages-run-in-order` | 回合中排队的两条消息，在回合结束后按顺序各作为一个新回合发出 | #5373 | 契约：顺序和「各一回合」 |
-| `skill-picked-during-a-turn-runs-with-its-arguments` | 回合进行中用户把技能排进队列，从菜单选或手打整句命令都算，回合结束后模型收到技能正文，参数按用户打的填入 | #7227：Web 和 Desktop 忙的时候选的技能只当普通文字发出，手打命令按排队键没有反应 | 契约：忙不忙，技能都要激活。从模型收到的请求里取正文；ACP 没有队列 |
-| `skill-queued-during-a-turn-comes-back-on-undo` | 从队列里跑完的技能，撤销后回到输入框，重发结果不变；菜单选的和手打命令带附件的各一次 | #7227：修之前只带一个技能的消息不能撤销重发 | 契约：队列里和对话里都看得出是技能。只在 Desktop 和 Web 跑，终端发的是整句命令 |
+| `skill-picked-during-a-turn-runs-with-its-arguments` | 回合进行中用户把技能排进队列，从菜单选或手打整句命令都算，回合结束后模型收到技能正文，参数按用户打的填入 | #7227：Web 忙的时候选的技能只当普通文字发出，手打命令按排队键没有反应 | 契约：忙不忙，技能都要激活。从模型收到的请求里取正文；ACP 没有队列 |
+| `skill-queued-during-a-turn-comes-back-on-undo` | 从队列里跑完的技能，撤销后回到输入框，重发结果不变；菜单选的和手打命令带附件的各一次 | #7227：修之前只带一个技能的消息不能撤销重发 | 契约：队列里和对话里都看得出是技能。只在 Web 跑，终端发的是整句命令 |
 | `skill-queued-during-a-turn-survives-a-page-refresh` | 排队时选的技能，刷新页面后还在队列里、看得出是技能，回合结束后模型收到技能正文和参数 | #7227 | 契约：队列存在服务端，刷新不丢技能和参数。只有 Web 能在回合进行中刷新页面 |
 | `command-that-cannot-be-queued-stays-in-the-input` | 回合进行中打错名字的技能命令按排队键：不进队列，字留在输入框里，界面说明没有这个技能 | #7227：以前按排队键没有任何反应，用户不知道消息没发出 | 契约：不能排队的输入要有提示，不能丢字。提示文字是界面文案，改文案时一起改 |
 | `queued-message-can-steer-after-a-page-refresh` | Web 回复中排队一条消息，刷新页面再将它转为插话。原请求中止，插话生效，追问时不能再执行一遍 | 延伸 #6042 的队列恢复与 #5623 的插话 | 契约。刷新时服务进程保持运行。按消息在界面和模型历史里的出现次数检查 |
@@ -34,8 +34,8 @@ ACP 上编辑器在一个回合里只能发一个 `session/prompt`，所以排�
 | `image-steered-while-offline-comes-back-to-the-input` | 回合进行中断网时插话并带一张图，文字和图片一起回到输入框；网络恢复后再发，模型收到文字和这一张图 | #6847 的审查，插话失败后只有图片丢了没有测试发现 | 契约：没发出去的附件不能丢。只在 Web 上跑：其他面和回合之间没有会断的网络 |
 | `image-added-during-a-turn-reaches-the-model` | 回合进行中粘贴图片再发：回复输出时插话、命令运行时先插文字再插图、目标运行时排队，三种情况下模型都收到图片 | 守 #2593 带来的 bug：插话的图片算在当前回合名下，回合一结束就删，模型只收到「图片已省略」 | 契约：从模型收到的请求里数图片。只在 TUI 上跑；Windows 用真剪贴板，只在 GitHub 的临时机器上跑 |
 | `steer-reaches-the-running-turn` | 模型输出时插话：这次请求被中止，带着插话重发；命令运行时插话：不中止，插话排在工具结果后面随下一次请求送出 | #5373 | 契约：两种时机的处理方式。插话早到、晚到两种时序都合法，剧本两种都接受 |
-| `steered-message-stays-visible-while-its-prompt-hook-runs` | 配了 `UserPromptSubmit` hook 时插话：hook 没放行前，消息一直看得见，模型收不到；放行后插话进入正在跑的回合 | #7014 之后 Desktop 和 Web 上消息会从对话里消失，直到 hook 结束 | 契约。hook 等工作区里的文件，由场景决定何时放行 |
-| `steered-message-refused-by-its-prompt-hook-waits-in-the-queue` | 配了 `UserPromptSubmit` hook 时插话，hook 拒绝：消息回到排队区，不打断正在输出的回复；消息不送给模型，下一问照常 | #7014 之后 hook 能拦下插话；消息在 hook 运行时留在对话里，被拒绝后要能回到排队区 | 契约。终端把被拒绝的消息留在对话里并写明原因，所以只跑 Desktop 和 Web |
+| `steered-message-stays-visible-while-its-prompt-hook-runs` | 配了 `UserPromptSubmit` hook 时插话：hook 没放行前，消息一直看得见，模型收不到；放行后插话进入正在跑的回合 | #7014 之后 Web 上消息会从对话里消失，直到 hook 结束 | 契约。hook 等工作区里的文件，由场景决定何时放行 |
+| `steered-message-refused-by-its-prompt-hook-waits-in-the-queue` | 配了 `UserPromptSubmit` hook 时插话，hook 拒绝：消息回到排队区，不打断正在输出的回复；消息不送给模型，下一问照常 | #7014 之后 hook 能拦下插话；消息在 hook 运行时留在对话里，被拒绝后要能回到排队区 | 契约。终端把被拒绝的消息留在对话里并写明原因，所以只跑 Web |
 | `steered-message-survives-a-page-refresh-while-its-prompt-hook-runs` | 同上，hook 没放行时刷新 Web 页面，消息仍在对话里 | #7014 之后排队列表不说明消息正在等 hook，刷新后只能回到排队区 | 契约。只有 Web 能在同一个服务进程继续生成时刷新页面 |
 | `steer-twice-while-thinking` | 模型思考时连续插话两次，每条提示和最终回复都只出现一次，重启后也是 | #5423，迁自 P0 journey | 契约：恰好一次。被中止的思考不进上下文是现状 |
 | `steered-message-ends-a-wait-for-a-background-command` | 等后台命令（TaskOutput 带正数 `timeout`）时排队的消息先留在队列里；改成插话后结束等待，命令继续在后台跑，完成后再通知 | #5623 | 契约。`WaitFor` 已合并进 `TaskOutput`，默认常驻可用 |

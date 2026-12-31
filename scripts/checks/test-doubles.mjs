@@ -99,11 +99,6 @@ const LISTENER_ALIAS = /\bcreateServer\s*(?:as\s+|:\s*)(\w+)(?=[^{}]*\}\s*(?:fro
 const AUTOMATED_TEST = /(?:^|\/)(?:test|tests|testing|__tests__|__mocks__|fixtures)\/|\.(?:test|spec|integration|e2e)\./;
 const DOWNLOAD_RESPONSE = /\bnew\s+Response\(\s*(?:bytes|(?:\w+\.)?buffer|zipBuffer|archive\.bytes|new Uint8Array\(|new TextEncoder\(\)\.encode\()/g;
 const CAPABILITY_CDN = /cdn\.kimi\.com\/(?:webbridge|kimi-computer-use)\//;
-const STATIC_PAGE_RUNNERS = new Set([
-  'apps/desktop/tests/perf/history-window/run.cjs',
-  'apps/desktop/tests/perf/layout-jitter/run.cjs',
-  'apps/desktop/tests/smoke/screenshot-presentation.cjs',
-]);
 const PLUGIN_MARKETPLACE_REPLY = /(?:new Response\(\s*JSON\.stringify\(|Response\.json\(|\.end\(\s*JSON\.stringify\()\s*(?:\{\s*plugins\b|(?:catalog|marketplace)\w*\b)/g;
 const PROXY_TUNNEL_REPLY = /\b200 Connection Established\b/gi;
 const MODELS_DEV_UPSTREAM_HOOK = /\bsetModelsDevUpstreamForTest\(/;
@@ -201,7 +196,7 @@ export const LEGACY_DOUBLES = [
   {
     id: 'http-test-service',
     instead: 'use the corresponding @moonshot-ai/testkit service, or startHttpFixture() for raw HTTP protocol samples',
-    applies: (file) => AUTOMATED_TEST.test(file) && !STATIC_PAGE_RUNNERS.has(file) && !PROXY_CLIENT_PROTOCOL_TESTS.has(file)
+    applies: (file) => AUTOMATED_TEST.test(file) && !PROXY_CLIENT_PROTOCOL_TESTS.has(file)
       && !REMOTE_CONTROL_CLIENT_PROTOCOL_TESTS.has(file),
     count: (text) => {
       if (!LOCAL_SERVICE.test(text)) return 0;

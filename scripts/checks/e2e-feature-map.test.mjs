@@ -72,15 +72,15 @@ const repo = {
     "server.command('kill');",
   ),
   [VERBS_FILE]: lines(
-    "export const SURFACES = ['tui', 'acp', 'desktop', 'web'] as const;",
+    "export const SURFACES = ['tui', 'acp', 'web'] as const;",
     'export const VERBS = {',
     '  send: { on: SURFACES, checksInterface: false },',
     '  switchModel: {',
-    "    on: ['tui', 'desktop', 'web'],",
+    "    on: ['tui', 'web'],",
     "    absentBecause: { acp: 'An editor only picks among the models the agent offers.' },",
     '    checksInterface: false,',
     '  },',
-    "  pinSession: { on: ['desktop', 'web'], checksInterface: false },",
+    "  pinSession: { on: ['web'], checksInterface: false },",
     ...[...GENERIC_VERBS].filter((verb) => verb !== 'send').map((verb) => `  ${verb}: { on: SURFACES, checksInterface: true },`),
     '};',
   ),
@@ -147,7 +147,7 @@ function validMap() {
     features: [
       feature('T01', { surfaces: ['tui', 'cli'], sources: ['tui-command:model', 'cli:--model', 'verb:switchModel'], tests: ['apps/kimi-code/test/model.test.ts'] }),
       feature('T02', {
-        surfaces: ['tui', 'desktop', 'web', 'acp', 'cli', 'kap'],
+        surfaces: ['tui', 'web', 'acp', 'cli', 'kap'],
         sources: [...ALL_ENTRIES.filter((key) => key !== 'tui-command:model' && !key.startsWith('flag:')), 'verb:pinSession', 'setup:mcp', 'setup:config.providers', 'lane:compaction', 'request:failed'],
       }),
       feature('X01', { sources: ['flag:tower'], flag: 'tower', risk: 'P2' }),
@@ -244,11 +244,11 @@ await test('reports editor calls, a CLI or a verb table it cannot find instead o
 
 await test('reads the surfaces each E2E verb runs on from the verb table', () => {
   const verbs = verbSurfaces(repo[VERBS_FILE]);
-  assert.deepEqual(verbs.get('send'), ['tui', 'acp', 'desktop', 'web']);
-  assert.deepEqual(verbs.get('switchModel'), ['tui', 'desktop', 'web']);
-  assert.deepEqual(verbs.get('pinSession'), ['desktop', 'web']);
+  assert.deepEqual(verbs.get('send'), ['tui', 'acp', 'web']);
+  assert.deepEqual(verbs.get('switchModel'), ['tui', 'web']);
+  assert.deepEqual(verbs.get('pinSession'), ['web']);
   assert.equal(verbs.size, GENERIC_VERBS.size + 2);
-  assert.equal(verbSurfaces(repo[VERBS_FILE].replace("on: ['desktop', 'web']", 'on: APP_SURFACES')).get('pinSession'), undefined);
+  assert.equal(verbSurfaces(repo[VERBS_FILE].replace("on: ['web']", 'on: APP_SURFACES')).get('pinSession'), undefined);
   assert.equal(verbSurfaces(repo[VERBS_FILE].replace(/export const SURFACES.*\n/, '')), undefined);
   assert.equal(verbSurfaces(undefined), undefined);
 });
@@ -308,12 +308,16 @@ await test('checks each word of a cli: source against what the CLI defines, hidd
 await test('requires a feature to list the surface each of its entry points belongs to', () => {
   const map = validMap();
   map.features[0].feature.surfaces = ['tui'];
-  map.features[1].feature.surfaces = ['tui', 'desktop', 'acp', 'cli'];
+  map.features[1].feature.surfaces = ['tui', 'acp', 'cli'];
   assert.deepEqual(problemsOf(map), [
     'T01: source cli:--model is an entry point of cli, but surfaces lists tui',
-    'T02: source kap:GET /api/v1/sessions is an entry point of kap, but surfaces lists tui, desktop, acp, cli',
-    'T02: source kap:HEAD /api/v1/hosts/{id}/proxy is an entry point of kap, but surfaces lists tui, desktop, acp, cli',
-    'T02: source kap-ws:pong is an entry point of kap, but surfaces lists tui, desktop, acp, cli',
+    'T02: source app-command:new is an entry point of web, but surfaces lists tui, acp, cli',
+    'T02: source app-command:compact is an entry point of web, but surfaces lists tui, acp, cli',
+    'T02: source settings-tab:general is an entry point of web, but surfaces lists tui, acp, cli',
+    'T02: source kap:GET /api/v1/sessions is an entry point of kap, but surfaces lists tui, acp, cli',
+    'T02: source kap:HEAD /api/v1/hosts/{id}/proxy is an entry point of kap, but surfaces lists tui, acp, cli',
+    'T02: source kap-ws:pong is an entry point of kap, but surfaces lists tui, acp, cli',
+    'T02: source verb:pinSession names a verb that runs on web, but surfaces lists tui, acp, cli; name a verb that runs on one of them (cli features run on tui and print in E2E)',
   ]);
 });
 
@@ -321,13 +325,13 @@ await test('checks verb: sources against the E2E verbs and the surfaces each ver
   const map = validMap();
   map.features[0].feature.sources = ['tui-command:model', 'cli:--model', 'verb:switchModel', 'verb:pinSession', 'verb:flyAway'];
   assert.deepEqual(problemsOf(map), [
-    'T01: source verb:pinSession names a verb that runs on desktop, web, but surfaces lists tui, cli; name a verb that runs on one of them (cli features run on tui and print in E2E)',
+    'T01: source verb:pinSession names a verb that runs on web, but surfaces lists tui, cli; name a verb that runs on one of them (cli features run on tui and print in E2E)',
     `T01: source verb:flyAway is not a verb in ${VERBS_FILE}; verb sources name the E2E verbs that exercise the feature`,
   ]);
   map.features[0].feature.sources = ['tui-command:model', 'cli:--model', 'verb:switchModel', 'verb:pinSession'];
   map.features[0].feature.surfaces = ['tui', 'cli', 'web'];
   assert.deepEqual(problemsOf(map), []);
-  const unread = { ...repo, [VERBS_FILE]: repo[VERBS_FILE].replace("on: ['desktop', 'web']", 'on: APP_SURFACES') };
+  const unread = { ...repo, [VERBS_FILE]: repo[VERBS_FILE].replace("on: ['web']", 'on: APP_SURFACES') };
   assert.deepEqual(problemsOf(map, PROJECTS, unread), [
     `T01: cannot read the surfaces of the verb pinSession in ${VERBS_FILE}; its on must be SURFACES or a list of surface names`,
     `T02: cannot read the surfaces of the verb pinSession in ${VERBS_FILE}; its on must be SURFACES or a list of surface names`,
@@ -396,7 +400,7 @@ await test('checks that journeys name indexed golden scenarios and say how each 
     { dimension: 'two-clients', gap: '没有', notApplicable: '只有一个客户端' },
   ];
   assert.deepEqual(problemsOf(map), [
-    'tests/e2e/feature-map/journeys.json: J1: surfaces: kap is not one of tui, desktop, web, acp',
+    'tests/e2e/feature-map/journeys.json: J1: surfaces: kap is not one of tui, web, acp',
     'tests/e2e/feature-map/journeys.json: J1: golden scenario conversation/missing.spec.ts is not in tests/e2e/feature-map/scenarios.json',
     'tests/e2e/feature-map/journeys.json: J1: dimension restart needs scenarios, a gap, notApplicable, or lowerLayer',
     'tests/e2e/feature-map/journeys.json: J1: dimension must be one of old-session, restart, mid-turn-event, cancel-undo-compact, two-clients, windows-text, bad-config',
@@ -485,13 +489,13 @@ await test('reads the stages and capabilities lists and names the one a capabili
 
 await test('puts every feature users reach outside an experimental flag in exactly one capability', () => {
   const map = validMap();
-  map.features.push(feature('K01', { surfaces: ['kap'] }), feature('T03', { surfaces: ['desktop', 'kap'] }));
+  map.features.push(feature('K01', { surfaces: ['kap'] }), feature('T03', { surfaces: ['web', 'kap'] }));
   map.capabilities[0].features = ['T01', 'T02', 'X01', 'K01', 'T09', 'T01'];
   const file = 'tests/e2e/feature-map/capabilities.json';
   assert.deepEqual(problemsOf(map), [
     `${file}: switch-model: features lists the same value twice`,
     `${file}: switch-model: feature X01 is behind the experimental flag tower; add it once the flag is removed`,
-    `${file}: switch-model: feature K01 is only reachable over KAP; capabilities group what users do in tui, desktop, web, acp, cli`,
+    `${file}: switch-model: feature K01 is only reachable over KAP; capabilities group what users do in tui, web, acp, cli`,
     `${file}: switch-model: feature T09 is not in tests/e2e/feature-map/features`,
     `${file}: first-reply: feature T02 is already in switch-model; a feature belongs to one capability`,
     `T03 (功能 T03) is in no capability: add its id to the capability in ${file} that it belongs to, or add a capability for it`,
@@ -523,7 +527,7 @@ await test('reads each Playwright project and the surface it runs on from the co
   const config = lines(
     '  projects: [',
     "    { name: 'tui', testMatch: [...SCENARIOS, 'surfaces/tui-*.spec.ts'], use: { surface: 'tui' } },",
-    "    { name: 'desktop', use: { surface: 'desktop' }, workers: process.env['E2E_HEADED'] === '1' ? 1 : 2 },",
+    "    { name: 'web', use: { surface: 'web' }, workers: process.env['E2E_HEADED'] === '1' ? 1 : 2 },",
     "    { name: 'web-insecure', testMatch: INSECURE_ORIGIN_SMOKE, use: { surface: 'web', variant: 'insecure-origin' } },",
     '  ],',
   );
@@ -531,7 +535,7 @@ await test('reads each Playwright project and the surface it runs on from the co
     playwrightProjects(config),
     new Map([
       ['tui', 'tui'],
-      ['desktop', 'desktop'],
+      ['web', 'web'],
       ['web-insecure', 'web'],
     ]),
   );

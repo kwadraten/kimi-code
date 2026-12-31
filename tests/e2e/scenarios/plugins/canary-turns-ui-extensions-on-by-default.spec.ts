@@ -5,7 +5,7 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'keeps UI extensions on in a canary build nobody configured, and holds a conversation with them on, also after a restart',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'UI extensions draw pages and panels in the app window; the terminal UI and an editor over ACP have no place for them.',
     releaseChannel: 'canary',
   },

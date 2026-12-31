@@ -5,7 +5,7 @@ import { expect, referencedSession, scenario } from '../../support/scenario';
 scenario(
   'follows references in opposite directions and checks each model target against the opened conversation',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'The graphical composer can paste a session link and the user can follow it from the transcript.',
     clipboard: true,
     config: { extra: { experimental: { cli: { session_mentions: true }, desktop: { session_mentions: true } } } },

@@ -5,7 +5,7 @@ import { scenario } from '../../support/scenario';
 scenario(
   'finds a file in a folder that is still closed by a few letters of its name, and then another one',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'Only the windows have a file tree with a search.',
     workspace: { 'packages/core/src/parseHeader.ts': 'export const header = 1;\n', 'packages/core/src/parseBody.ts': 'export const body = 2;\n', 'readme.txt': 'Start here.\n' },
   },

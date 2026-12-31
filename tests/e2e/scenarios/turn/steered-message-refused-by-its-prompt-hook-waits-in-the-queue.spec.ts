@@ -18,7 +18,7 @@ if (JSON.parse(fs.readFileSync(0, 'utf8')).is_steer) {
 scenario(
   'moves a steered message to the queue when its UserPromptSubmit hook refuses it, without interrupting the reply or giving it to the model',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'The terminal UI keeps the refused message in the conversation and shows the reason under it.',
     workspace: { 'check.cjs': HOOK },
     config: { hooks: [{ event: 'UserPromptSubmit', command: 'node check.cjs', timeout: 120 }] },

@@ -81,15 +81,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
-      - name: Save the Desktop renderer for the tested release commit
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
-        uses: actions/upload-artifact@v7
-        with:
-          name: desktop-renderer-${{ github.sha }}
-          path: apps/desktop/desktop-dist/
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
 
   test:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
@@ -211,20 +202,12 @@ jobs:
       - name: Check npm command resolution and installation evidence
         if: ${{ !cancelled() }}
         run: node --test scripts/release-smoke/install-path.test.mjs
-      - name: Validate changed desktop update notes
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push') }}
-        env:
-          NOTES_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [[ "$NOTES_BASE" =~ ^0+$ ]]; then NOTES_BASE="$(git hash-object -t tree -w --stdin </dev/null)"; fi
-          git cat-file -e "$NOTES_BASE" || git fetch --no-tags --depth=1 origin "$NOTES_BASE"
-          node scripts/check-desktop-release-notes.mjs --since "$NOTES_BASE"
       - name: Test top-level scripts and release workflows
         if: ${{ !cancelled() }}
         run: node --test 'scripts/*.test.mjs'
       - name: Release artifact smoke tests
         if: ${{ !cancelled() }}
-        run: node --test scripts/release-smoke/cli.test.mjs scripts/release-smoke/cli-archive.test.mjs scripts/release-smoke/desktop.test.mjs scripts/release-smoke/metrics.test.mjs scripts/release-smoke/vscode.test.mjs
+        run: node --test scripts/release-smoke/cli.test.mjs scripts/release-smoke/cli-archive.test.mjs scripts/release-smoke/metrics.test.mjs scripts/release-smoke/vscode.test.mjs
       - run: pnpm run sherif
         if: ${{ !cancelled() }}
 
@@ -265,7 +248,7 @@ jobs:
             printf 'Type errors in %s\n' "${failed[@]}"
             exit 1
           fi
-      - name: Typecheck desktop
+      - name: Typecheck the Web interface
         if: ${{ !cancelled() }}
         run: pnpm --filter kimi-code-app run typecheck
       - name: Typecheck VS Code extension

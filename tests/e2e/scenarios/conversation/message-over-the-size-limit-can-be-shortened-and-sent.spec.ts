@@ -6,7 +6,7 @@ const LOG = 'The route follows the north bank. '.repeat(9_000);
 
 scenario(
   'says that a message is over the size limit and keeps its text, so the user can shorten it and send it',
-  { onlyOn: ['web', 'desktop'], reason: 'Only the graphical clients send a message to the server as one request with a size limit.', clipboard: true },
+  { onlyOn: ['web'], reason: 'Only the graphical clients send a message to the server as one request with a size limit.', clipboard: true },
   async ({ product, model }) => {
     model.script(say('Read the shorter log.'));
     await product.submitPastes(LOG, 10);

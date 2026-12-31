@@ -36,7 +36,7 @@ await test('the nightly reader accepts every declared interaction timing', t => 
 await test('checks prediction and screenshot timing on builds that default to prediction', () => {
   const jobs = interactionJobs(0, 'all');
   const enabled = jobs.filter(job => job.files.split(' ').includes('submit'));
-  assert.deepEqual(enabled.map(job => job.name), ['daily', 'desktop', 'windows']);
+  assert.deepEqual(enabled.map(job => job.name), ['daily', 'windows']);
   assert.deepEqual(jobs.filter(job => job.submitReference), enabled);
   assert.deepEqual(new Set(enabled.map(job => job.submitReference)), new Set(['39d41cb5d02ed2e7d9297ba7da98bd97865019dd']));
   assert.deepEqual(indicators.submit, ['text', 'preview', 'image_echo', 'image_dispatch', 'image_total', 'input',
@@ -56,9 +56,9 @@ function submission(profile, platform) {
   return { source: 'perf', platform, commit: 'today', metrics: [...timings, ...costs] };
 }
 
-await test('times conversation and file switches every day and on both rotating platforms', () => {
+await test('times conversation and file switches every day and in the Windows rotation', () => {
   const jobs = interactionJobs(0, 'all').filter(job => job.files.split(' ').includes('handoff'));
-  assert.deepEqual(jobs.map(job => job.name), ['daily', 'desktop', 'windows']);
+  assert.deepEqual(jobs.map(job => job.name), ['daily', 'windows']);
 });
 
 await test('updates only the Windows request comparison when subagents gain an environment message', () => {
@@ -69,7 +69,7 @@ await test('updates only the Windows request comparison when subagents gain an e
   assert.deepEqual(jobs.filter(job => job.costReference).map(job => job.name), ['windows']);
   assert.deepEqual(new Set(jobs.filter(job => job !== windows).map(job => job.reference)),
     new Set(['fba05fe11870560d3235453eb4bd5e4d0d66ae06']));
-  assert.deepEqual(interactionJobs(3).find(job => job.name === 'windows'), windows);
+  assert.deepEqual(interactionJobs(2).find(job => job.name === 'windows'), windows);
   assert.deepEqual(interactionJobs(0, 'windows'), [windows]);
 });
 
@@ -80,7 +80,6 @@ await test('passes each reference build to the right comparison', () => {
   const timing = build('reference');
   const cost = build('costReference');
   const submit = build('submitReference');
-  assert.equal(submit.with.desktop, '${{ matrix.desktop }}');
   assert.equal(new Set([timing, cost, submit].map(step => step.with.directory)).size, 3);
   const env = steps.find(step => step.env?.PERF_MODE === 'compare').env;
   assert.notEqual(timing.with.directory, cost.with.directory);
@@ -138,15 +137,15 @@ await test('rejects mixed Windows comparisons and invalid cost measurements even
   assert.throws(verify, /cost/);
 });
 
-await test('measures the first prompt and the ability to type again on daily Web, Windows Web and Desktop', () => {
+await test('measures the first prompt and the ability to type again on daily Web and Windows Web', () => {
   const jobs = interactionJobs(0, 'all').filter(job => job.files.split(' ').includes('first'));
-  assert.deepEqual(jobs.map(job => job.name).toSorted((a, b) => a.localeCompare(b)), ['daily', 'desktop', 'windows']);
+  assert.deepEqual(jobs.map(job => job.name).toSorted((a, b) => a.localeCompare(b)), ['daily', 'windows']);
   assert.deepEqual(indicators.first, ['echo', 'editable', 'draft', 'dispatch']);
 });
 
-await test('checks the coding task on everyday Web and in the desktop rotation', () => {
+await test('checks the coding task on everyday Web', () => {
   const jobs = interactionJobs(0, 'all').filter(job => job.files.split(' ').includes('coding'));
-  assert.deepEqual(jobs.map(job => job.name).toSorted((a, b) => a.localeCompare(b)), ['daily', 'desktop']);
+  assert.deepEqual(jobs.map(job => job.name).toSorted((a, b) => a.localeCompare(b)), ['daily']);
   assert.deepEqual(indicators.coding, ['compose', 'mention', 'sent', 'dispatch', 'review', 'approve', 'changes', 'diff', 'resume', 'total']);
 });
 

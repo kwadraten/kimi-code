@@ -4,7 +4,7 @@ import { expect, selfTest, type ScenarioContext } from '../support/scenario';
 
 const ask = { extra: { permission: { ask: [{ pattern: 'Write' }] } } };
 
-async function pendingWrite({ product, model, workspace }: ScenarioContext<'desktop' | 'web'>) {
+async function pendingWrite({ product, model, workspace }: ScenarioContext<'web'>) {
   model.script(write({ path: 'notes.txt', content: 'new\n' }), say('Request handled.'));
   await product.newWorktreeSession();
   await product.send('Save the notes.');

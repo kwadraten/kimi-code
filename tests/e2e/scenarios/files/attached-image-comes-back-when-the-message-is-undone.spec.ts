@@ -17,7 +17,7 @@ function pictures(model: FakeModel, request: ModelRequest | undefined): readonly
 scenario(
   'puts the image back in the input together with the text when the user undoes a message, and sends both again',
   {
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'Only these windows list attached images above the message input; the terminal UI keeps a placeholder in the text, and an ACP editor keeps its own input.',
     workspace: { 'shots/dot.png': DOT },
     provider: { capabilities: ['image_in'] },

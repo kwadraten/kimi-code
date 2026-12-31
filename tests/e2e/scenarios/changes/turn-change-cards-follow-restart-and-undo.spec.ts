@@ -15,8 +15,8 @@ const SECOND_CHANGES = { 'legacy.txt': { removed: ['one', 'two', 'three'] } };
 scenario(
   'lists the files each turn changed under its reply with their changed lines, keeps them after a restart, and drops the card of a turn the user undoes while its changes stay on disk',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web put a card of the files a turn changed under its reply; the terminal UI and an ACP editor show each edit on its own tool call.',
+    onlyOn: ['web'],
+    reason: 'Only Web puts a card of the files a turn changed under its reply; the terminal UI and an ACP editor show each edit on its own tool call.',
     workspace: { 'README.md': README, 'legacy.txt': 'one\ntwo\nthree\n' },
   },
   async ({ product, model, workspace }) => {

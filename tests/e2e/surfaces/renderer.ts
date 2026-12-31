@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { basename, isAbsolute, join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { usingClipboard } from './clipboard';
 import { dropFile } from './drop-file';
@@ -49,8 +49,6 @@ import {
   type WaitExpectation,
   type WaitOutcome,
   type TaskStatus,
-  type TerminalCloseAnswer,
-  type PageDialogAnswerer, type SitePermissionSetting,
   type TodoItem,
   type ApprovalToolName,
   type ApproveOptions,
@@ -90,7 +88,6 @@ import {
 import { mismatch, observe, ObservedMismatch, sameRows } from './observation';
 import { MissingPlugin, PLUGIN_ROW, PLUGIN_ROW_NAME, readPlugins, type PluginView } from './plugin-list';
 import { press, reach } from './reach';
-import { terminalPrompt, waitForTerminalEcho } from './terminal-echo';
 import { visibleTexts } from './visible-text';
 import { type SessionRowReading, type SessionTarget, waitForSessionBadge, waitForSessionTitles, waitForSidebarSessions } from './session-list';
 
@@ -344,26 +341,9 @@ const PROVIDER_SWITCH = 'Provider';
 const PROVIDER_FLYOUT = '[role="menu"] [role="menu"]';
 const MODEL_SUFFIX = ' · ';
 const CLOSE_SETTINGS = 'Close (Esc)';
-const BROWSER_SETTINGS = 'Browser';
-const AGENT_BROWSER_CONTROL = 'Let agents control the built-in browser';
-const TERMINAL_PANEL = 'Terminal';
-const OPEN_TERMINAL = 'Open terminal';
-const NEW_TERMINAL = 'New terminal';
-const CLOSE_TERMINAL = 'Close terminal';
-const CLOSE_RUNNING_TERMINALS = 'Close running terminals?';
-const TERMINAL_CLOSE_CHOICES: { readonly [A in TerminalCloseAnswer]: string } = { cancel: 'Cancel', terminate: 'Terminate and close' };
 const ADD_TO_CHAT = 'Add to chat';
 const COMMENT = 'Comment';
 const SWITCH_PROJECT = 'Switch project';
-const BROWSER_OVERLAY = 'app://renderer/browser-overlay.html';
-const BROWSER_REGION = 'Browser';
-const SITE_INFORMATION = 'Site information';
-const DELETE_SITE_DATA = 'Delete site data';
-const DELETE_SITE_DATA_QUESTION = 'Delete cookies and local data for';
-const AGENT_MARK = /^Agent /;
-const ABOUT_SETTINGS = 'About';
-const TERMINAL_SCREEN_READER = 'Terminal screen reader support';
-const TERMINAL_SCREEN = '.terminal-host:visible';
 const PLAN_PLACEHOLDER = 'What should the agent plan for?';
 const ADD_MENU = 'Add';
 const PLAN_ITEM = /^Plan/;
@@ -387,9 +367,6 @@ const PLUGIN_PERMISSIONS = 'Grant plugin permissions';
 const AUTHORIZE_PLUGIN = 'Authorize & install';
 const UI_EXTENSIONS = 'UI extensions';
 const LAB_SETTINGS = 'Lab';
-const DESKTOP_PAGE = 'app://';
-const DEBUG_PILL = '.dbg-pill';
-const DEBUG_MENU = '.dbg-menu';
 const GOAL_ITEM = /^Goal\b/;
 const GOAL_PLACEHOLDER = 'What should the agent achieve?';
 const GOAL_START_DIALOG = 'Start goal?';
@@ -771,7 +748,7 @@ interface BackgroundReports {
   readonly unreported: number;
 }
 
-export class RendererSurface implements Omit<DriverActionsOn<'desktop' | 'web'>, 'stopServer' | 'startServer'> {
+export class RendererSurface implements Omit<DriverActionsOn<'web'>, 'stopServer' | 'startServer' | 'resize' | 'reloadPage' | 'holdServerMessages' | 'releaseServerMessages'> {
   private readonly page: Page;
   private readonly workspace: string;
   private readonly menus: MenuPage;
@@ -780,7 +757,6 @@ export class RendererSurface implements Omit<DriverActionsOn<'desktop' | 'web'>,
   private steered: string[] = [];
   private retriesFrom = 0;
   private inUse: { readonly text: string; readonly before: number } | undefined;
-  private terminalReadable = false;
   private reports: BackgroundReports | undefined;
   private continuation: {
     readonly session: string | undefined;
@@ -814,7 +790,7 @@ export class RendererSurface implements Omit<DriverActionsOn<'desktop' | 'web'>,
   }
 
   private get browser(): RendererBrowser {
-    if (this.opener === undefined) throw new Error('This window opens no pages in a browser of its own: only the main window of Desktop or Web authorizes MCP servers.');
+    if (this.opener === undefined) throw new Error('This window opens no pages in a browser of its own: only the main window of Web authorizes MCP servers.');
     return this.opener;
   }
 
@@ -1332,7 +1308,7 @@ export class RendererSurface implements Omit<DriverActionsOn<'desktop' | 'web'>,
     await this.assertEmptyInput('steer()');
     if (await this.queueShown()) {
       throw new Error(
-        `steer() needs an empty queue: with messages queued, Ctrl+S on the terminal UI steers the whole queue into the turn along with this message, while Desktop and Web steer only this one. Let the queue run first.\n${await this.describe()}`,
+        `steer() needs an empty queue: with messages queued, Ctrl+S on the terminal UI steers the whole queue into the turn along with this message, while Web steers only this one. Let the queue run first.\n${await this.describe()}`,
       );
     }
     const latest = await this.latestUserPosition();
@@ -2215,7 +2191,7 @@ export class RendererSurface implements Omit<DriverActionsOn<'desktop' | 'web'>,
     const queued = await this.queuedTexts();
     if (queued.length !== 1) {
       throw new Error(
-        `steerQueued() needs exactly one message in the queue, but ${queued.length} wait there: with several queued, Ctrl+S on the terminal UI steers them all into the turn while Desktop and Web steer only the first.\n${await this.describe()}`,
+        `steerQueued() needs exactly one message in the queue, but ${queued.length} wait there: with several queued, Ctrl+S on the terminal UI steers them all into the turn while Web steers only the first.\n${await this.describe()}`,
       );
     }
     const text = queued[0] ?? '';
@@ -4363,221 +4339,6 @@ export class RendererSurface implements Omit<DriverActionsOn<'desktop' | 'web'>,
     this.recalled = undefined;
   }
 
-  async setAgentDownloadLimit(limit: string): Promise<void> {
-    const verb = 'setAgentDownloadLimit()';
-    const settings = await this.openSettings(verb, BROWSER_SETTINGS);
-    const control = settings.getByRole('combobox', { name: 'Agent download size limit', exact: true });
-    const selected = async () => (await control.innerText({ timeout: TIMEOUTS.wait })).trim() === limit;
-    if (await selected()) {
-      await this.closeSettings(verb, settings);
-      throw new Error(`${verb} the agent download limit is already ${limit}.`);
-    }
-    await this.press(verb, 'the agent download size limit', control);
-    await this.press(verb, `the ${limit} option`, this.page.getByRole('option', { name: limit, exact: true }));
-    await this.wait(`the agent download limit to show ${limit}`, async () => (await selected()) || undefined);
-    await this.closeSettings(verb, settings);
-  }
-
-  async setBrowserControl(enabled: boolean): Promise<void> {
-    const wanted = enabled ? 'on' : 'off';
-    const settings = await this.openSettings('setBrowserControl()', BROWSER_SETTINGS);
-    const control = settings.getByRole('switch', { name: AGENT_BROWSER_CONTROL, exact: true });
-    const shown = async (): Promise<boolean | undefined> => {
-      const checked = await control.getAttribute('aria-checked', { timeout: TIMEOUTS.wait }).catch(() => null);
-      return checked === 'true' ? true : checked === 'false' ? false : undefined;
-    };
-    const current = await this.wait(`the ${JSON.stringify(AGENT_BROWSER_CONTROL)} switch to show its state`, shown);
-    const already = current === enabled;
-    if (!already) {
-      await this.press('setBrowserControl()', `the ${JSON.stringify(AGENT_BROWSER_CONTROL)} switch`, control);
-      await this.wait(`the ${JSON.stringify(AGENT_BROWSER_CONTROL)} switch to turn ${wanted}`, async () => ((await shown()) === enabled ? true : undefined));
-    }
-    await this.closeSettings('setBrowserControl()', settings);
-    if (already) throw new Error(`setBrowserControl() asked to turn agent control of the built-in browser ${wanted}, but it is already ${wanted}.\n${await this.describe()}`);
-  }
-
-  async takeOverBrowser(pages: () => readonly Page[]): Promise<void> {
-    const toolbar = await this.browserPrompt(pages, 'browser-control', 'toolbar', 'Agent is in control', 'takeOverBrowser(): the agent is not in control; no toolbar is shown');
-    await (await reach(toolbar.getByRole('button', { name: 'Take over', exact: true }))).click({ timeout: TIMEOUTS.wait });
-    await toolbar.waitFor({ state: 'hidden', timeout: TIMEOUTS.server });
-  }
-
-  async runInTerminal(command: string): Promise<void> {
-    const verb = 'runInTerminal()';
-    await this.openTerminal(verb);
-    let before: string[];
-    try {
-      before = await until('the shell in the terminal panel to show its prompt', async () => {
-        const lines = await this.terminalLines();
-        return terminalPrompt(lines) ? lines : undefined;
-      }, { timeoutMs: TIMEOUTS.server });
-    } catch (cause) {
-      if (!(cause instanceof WaitTimeoutError) || cause.cause !== undefined) throw cause;
-      const lines = await this.terminalLines();
-      if (terminalPrompt(lines) || !lines.some(Boolean)) throw cause;
-      const message = `${verb} found no shell prompt in the terminal panel, so a program may still be running there. The terminal shows:\n${lines.join('\n')}\n${await this.describe()}`;
-      throw Object.assign(new Error(message, { cause }), { lines });
-    }
-    await this.press(verb, 'the terminal screen', this.terminalPanel().locator(TERMINAL_SCREEN));
-    await this.page.keyboard.type(command);
-    await this.page.keyboard.press('Enter');
-    try {
-      await waitForTerminalEcho(command, before, async () =>
-        this.page.isClosed() ? 'closed' : this.terminalLines(), TIMEOUTS.server);
-    } catch (cause) {
-      throw new Error(`${reasonOf(cause)}\n${await this.describe()}`, { cause });
-    }
-  }
-
-  async expectTerminal(line: string): Promise<void> {
-    if (!(await this.terminalPanel().isVisible())) throw new Error(`expectTerminal() needs an open terminal panel, but the conversation shows none; run a command with runInTerminal() first.\n${await this.describe()}`);
-    try {
-      await until(`the terminal panel to show the line ${JSON.stringify(line)}`, async () => ((await this.terminalLines()).includes(line) ? true : undefined), { timeoutMs: TIMEOUTS.wait });
-    } catch (cause) {
-      if (!(cause instanceof WaitTimeoutError) || cause.cause !== undefined) throw cause;
-      const lines = await this.terminalLines();
-      if (lines.includes(line) || !lines.some(Boolean)) throw cause;
-      const message = `expectTerminal() found no line ${JSON.stringify(line)} in the terminal panel. It shows:\n${lines.join('\n')}\n${await this.describe()}`;
-      throw Object.assign(new Error(message, { cause }), { lines });
-    }
-  }
-
-  async closeTerminal(answer?: TerminalCloseAnswer): Promise<void> {
-    const verb = `closeTerminal(${answer === undefined ? '' : JSON.stringify(answer)})`;
-    const panel = this.terminalPanel();
-    if (!(await panel.isVisible())) throw new Error(`${verb} needs an open terminal panel, but the conversation shows none.\n${await this.describe()}`);
-    const tabs = panel.getByRole('tablist').getByRole('tab');
-    const count = await tabs.count();
-    const selected = (await attributesOf(tabs, 'aria-selected')).indexOf('true');
-    if (selected < 0) throw new Error(`${verb} found no selected tab among the ${count} terminal tab(s).\n${await this.describe()}`);
-    await this.press(verb, CLOSE_TERMINAL, panel.getByRole('button', { name: CLOSE_TERMINAL, exact: true }).nth(selected));
-    const dialog = this.page.getByRole('alertdialog').or(this.page.getByRole('dialog')).filter({ hasText: CLOSE_RUNNING_TERMINALS });
-    const closed = async (): Promise<boolean> => !(await panel.isVisible()) || (await tabs.count()) < count;
-    const outcome = await this.wait('the terminal tab to close or the product to ask first', async () => ((await dialog.isVisible()) ? 'asked' : (await closed()) ? 'closed' : undefined));
-    if (outcome === 'closed') {
-      if (answer === undefined) return;
-      throw new Error(`${verb} expected the product to ask before it closes a terminal that runs a program, but it closed the tab without asking.\n${await this.describe()}`);
-    }
-    const message = await dialog.innerText();
-    const processes = [...message.matchAll(/(?:^|, )([\w.-]+) \(PID \d+\)/gm)].map(match => match[1]);
-    const uncertain = !processes.length || message.includes('Could not determine process status');
-    if (answer === undefined || uncertain) {
-      await this.press(verb, TERMINAL_CLOSE_CHOICES.cancel, dialog.getByRole('button', { name: TERMINAL_CLOSE_CHOICES.cancel, exact: true }));
-      if (uncertain) {
-        throw new Error(`${verb} could not confirm a running program from the close dialog. Cancelled the close request.`);
-      }
-      throw new Error(`${verb} found a program running in the terminal: ${processes.join(', ')}. The product asks ${JSON.stringify(CLOSE_RUNNING_TERMINALS)}. Pass 'cancel' or 'terminate' to answer it.\n${await this.describe()}`);
-    }
-    await this.press(verb, TERMINAL_CLOSE_CHOICES[answer], dialog.getByRole('button', { name: TERMINAL_CLOSE_CHOICES[answer], exact: true }));
-    await this.wait(`the ${JSON.stringify(CLOSE_RUNNING_TERMINALS)} dialog to close`, async () => ((await dialog.isVisible()) ? undefined : true));
-    if (answer === 'terminate') {
-      await this.wait('the terminal tab to close', async () => ((await closed()) ? true : undefined));
-      return;
-    }
-    if (await closed()) throw new Error(`${verb} pressed ${JSON.stringify(TERMINAL_CLOSE_CHOICES.cancel)}, but the terminal tab closed anyway.\n${await this.describe()}`);
-  }
-
-  async quoteTerminalOutput(line: string, text: string): Promise<void> {
-    const verb = 'quoteTerminalOutput()';
-    if (!(await this.idle())) throw new Error(`${verb} needs an idle product, but a turn is running, a message is queued or an approval is pending.\n${await this.describe()}`);
-    await this.assertEmptyInput(verb);
-    const row = this.terminalRows().filter({ hasText: new RegExp(`^\\s*${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) }).last();
-    if ((await row.count()) === 0) throw new Error(`${verb} found no line ${JSON.stringify(line)} in the terminal panel. It shows:\n${(await this.terminalLines()).join('\n')}\n${await this.describe()}`);
-    const box = await row.boundingBox();
-    if (box === null) throw new Error(`${verb} found the line ${JSON.stringify(line)}, but it is not on the screen.\n${await this.describe()}`);
-    await this.page.mouse.click(box.x + 4, box.y + box.height / 2, { clickCount: 3 });
-    await this.press(verb, ADD_TO_CHAT, this.page.getByRole('menuitem', { name: ADD_TO_CHAT, exact: true }));
-    const label = await this.wait(`the message input to hold the quote of ${JSON.stringify(line)}`, async () => {
-      const held = await this.composerText();
-      return held === line || (held.endsWith('…') && line.startsWith(held.slice(0, -1))) ? held : undefined;
-    });
-    const before = await this.conversationSize();
-    await this.press(verb, 'the message input', this.composer());
-    await this.page.keyboard.press('End');
-    await this.page.keyboard.type(text);
-    await this.enter(`${label} ${text}`, before);
-    this.steered = [];
-  }
-
-  private async openTerminal(verb: string): Promise<void> {
-    if (!this.terminalReadable) {
-      const settings = await this.openSettings(verb, ABOUT_SETTINGS);
-      const toggle = settings.getByRole('switch', { name: TERMINAL_SCREEN_READER, exact: true });
-      if ((await toggle.getAttribute('aria-checked')) !== 'true') {
-        await this.press(verb, `the ${JSON.stringify(TERMINAL_SCREEN_READER)} switch`, toggle);
-        await this.wait(`${JSON.stringify(TERMINAL_SCREEN_READER)} to turn on`, async () => ((await toggle.getAttribute('aria-checked')) === 'true' ? true : undefined));
-      }
-      await this.closeSettings(verb, settings);
-      this.terminalReadable = true;
-    }
-    const tabs = this.terminalPanel().getByRole('tablist').getByRole('tab');
-    if (!(await this.terminalPanel().isVisible())) {
-      await this.press(verb, OPEN_TERMINAL, this.page.getByRole('button', { name: OPEN_TERMINAL, exact: true }));
-      await this.wait('the terminal panel to open', async () => ((await this.terminalPanel().isVisible()) ? true : undefined));
-    } else if ((await tabs.count()) === 0) {
-      await this.press(verb, NEW_TERMINAL, this.terminalPanel().getByRole('button', { name: NEW_TERMINAL, exact: true }));
-    }
-    await this.wait('a terminal tab to open', async () => ((await tabs.count()) > 0 ? true : undefined));
-  }
-
-  private terminalPanel(): Locator {
-    return this.page.getByRole('region', { name: TERMINAL_PANEL, exact: true });
-  }
-
-  private terminalRows(): Locator {
-    return this.terminalPanel().locator(TERMINAL_SCREEN).getByRole('list').getByRole('listitem');
-  }
-
-  private async terminalLines(): Promise<string[]> {
-    return (await this.terminalRows().allTextContents()).map((row) => row.replace(/\u00a0/g, ' ').trim());
-  }
-
-  async answerUpload(pages: () => readonly Page[], choice: 'allow' | 'deny', file: string): Promise<void> {
-    if (!isAbsolute(file)) throw new Error(`answerUpload() needs an absolute file path, got ${JSON.stringify(file)}`);
-    const dialog = await this.browserPrompt(pages, 'browser-overlay', 'dialog', 'Allow upload?', 'answerUpload(): no upload is waiting');
-    const files = await dialog.getByRole('listitem').allTextContents();
-    if (files.length !== 1 || files[0] !== file) {
-      throw new Error(`answerUpload() expected ${JSON.stringify(file)}, but the dialog names ${JSON.stringify(files)}; nothing was pressed.`);
-    }
-    await (await reach(dialog.getByRole('button', { name: choice === 'allow' ? 'Allow once' : 'Deny', exact: true }))).click({ timeout: TIMEOUTS.wait });
-    await dialog.waitFor({ state: 'hidden', timeout: TIMEOUTS.server });
-  }
-
-  async expectPageDialog(pages: () => readonly Page[], message: string, answerer: PageDialogAnswerer): Promise<void> {
-    const verb = `expectPageDialog(${JSON.stringify(message)}, ${JSON.stringify(answerer)})`;
-    const marked = answerer === 'agent';
-    try {
-      await until(`the page dialog ${JSON.stringify(message)} ${marked ? 'with' : 'without'} the agent mark`, async () => {
-        const dialog = await this.pageDialog(pages, message);
-        return dialog !== undefined && (await dialog.getByRole('note', { name: AGENT_MARK }).count()) > 0 === marked ? true : undefined;
-      });
-    } catch (cause) {
-      if (!(cause instanceof WaitTimeoutError) || cause.cause !== undefined) throw cause;
-      const dialog = await this.pageDialog(pages, message);
-      if (dialog && (await dialog.getByRole('note', { name: AGENT_MARK }).count()) > 0 === marked) throw cause;
-      const problem = dialog === undefined ? 'found no page dialog that says it' : marked ? 'found it without the agent mark' : 'found it still marked as answered by the agent';
-      throw await this.dialogMismatch(pages, `${verb} ${problem}`, cause);
-    }
-  }
-
-  async answerPageDialog(pages: () => readonly Page[], message: string, button: string): Promise<void> {
-    const verb = `answerPageDialog(${JSON.stringify(message)}, ${JSON.stringify(button)})`;
-    let dialog: Locator | undefined;
-    try {
-      dialog = await until(`the page dialog ${JSON.stringify(message)}`, () => this.pageDialog(pages, message));
-    } catch (cause) {
-      if (!(cause instanceof WaitTimeoutError) || cause.cause !== undefined || await this.pageDialog(pages, message)) throw cause;
-      throw await this.dialogMismatch(pages, `${verb} found no page dialog that says it`, cause);
-    }
-    const control = dialog.getByRole('button', { name: button, exact: true });
-    if ((await control.count()) !== 1) {
-      const offered = await dialog.getByRole('button').allTextContents();
-      throw new Error(`${verb} found the dialog, but it offers ${JSON.stringify(offered.map((text) => text.trim()))}; nothing was pressed.\n${await this.describe()}`);
-    }
-    await this.press(verb, button, control);
-    await this.wait(`the page dialog ${JSON.stringify(message)} to close`, async () => ((await this.pageDialog(pages, message)) === undefined ? true : undefined));
-  }
-
   async closeBrowserTab(title: string): Promise<void> {
     const verb = `closeBrowserTab(${JSON.stringify(title)})`;
     const panel = this.page.getByRole('complementary', { name: DETAIL_PANEL });
@@ -4589,137 +4350,6 @@ export class RendererSurface implements Omit<DriverActionsOn<'desktop' | 'web'>,
     }
     await this.press(verb, CLOSE_TAB, this.panelTabClose(tab));
     await this.wait(`the tab ${JSON.stringify(title)} to close`, async () => ((await tab.count()) === 0 ? true : undefined));
-  }
-
-  async copyFromLinkedPage(pages: () => readonly Page[], link: string, button: string, copied: string): Promise<void> {
-    const verb = `copyFromLinkedPage(${JSON.stringify(link)}, ${JSON.stringify(button)}, ${JSON.stringify(copied)})`;
-    await this.assertEmptyInput(verb);
-    const anchor = this.replies().getByRole('button', { name: /^Link: / }).or(this.replies().getByRole('link')).filter({ hasText: link });
-    if ((await anchor.count()) !== 1) throw new Error(`${verb} needs one link ${JSON.stringify(link)} in the replies.\n${await this.describe()}`);
-    await this.press(verb, 'the link in the reply', anchor);
-    const control = await this.wait(`a local page with the button ${JSON.stringify(button)} to open from the link`, async () => {
-      for (const page of pages()) {
-        if (!page.url().startsWith('file:')) continue;
-        const found = page.getByRole('button', { name: button, exact: true });
-        if ((await found.count()) === 1) return found;
-      }
-      return undefined;
-    });
-    const before = 'copied before the page was opened';
-    await usingClipboard(async () => {
-      await this.focusComposer(verb);
-      await this.page.keyboard.type(before);
-      await this.page.keyboard.press('ControlOrMeta+a');
-      await this.page.keyboard.press('ControlOrMeta+x');
-      await this.wait('the message input to be cut empty', async () => (await this.composerText()) === '' || undefined);
-      await this.press(verb, button, control);
-      let pasted = '';
-      try {
-        await until(`pasting to give ${JSON.stringify(copied)}`, async () => {
-          await this.focusComposer(verb);
-          await this.page.keyboard.press('ControlOrMeta+a');
-          await this.page.keyboard.press('Backspace');
-          await this.wait('the message input to be empty again', async () => (await this.composerText()) === '' || undefined);
-          await this.page.keyboard.press('ControlOrMeta+v');
-          pasted = await this.composerText();
-          return pasted === copied ? true : undefined;
-        }, { timeoutMs: TIMEOUTS.wait });
-      } catch (cause) {
-        throw new Error(`${verb} pressed the button, but pasting gives ${JSON.stringify(pasted)}.\n${await this.describe()}`, { cause });
-      }
-      await this.page.keyboard.press('ControlOrMeta+a');
-      await this.page.keyboard.press('Backspace');
-      await this.wait('the message input to be empty again', async () => (await this.composerText()) === '' || undefined);
-    });
-  }
-
-  async setSitePermission(pages: () => readonly Page[], permission: string, setting: SitePermissionSetting): Promise<void> {
-    const verb = `setSitePermission(${JSON.stringify(permission)}, ${JSON.stringify(setting)})`;
-    const menu = await this.openSiteMenu(pages, verb);
-    const group = menu.getByRole('group', { name: permission, exact: true });
-    if ((await group.count()) !== 1) {
-      const offered = await menu.getByRole('group').evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label') ?? element.textContent?.trim() ?? ''));
-      await this.closeSiteMenu(menu);
-      throw new Error(`${verb} found no ${JSON.stringify(permission)} choice in the site information menu; it offers ${JSON.stringify(offered)}.\n${await this.describe()}`);
-    }
-    const choice = group.getByRole('tab', { name: setting, exact: true });
-    if ((await choice.getAttribute('aria-selected')) === 'true') {
-      await this.closeSiteMenu(menu);
-      throw new Error(`${verb} found ${JSON.stringify(permission)} already set to ${JSON.stringify(setting)}; nothing was changed.\n${await this.describe()}`);
-    }
-    await this.press(verb, setting, choice);
-    await this.wait(`${JSON.stringify(permission)} to show ${JSON.stringify(setting)} as chosen`, async () => ((await choice.getAttribute('aria-selected')) === 'true' ? true : undefined));
-    await this.closeSiteMenu(menu);
-  }
-
-  async deleteSiteData(pages: () => readonly Page[]): Promise<void> {
-    const verb = 'deleteSiteData()';
-    const menu = await this.openSiteMenu(pages, verb);
-    await this.press(verb, DELETE_SITE_DATA, menu.getByRole('menuitem', { name: DELETE_SITE_DATA, exact: true }));
-    const question = menu.page().getByRole('dialog').filter({ hasText: DELETE_SITE_DATA_QUESTION });
-    await this.wait('the product to ask before deleting the site data', async () => ((await question.isVisible()) ? true : undefined));
-    await this.press(verb, DELETE_SITE_DATA, question.getByRole('button', { name: DELETE_SITE_DATA, exact: true }));
-    await this.wait('the delete question to close', async () => ((await question.isVisible()) ? undefined : true));
-    await this.closeSiteMenu(menu);
-  }
-
-  private async openSiteMenu(pages: () => readonly Page[], verb: string): Promise<Locator> {
-    const button = this.page.getByRole('region', { name: BROWSER_REGION, exact: true }).getByRole('button', { name: SITE_INFORMATION, exact: true });
-    if ((await button.count()) !== 1 || !(await button.isEnabled())) {
-      throw new Error(`${verb} needs a web page open in the browser panel, but the panel has no enabled ${JSON.stringify(SITE_INFORMATION)} button.\n${await this.describe()}`);
-    }
-    await this.press(verb, SITE_INFORMATION, button);
-    return this.wait('the site information menu to open', async () => {
-      for (const page of pages()) {
-        if (page.isClosed() || page.url() !== BROWSER_OVERLAY) continue;
-        const menu = page.getByRole('menu');
-        if ((await menu.count()) === 1 && (await menu.isVisible())) return menu;
-      }
-      return undefined;
-    });
-  }
-
-  private async closeSiteMenu(menu: Locator): Promise<void> {
-    if (!(await menu.isVisible())) return;
-    await menu.page().keyboard.press('Escape');
-    await this.wait('the site information menu to close', async () => ((await menu.isVisible()) ? undefined : true));
-  }
-
-  private async pageDialog(pages: () => readonly Page[], message: string): Promise<Locator | undefined> {
-    for (const page of pages()) {
-      if (page.isClosed() || page.url() !== BROWSER_OVERLAY) continue;
-      const dialog = page.getByRole('dialog').filter({ hasText: message });
-      if ((await dialog.count()) === 1 && (await dialog.isVisible())) return dialog;
-    }
-    return undefined;
-  }
-
-  private async dialogMismatch(pages: () => readonly Page[], problem: string, cause: WaitTimeoutError): Promise<Error> {
-    if (this.page.isClosed()) throw cause;
-    const dialogs: { text: string; agent: boolean }[] = [];
-    for (const page of pages()) {
-      if (page.isClosed() || page.url() !== BROWSER_OVERLAY) continue;
-      for (const dialog of await page.getByRole('dialog').all()) {
-        const text = (await dialog.innerText({ timeout: TIMEOUTS.wait })).replace(/\s+/g, ' ').trim();
-        dialogs.push({ text, agent: (await dialog.getByRole('note', { name: AGENT_MARK }).count()) > 0 });
-      }
-    }
-    const shown = dialogs.length === 0 ? '(no dialog)' : dialogs.map(dialog => `- ${dialog.text}`).join('\n');
-    const message = `${problem}. The built-in browser shows:\n${shown}\n${await this.describe()}`;
-    return Object.assign(new Error(message, { cause }), { dialogs });
-  }
-
-  private async browserPrompt(pages: () => readonly Page[], surface: 'browser-control' | 'browser-overlay', role: 'toolbar' | 'dialog', name: string, missing: string): Promise<Locator> {
-    let prompt: Locator | undefined;
-    await this.settle(`the browser ${role} ${JSON.stringify(name)} to appear or the turn to end`, async () => {
-      const page = pages().find((candidate) => !candidate.isClosed() && candidate.url() === `app://renderer/${surface}.html`);
-      const candidate = page?.getByRole(role, { name, exact: true });
-      if (candidate === undefined || !(await candidate.isVisible())) return false;
-      prompt = candidate;
-      return true;
-    });
-    if (prompt === undefined) throw new Error(`${missing}.\n${await this.describe()}`);
-    return prompt;
   }
 
   async addProvider(provider: CustomProvider): Promise<void> {
@@ -4831,27 +4461,6 @@ export class RendererSurface implements Omit<DriverActionsOn<'desktop' | 'web'>,
     }
     await this.wait(`the message input to empty after ${JSON.stringify(text)} went out`, async () => ((await this.composerText()) === '' ? true : undefined));
     this.steered = [];
-  }
-
-  async importCliSession(title: string): Promise<void> {
-    const verb = 'importCliSession()';
-    await this.press(verb, 'List options', this.sidebar().getByRole('button', { name: 'List options', exact: true }));
-    await this.press(verb, 'Import Sessions', this.sidebar().getByRole('menuitem', { name: 'Import Sessions', exact: true }));
-    const dialog = this.page.getByRole('dialog', { name: 'Import Kimi Code CLI sessions' });
-    const item = dialog.getByRole('button', { name: title, exact: true });
-    await this.wait('the list of sessions to import', async () =>
-      (await item.count()) > 0 || await dialog.getByText('No Kimi Code CLI sessions to import', { exact: true }).isVisible() ? true : undefined);
-    if ((await item.count()) !== 1) {
-      await this.press(verb, 'Cancel', dialog.getByRole('button', { name: 'Cancel', exact: true }));
-      throw new Error(`${verb} needs one CLI session titled ${JSON.stringify(title)}.`);
-    }
-    await this.press(verb, title, item);
-    await this.press(verb, 'Import (1)', dialog.getByRole('button', { name: 'Import (1)', exact: true }));
-    await this.wait('the selected CLI session to be imported', async () => {
-      if (await this.page.getByText('Import failed. Please try again later.', { exact: true }).isVisible()) throw new Error('importCliSession() saw the import fail.');
-      return (await dialog.isVisible()) ? undefined : true;
-    });
-    await this.wait('the imported session to open', async () => (await this.userMessages(1, title).count()) === 1 ? true : undefined);
   }
 
   async sendWhileInUse(text: string, holder: string): Promise<void> {
@@ -5423,20 +5032,6 @@ export class RendererSurface implements Omit<DriverActionsOn<'desktop' | 'web'>,
     if (offered !== (state === 'on')) {
       throw new Error(`${verb} expected UI extensions to be ${state}, but the ${ADD_MENU} menu ${offered ? 'offers' : 'does not offer'} Plugin Dev, which comes with them.\n${await this.describe()}`);
     }
-    if (this.page.url().startsWith(DESKTOP_PAGE)) await this.expectUiExtensionsSwitch(verb, state);
-  }
-
-  private async expectUiExtensionsSwitch(verb: string, state: UiExtensionsState): Promise<void> {
-    const pill = this.page.locator(DEBUG_PILL);
-    const menu = this.page.locator(DEBUG_MENU);
-    await this.press(verb, 'the debug pill', pill);
-    await this.wait('the debug menu to open', async () => ((await menu.getByRole('menuitem').count()) > 0 ? true : undefined));
-    const entry = menu.getByRole('menuitemcheckbox', { name: UI_EXTENSIONS });
-    const shown = (await entry.count()) === 0 ? 'absent' : (await entry.getAttribute('aria-checked', { timeout: TIMEOUTS.wait })) === 'true' ? 'on' : 'off';
-    await this.press(verb, 'the debug pill', pill);
-    await this.wait('the debug menu to close', async () => ((await menu.count()) === 0 ? true : undefined));
-    const wanted = state === 'on' ? 'on' : 'absent';
-    if (shown !== wanted) throw new Error(`${verb} expected the ${JSON.stringify(UI_EXTENSIONS)} switch in the debug menu to be ${wanted}, but it is ${shown}.\n${await this.describe()}`);
   }
 
   private async planShown(): Promise<boolean> {
@@ -6270,21 +5865,6 @@ export class RendererSurface implements Omit<DriverActionsOn<'desktop' | 'web'>,
     if (!(await more.isVisible())) throw new Error(`${verb} needs a project with more sessions than the ${String(shown)} it lists.\n${await this.describe()}`);
     await this.press(verb, 'Show more', more);
     await this.wait('the project to list more sessions', async () => ((await this.projectRows(project)).shown > shown ? true : undefined));
-  }
-
-  async newSessionByKey(): Promise<void> {
-    const verb = 'newSessionByKey()';
-    if (!(await this.idle())) throw new Error(`${verb} needs an idle product, but a turn is running, a message is queued or an approval is pending.\n${await this.describe()}`);
-    if ((await this.conversationSize()) === 0) throw new Error(`${verb} needs an open conversation to leave, but it is already empty.\n${await this.describe()}`);
-    await this.page.keyboard.press('ControlOrMeta+n');
-    await this.wait('a new, empty conversation', async () => ((await this.conversationSize()) === 0 && (await this.emptyConversationReady()) ? true : undefined));
-  }
-
-  async switchSessionByKey(direction: 'previous' | 'next', title: string): Promise<void> {
-    const verb = 'switchSessionByKey()';
-    const target = await this.otherSessionTitled(verb, title);
-    await this.page.keyboard.press(direction === 'next' ? 'ControlOrMeta+Shift+BracketRight' : 'ControlOrMeta+Shift+BracketLeft');
-    await this.showOpenedSession(verb, title, target.id);
   }
 
   async renameListedSession(from: string, to: string): Promise<void> {

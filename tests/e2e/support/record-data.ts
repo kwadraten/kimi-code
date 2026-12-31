@@ -3,8 +3,6 @@ import type { FakeModel, ModelRequest, ScriptedStep } from '@moonshot-ai/testkit
 import { fileURLToPath } from 'node:url';
 
 import { firstSendOf, type FirstSend } from './first-send';
-import type { DesktopShutdown } from './desktop-shutdown';
-import type { DesktopCleanup } from './windows-desktop';
 import type { RecordingStart } from './replay';
 import type { Verb } from './verbs';
 
@@ -103,10 +101,6 @@ export interface RecordData {
   readonly firstSend?: FirstSend | null;
   readonly calls?: readonly ActionCall[];
   readonly checks?: readonly CheckSource[];
-  readonly desktopCommands?: number;
-  readonly desktopShutdown?: readonly DesktopShutdown[];
-  readonly desktopCleanup?: DesktopCleanup;
-  readonly expectsDesktopCleanup?: true;
   readonly timeOrigin: number;
   readonly launches: number;
   readonly steps: readonly StepRequests[];

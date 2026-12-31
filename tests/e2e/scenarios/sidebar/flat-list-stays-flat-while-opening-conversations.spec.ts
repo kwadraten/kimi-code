@@ -4,7 +4,7 @@ import { scenario } from '../../support/scenario';
 
 scenario(
   'keeps the list the user chose when a conversation is opened from the search, and after the page is loaded again',
-  { onlyOn: ['desktop', 'web'], reason: 'Only the windows list conversations in a sidebar.' },
+  { onlyOn: ['web'], reason: 'Only the windows list conversations in a sidebar.' },
   async ({ product, model }) => {
     model.script(say('The harbor is drawn.'), say('The meadow is painted.'), say('The boats are added.'), say('The gulls are added.'));
     await product.send('Draw the harbor');

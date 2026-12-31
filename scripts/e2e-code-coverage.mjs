@@ -398,7 +398,7 @@ export function codeCoverageMarkdown(report) {
   }
   out.push(
     '',
-    `按文件分（文件里有函数被调用过算执行到，没有函数的文件加载过就算）：${CLASSES.map((kind) => `${CLASS_WORDS[kind]} ${count(files, kind)} 个`).join('；')}。Desktop、Web 页面、VS Code 扩展和 vis 的代码 E2E 没有采集，${count(files, 'not_collected')} 个文件只按单测算。只看缺口和趋势，不设目标。`,
+    `按文件分（文件里有函数被调用过算执行到，没有函数的文件加载过就算）：${CLASSES.map((kind) => `${CLASS_WORDS[kind]} ${count(files, kind)} 个`).join('；')}。Web 页面、VS Code 扩展和 vis 的代码 E2E 没有采集，${count(files, 'not_collected')} 个文件只按单测算。只看缺口和趋势，不设目标。`,
     '',
     `| 包 | ${CLASSES.map((kind) => CLASS_WORDS[kind]).join(' | ')} |`,
     `|---|${CLASSES.map(() => '---').join('|')}|`,

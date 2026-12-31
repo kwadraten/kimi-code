@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'renames an open and another conversation in the sidebar, finds one by its new name and keeps both names after a restart',
-  { onlyOn: ['desktop', 'web'], reason: 'The sidebar with its editable names belongs to the windows; the terminal UI renames with /title.' },
+  { onlyOn: ['web'], reason: 'The sidebar with its editable names belongs to the windows; the terminal UI renames with /title.' },
   async ({ product, model }) => {
     model.script(say('Coach four.'), say('Meet beside the pond.'), say('Row two.'));
     await product.send('Book a train seat');

@@ -1,12 +1,6 @@
-import { mkdir } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-import { kimiCliEnv, NETWORK_GUARD_PRELOAD, networkGuardEnv, readNetworkViolations, until, TIMEOUTS } from '@moonshot-ai/testkit/fixtures';
-import { _electron, chromium, type Locator, type Page } from '@playwright/test';
+import { until, TIMEOUTS } from '@moonshot-ai/testkit/fixtures';
+import { chromium, type Locator, type Page } from '@playwright/test';
 import { expect } from 'vitest';
-
-import { offlineStubs } from '../../../../../tests/e2e/surfaces/offline';
 
 import type { Session } from './fixture';
 
@@ -37,44 +31,7 @@ async function interact<T>(page: Page, run: (page: Page) => Promise<T>) {
   return result;
 }
 
-async function desktop<T>({ server, home, entry }: Session, run: (page: Page) => Promise<T>) {
-  const root = resolve(entry, '../../../desktop');
-  const log = join(home.root, 'desktop-network.log');
-  const desktopHome = join(home.root, 'desktop-home');
-  await mkdir(desktopHome);
-  await mkdir(join(home.home, 'Downloads'), { recursive: true });
-  const app = await _electron.launch({
-    args: ['-r', fileURLToPath(NETWORK_GUARD_PRELOAD), '--disable-gpu', root, `--user-data-dir=${join(home.root, 'profile')}`,
-      '--lang=en-US', `--workspace=${home.workspace}`, offline],
-    cwd: home.workspace,
-    env: {
-      ...kimiCliEnv(home, {
-        KIMI_SERVER_URL: server.origin, KIMI_CODE_HOME: desktopHome, KIMI_DESKTOP_E2E: '1', KIMI_DESKTOP_NO_SHELL_ENV: '1',
-        ELECTRON_RUN_AS_NODE: undefined, LANG: 'en_US.UTF-8',
-      }),
-      ...networkGuardEnv(log, offlineStubs()),
-    },
-    timeout: TIMEOUTS.server,
-  });
-  try {
-    const page = await until('the desktop workspace', () => app.windows().find(window =>
-      window.url().startsWith('app://renderer/') && !/^app:\/\/renderer\/(browser-|screenshot|pin|capture-host)/.test(window.url())),
-    { timeoutMs: TIMEOUTS.server });
-    await page.waitForLoadState('domcontentloaded');
-    const dialog = page.getByRole('dialog', { name: 'Server token required' });
-    await waitForFeedback(dialog);
-    await dialog.getByPlaceholder('Token').fill(server.token);
-    await dialog.getByRole('button', { name: 'Connect' }).click();
-    await waitForFeedback(dialog, 'hidden');
-    return await interact(page, run);
-  } finally {
-    await app.close();
-    expect(await readNetworkViolations(log)).toEqual([]);
-  }
-}
-
 export async function withRenderer<T>(session: Session, run: (page: Page) => Promise<T>): Promise<T> {
-  if (process.env['PERF_SURFACE'] === 'desktop') return desktop(session, run);
   const { server } = session;
   const browser = await chromium.launch({ args: [offline, '--proxy-server=direct://'] });
   try {

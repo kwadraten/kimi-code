@@ -22,8 +22,8 @@ function picturesIn(model: FakeModel, request: ModelRequest | undefined): readon
 scenario(
   'sends only the image the user keeps in the message input, and the history after a restart holds only that image',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web keep picked files in a list above the message input, where the user can take one away before sending.',
+    onlyOn: ['web'],
+    reason: 'Only Web keeps picked files in a list above the message input, where the user can take one away before sending.',
     workspace: { 'shots/red.png': PICTURES['red.png'], 'shots/blue.png': PICTURES['blue.png'] },
     provider: { capabilities: ['image_in'] },
   },

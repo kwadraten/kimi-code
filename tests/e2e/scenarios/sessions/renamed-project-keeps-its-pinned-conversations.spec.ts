@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'keeps a renamed project pinned across a restart and its conversations separate after unpinning',
-  { onlyOn: ['desktop', 'web'], reason: 'The project groups and their Pin and Rename commands live in the window sidebar.' },
+  { onlyOn: ['web'], reason: 'The project groups and their Pin and Rename commands live in the window sidebar.' },
   async ({ product, model }) => {
     const first = 'Arrange a walking tour';
     const second = 'Book a train seat';

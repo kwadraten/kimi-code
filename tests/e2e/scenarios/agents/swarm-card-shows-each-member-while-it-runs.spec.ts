@@ -5,8 +5,8 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'shows each Swarm member on the Swarm card while the swarm runs, and counts a member that finished before the others',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web draw the Swarm card from the task events the server sends while the swarm runs; the terminal UI and editors get swarm progress another way.',
+    onlyOn: ['web'],
+    reason: 'Only Web draws the Swarm card from the task events the server sends while the swarm runs; the terminal UI and editors get swarm progress another way.',
   },
   async ({ product, model }) => {
     const swarm = { description: 'Inspect files', subagent_type: 'explore', prompt_template: 'Inspect {{item}} and report.', items: ['alpha.txt', 'beta.txt'] };

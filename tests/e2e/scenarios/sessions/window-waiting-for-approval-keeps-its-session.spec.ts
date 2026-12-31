@@ -11,7 +11,7 @@ scenario(
   'refuses to hand over a session that waits for an approval, and the window still answers the approval and carries on',
   {
     onlyOn: ['web'],
-    reason: 'The approval waits in a window here; the scenario where a terminal is replying covers the terminal UI as the client that keeps its session, and Desktop shares the window with Web.',
+    reason: 'The approval waits in a window here; the scenario where a terminal is replying covers the terminal UI as the client that keeps its session.',
   },
   async ({ product, model, workspace, secondTerminal }) => {
     model.script(say('Three parcels.'), bash({ command: COMMAND }), say('The note is signed.'), say('Delivered.'));

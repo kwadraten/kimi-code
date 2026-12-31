@@ -5,8 +5,8 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'aligns the running steer tip with the message input and keeps even gaps below the work pills',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web render the composer steer tip below the background task work pills; TUI and ACP have no such tip.',
+    onlyOn: ['web'],
+    reason: 'Only Web renders the composer steer tip below the background task work pills; TUI and ACP have no such tip.',
   },
   async ({ product, model, workspace }) => {
     const watcher = "printf 'wat%s\\n' ching; while [ ! -f bg-gate.txt ]; do sleep 0.1; done; printf 'log%s\\n' done";

@@ -15,7 +15,7 @@ scenario(
   {
     onlyOn: ['web'],
     reason:
-      'Only kimi web runs its server as a process of its own that the user can stop and start again while the page stays open; Desktop runs its server inside the app, and the terminal UI and ACP end the conversation with their process.',
+      'Only kimi web runs its server as a process of its own that the user can stop and start again while the page stays open; the terminal UI and ACP end the conversation with their process.',
   },
   async ({ product, model }) => {
     model.script(say('The deploy script looks fine.'), say('The rollback script looks fine too.'), say('The deploy script runs first.'));

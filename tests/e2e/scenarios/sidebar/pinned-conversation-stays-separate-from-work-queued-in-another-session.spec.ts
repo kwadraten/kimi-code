@@ -5,8 +5,8 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'keeps the pinned conversation separate when another session finishes queued work in the background and the user restarts',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Web and Desktop have a Pinned section and let the user switch sessions while a reply is streaming.',
+    onlyOn: ['web'],
+    reason: 'Only Web has a Pinned section and lets the user switch sessions while a reply is streaming.',
   },
   async ({ product, model }) => {
     const pinned = 'Plan a harbor walk.';

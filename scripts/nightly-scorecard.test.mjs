@@ -232,17 +232,6 @@ await test('the scorecard groups matching fixture warnings without changing the 
   assert.equal(card.nights[0].green, true);
 });
 
-await test('separates the installed Desktop builds when a canary is published mid-run', () => {
-  const metricDocuments = ['linux', 'darwin'].map((platform, index) => ({
-    platform, source: 'release-artifacts-' + platform, commit: 'sha1',
-    metrics: [{ name: 'artifacts.checks.ran', labels: { artifact: 'desktop', version: 'canary-' + index }, value: 3 }],
-  }));
-  const markdown = scorecardMarkdown(scorecard({ record: night(1, 1, [], green), history: [], metricDocuments }));
-  assert.match(markdown, /linux · canary-0/);
-  assert.match(markdown, /darwin · canary-1/);
-  assert.match(markdown, /canary 版本不同/);
-});
-
 await test('only a single control for the same SHA and failure count can explain the instrumented failures', async () => {
   const { controlDocument } = await import('./unit-coverage-control.mjs');
   const record = night(8, 8, [], green);

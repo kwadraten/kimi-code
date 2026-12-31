@@ -57,14 +57,14 @@ Windows 等 Linux 各端都结束后才开始。Linux 有一个作业失败或�
 
 | 输入 | 作用 |
 |---|---|
-| `surface` | 只跑一个端：`tui`、`acp`、`desktop` 或 `web` |
+| `surface` | 只跑一个端：`tui`、`acp` 或 `web` |
 | `system` | `linux`、`windows` 或 `both`。选 `both` 时 Linux 全部通过才跑 Windows |
 | `cases` | 只跑这些用例文件，用空格隔开。写错路径会在构建前报错。驱动自测也可以点名 |
 | `full` | 加上驱动自测。没有用 `surface` 或 `cases` 缩小范围时，再加随机探索和性能 |
 
 ```bash
 gh workflow run e2e.yml --ref <分支> -f surface=web -f cases=scenarios/turn/stop-running-command.spec.ts
-gh workflow run e2e.yml --ref <分支> -f surface=desktop -f system=windows
+gh workflow run e2e.yml --ref <分支> -f surface=web -f system=windows
 gh workflow run e2e.yml --ref <分支> -f system=both -f full=true
 ```
 
@@ -77,7 +77,7 @@ PR 改了 `tests/e2e`、testkit 或 `e2e.yml` 时跑常规用例，下面两类�
 - 套件的 README、`AGENTS.md`、功能地图和缓存目录不算改动，没有用例依赖它们，由必过的 `pnpm lint` 检查。只改这些的 PR 不跑 E2E。
 - 套件里只改了 `scenarios/` 的 PR 不跑自测，因为自测不引用场景。PR 要连自测一起跑就加 `e2e` 标签。带 `e2e`、`e2e-macos` 或 `e2e-recordings` 标签的 PR 跑全部。
 - 北京时间 04:07 夜跑和勾选 `notify` 的手动运行跑全量（含自测）。13:35 和 18:35 两档白天定时只跑 Linux 用户场景和底层驱动检查，不跑自测、Windows、macOS 和夜间额外检查。白天档起跑前会查本工作流最近一次已完成且未取消、未跳过的运行，若它的 `head_sha` 已是当前 main HEAD 就跳过，查不到历史时照常跑。
-- `gate` 作业的 `self_tests` 输出决定范围，套件通过 `E2E_SCENARIOS_ONLY` 去掉自测，Linux 的 Desktop 和 Web 同时减少分片，Windows 分片不变。`gate` 的 `nightly`、`daytime` 输出区分夜跑（含勾选 `notify` 的手动运行）和白天定时，各作业的触发条件统一读这些输出。`extras` 只管随机探索、性能和交互性能。
+- `gate` 作业的 `self_tests` 输出决定范围，套件通过 `E2E_SCENARIOS_ONLY` 去掉自测，Linux 的 Web 同时减少分片，Windows 分片不变。`gate` 的 `nightly`、`daytime` 输出区分夜跑（含勾选 `notify` 的手动运行）和白天定时，各作业的触发条件统一读这些输出。`extras` 只管随机探索、性能和交互性能。
 - 白天档并发组按运行号独立，`cancel-in-progress` 为 `false`，不会被新提交或其他事件取消。Linux 作业或构建有失败、超时或取消时，`notify` 作业的白天步骤发「白天定时 E2E」飞书卡，全绿不发。飞书卡只写失败作业数、Linux 失败用例与错误数和运行链接，完整失败列表写入运行页的 Summary。白天步骤不写 `nightly-record` 或 `nightly-scorecard`，夜跑的历史对照和「上次通过以来的提交」也只取 04:07 夜跑（`isNightlyRun` 按 UTC 20:07 附近的起始时间识别）。
 - `main-status.yml` 只看 main 上的 CI 推送运行。E2E 的自动重跑和恢复告警不再挂在 `main-status` 上，改由定时档自己的 `notify` 作业报告失败，需要复跑时在运行页手动重跑或手动触发 `workflow_dispatch`。
 - 回看历史推送记录的脚本（`push-budget.mjs` 等）用 `ranSelfTests` 识别范围，依据是 `gate` 里那一步的名字。改名时两处一起改，`pr-execution.test.mjs` 会核对。
@@ -91,7 +91,7 @@ Summary 失败详情的 E2E 部分先写测试工具，再写用户场景。结�
 
 构建时在用例目录中记录本次常规 Playwright 作业计划。每片结果带有本次提交号。汇总时按平台、项目、文件和标题对账，区分用户场景、驱动自测和底层驱动检查。缺少报告、提交不一致、同一组合执行两次或适用用例意外跳过时，在摘要中标明证据不足。首跑失败即使随后复跑成功仍记为失败。没有计划或提交号的旧资料不能证明执行完整。
 
-常规项目继续按原频率和原生分片运行。额外重复、单测、随机探索、覆盖率、发布产物和性能各自计数，不填补常规项目的缺项。Desktop 安装验证在各作业启动时选择最新 canary，记分卡列出实际版本，和常规 Desktop 所用的本次构建分开看。
+常规项目继续按原频率和原生分片运行。额外重复、单测、随机探索、覆盖率、发布产物和性能各自计数，不填补常规项目的缺项。
 
 ### 普通首问的等待
 
@@ -100,11 +100,11 @@ Summary 失败详情的 E2E 部分先写测试工具，再写用户场景。结�
 - 原计时 `e2e.send.first_request` 保留原义。只在场景及收尾检查成功、分发下一次非观察动作之前收到主请求时写入。直接首问另计，限启动后第一项动作就是主客户端的 `send`。两列有交集，不能相加。P95 取升序第 ⌈0.95n⌉ 项。20 秒是复核历史长等待的筛选值，与 Windows 上部分等待上限相当。更短的等待同样进入分位数和最长值。
 - 直接首问按假模型的第一条请求核对通道、位置和完整用户文字。批准、拒绝和回答会先等界面出现，允许在这些步骤开始之后才收件。切客户端、另发一条等可能混淆归属的操作会截止观察，诊断和清理期间的晚到记录不回填。未分发、未收到、无法关联、发送未完成和缺记录分别列出。已收件的失败用例也保留时刻。场景配置的终端、会话加载、服务消息间隔和 MCP 启动等待另作提示。
 - 在 `nightly-scorecard/scorecard.json` 看 `directSends.long` 的长例清单，在 `nightly-record/night.json` 和相应 `e2e-records-*` 的逐例 JSON 看 `firstSend`。`null` 表示不属于直接首问，老版本或取证不完整的记录可能没有此字段。各时刻使用驱动的单调时钟，自发送动作分发起算，单位 ms。`returnedMs` 是驱动完成发送步骤，`receivedMs` 是模型收件，它们可能先后颠倒。`replyStartedMs` 记录模型开始回复，不能由此断定用户已读到正文。
-- Web 和 Desktop 还会记录输入完成、驱动请求回车、检查到本人消息，以及创建、配置和提交请求的发送与响应头。不同阶段会重叠，响应头不证明请求已被接受。只读浏览器原有的事件，不发请求、不等待网络事件、不保存正文、标识或 URL。遇到调度异常要检查同一时段的机器负载。在隔离 runner 上固定构建、工作量与顺序做对照后，再判断是不是版本变慢。
+- Web 还会记录输入完成、驱动请求回车、检查到本人消息，以及创建、配置和提交请求的发送与响应头。不同阶段会重叠，响应头不证明请求已被接受。只读浏览器原有的事件，不发请求、不等待网络事件、不保存正文、标识或 URL。遇到调度异常要检查同一时段的机器负载。在隔离 runner 上固定构建、工作量与顺序做对照后，再判断是不是版本变慢。
 
 ### 额外重复和覆盖率抽样
 
-入口作业一次性确定 UTC 日期，跨午夜排队的各作业共用这一天。三次重复按相对路径的 SHA-256 前四字节取模分到七天，新增文件不影响旧文件。重命名会改变所属组。每个入选场景在适用的 Linux 项目上仍跑三次。Desktop 的引擎默认在独立的 utility 进程里，和各渠道的构建一致；另有一组额外重复把引擎放回主进程跑（`E2E_DESKTOP_ENGINE_PROCESS=inline`），对应用户用 `KIMI_DESKTOP_ENGINE_PROCESS=inline` 切回的布局，和常规 Desktop 用同一份抽样，七天跑遍全部 Desktop 场景。记分卡按项目、文件、标题和重复序号核实每一次执行。旧目录没有额外重复计划时，沿用原有统计，不推断完整性。停跑的日期不会自动补跑。
+入口作业一次性确定 UTC 日期，跨午夜排队的各作业共用这一天。三次重复按相对路径的 SHA-256 前四字节取模分到七天，新增文件不影响旧文件。重命名会改变所属组。每个入选场景在适用的 Linux 项目上仍跑三次。记分卡按项目、文件、标题和重复序号核实每一次执行。旧目录没有额外重复计划时，沿用原有统计，不推断完整性。停跑的日期不会自动补跑。
 
 E2E 覆盖率仍使用 V8。默认 TUI、ACP、Web 的全量批次不变。Kitty、regular、DOM 和 ACP bare 各取两个原生二十分片，间隔十片，连续十个 UTC 日遍历全部片号。用例增删会改变原生分片内的成员，不能把片号遍历当成逐条执行证明。TUI DOM 增加两批，不增 runner。
 

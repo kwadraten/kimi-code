@@ -9,7 +9,7 @@ scenario(
   'runs a typed skill command once, without starting a goal, when the user picked goal mode while a turn was running',
   {
     workspace: { '.kimi-code/skills/quote/SKILL.md': QUOTE },
-    onlyOn: ['desktop', 'web'],
+    onlyOn: ['web'],
     reason: 'Only the window clients have a goal mode to pick before typing; the terminal UI starts a goal with /goal.',
   },
   async ({ product, model }) => {

@@ -3,7 +3,7 @@ import { held, say } from '@moonshot-ai/testkit/model';
 import { expect, publishPlugin, selfTest } from '../support/scenario';
 
 const PING = { name: 'ping', description: 'Check the issue tracker.', inputSchema: { properties: {}, required: [] }, reply: 'pong from the issue tracker' };
-const APP_AND_WEB = { onlyOn: ['desktop', 'web'], reason: 'Only the plugin details of Desktop and Web offer Connect for a plugin app.' } as const;
+const APP_AND_WEB = { onlyOn: ['web'], reason: 'Only the plugin details of Web offer Connect for a plugin app.' } as const;
 const TRACKER_KIT = { ...APP_AND_WEB, kimiAccount: true, mcp: { tracker: { oauth: true, from: 'plugin', tools: [PING] } } } as const;
 
 selfTest('connectPluginApp', {

@@ -10,7 +10,7 @@ scenario(
     withoutProject: true,
     onlyOn: ['web'],
     reason:
-      'Desktop creates a project through the native folder picker, which the driver cannot answer; the terminal UI and kimi acp always run in a folder and have no list of projects.',
+      'The terminal UI and kimi acp always run in a folder and have no list of projects.',
   },
   async ({ product, model }) => {
     model.script(say('The folder holds a README.'), say('Glad it reached me.'));

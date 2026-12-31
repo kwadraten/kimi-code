@@ -7,8 +7,8 @@ const CONTINUE_REMINDER = 'No new user message was sent. Continue the interrupte
 scenario(
   'continues a failed turn from where it stopped without sending a new message',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web offer Continue on a failed turn; in the terminal UI and over ACP a user sends another message instead.',
+    onlyOn: ['web'],
+    reason: 'Only Web offers Continue on a failed turn; in the terminal UI and over ACP a user sends another message instead.',
   },
   async ({ product, model }) => {
     const prompt = 'Summarise the project status.';

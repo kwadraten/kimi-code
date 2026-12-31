@@ -14,7 +14,7 @@ function linkedFile(prompt: string): string | undefined {
 scenario(
   'switches file tree roots after importing a directory and sends the previewed file, not its namesake',
   {
-    onlyOn: ['web', 'desktop'],
+    onlyOn: ['web'],
     reason: 'Only these windows have a project editor and a Files panel with a root selector.',
     workspace: { [FILE]: LOCAL },
     outsideFiles: { [FILE]: IMPORTED },

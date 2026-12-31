@@ -6,7 +6,7 @@ scenario(
   'keeps the prompt cache prefix, the thinking effort and the permission mode when the user refreshes the page between two turns',
   {
     onlyOn: ['web'],
-    reason: 'Only Web has a page to refresh; Desktop reloads its window only from its native View menu.',
+    reason: 'Only Web has a page to refresh.',
     config: {
       models: {
         testkit: {

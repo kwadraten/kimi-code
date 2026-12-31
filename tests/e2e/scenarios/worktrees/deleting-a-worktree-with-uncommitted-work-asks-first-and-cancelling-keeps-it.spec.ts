@@ -10,7 +10,7 @@ const WORKTREE_PROMPT = 'Write notes.md in the new worktree.';
 scenario(
   'asks before deleting a worktree with uncommitted work, keeps it on cancellation, and retains both conversations after deletion',
   {
-    onlyOn: ['tui', 'desktop', 'web'],
+    onlyOn: ['tui', 'web'],
     reason: 'ACP has no request that creates or deletes a worktree.',
     git: {},
     workspace: { 'README.md': SOURCE },

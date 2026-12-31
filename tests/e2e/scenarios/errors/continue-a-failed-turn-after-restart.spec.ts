@@ -7,8 +7,8 @@ const CONTINUE_REMINDER = 'No new user message was sent. Continue the interrupte
 scenario(
   'still shows a failed turn as failed after the user restarts the product, and continues it from there',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web offer Continue on a failed turn; in the terminal UI and over ACP a user sends another message instead.',
+    onlyOn: ['web'],
+    reason: 'Only Web offers Continue on a failed turn; in the terminal UI and over ACP a user sends another message instead.',
   },
   async ({ product, model }) => {
     const prompt = 'Summarise the deployment status.';

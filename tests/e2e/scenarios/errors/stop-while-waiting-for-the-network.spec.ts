@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'says that it tries again while the model service cannot be reached, stops on request, and answers the next message',
-  { onlyOn: ['tui', 'web', 'acp'], reason: 'Desktop shows an attempt too briefly for expectRetrying(). It has the same conversation page as the web.' },
+  {},
   async ({ product, model }) => {
     const answer = 'I am here again.';
     model.script(say('Hello.'), say(answer));

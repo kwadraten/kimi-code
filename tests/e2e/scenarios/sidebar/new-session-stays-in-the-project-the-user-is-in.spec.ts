@@ -8,7 +8,7 @@ scenario(
   'starts a new session in the project the user is working in when there are several, and follows the user to another project',
   {
     onlyOn: ['web'],
-    reason: 'Desktop picks the folder of a new project in a native dialog; the terminal UI and an ACP editor have no list of projects.',
+    reason: 'The terminal UI and an ACP editor have no list of projects.',
     workspace: { 'api/port.txt': '8080\n', 'site/port.txt': '3000\n' },
   },
   async ({ product, model }) => {

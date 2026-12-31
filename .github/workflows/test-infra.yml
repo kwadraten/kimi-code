@@ -20,8 +20,6 @@ jobs:
         os: ${{ fromJSON(fromJSON(inputs.selection).native && '["ubuntu-latest","windows-latest","macos-15"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    env:
-      KIMI_SKIP_DESKTOP_PTY_REBUILD: '1'
     steps:
       - uses: actions/checkout@v6
         with:

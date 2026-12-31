@@ -6,7 +6,7 @@ scenario(
   'keeps the wrapped running steer tip aligned with the message input in a narrow window',
   {
     onlyOn: ['web'],
-    reason: 'Only the Web interface can be narrowed by a user operation the tests can perform; TUI and ACP have no steer tip, and Desktop needs code in Electron to resize.',
+    reason: 'Only the Web interface can be narrowed by a user operation the tests can perform; TUI and ACP have no steer tip.',
   },
   async ({ product, model, workspace }) => {
     const watcher = "printf 'wat%s\\n' ching; while [ ! -f bg-gate.txt ]; do sleep 0.1; done; printf 'log%s\\n' done";

@@ -63,7 +63,6 @@
 | `mcp-tool-change-with-on-demand-loading-keeps-the-prefix` | C1 | 按需加载工具时，延迟加载的 MCP 服务中途加工具，前缀不变 | #5526 |
 | `mcp-reconnect-keeps-the-prefix` | C2 | MCP 服务断开重连，工具列表和前缀不变 | #5545 |
 | `skill-keeps-the-prefix` | C4 | 用技能开一个回合，系统提示词、工具列表、前缀不变 | #5578 |
-| `turning-the-browser-control-off-and-on-keeps-the-prefix` | C5 | 关掉再打开内置浏览器控制，工具列表和前缀不变 | #5578 |
 | `editor-mcp-server-on-session-load-keeps-the-prefix` | C6 | ACP 编辑器重开会话时再传一次同样的 MCP 服务，工具列表和前缀不变 | #5545 |
 | `stopped-turns-keep-the-prefix-across-a-restart` | D5 | 模型写到一半停一次、命令跑到一半停一次，之后重启，前缀不变；「上一回合被中断」的提醒和被停掉的命令结果在重启之后也被比较 | 补 #5838 的重建覆盖率摘要列出的缺口 |
 | `retry-after-a-finished-turn-keeps-the-prefix` | D6 | 回合结束后模型服务失败一次、产品重试，前缀不变 | #5526 |
@@ -74,7 +73,7 @@
 | `agents-md-written-mid-session-keeps-the-prefix` | E1 | 关闭监听后新增项目 `AGENTS.md`，下一轮请求把全文交给模型；再改它，重启后的首次请求提醒一次，后续不重复，四轮仍延续原前缀 | #6616（补 #5573 的恢复检查） |
 | `files-changed-outside-the-product-keep-the-prefix` | E2 | 两个回合之间用户在产品外改、加文件，前缀不变 | #5526 |
 | `git-branch-switch-keeps-the-prefix` | E3 | 两个回合之间在终端里切 git 分支，前缀不变 | #5578 |
-| `trusting-a-new-folder-keeps-the-prefix` | E4 | 信任新文件夹后，项目指令只交给模型一次，多个回合和重启都在一个前缀上（TUI、Desktop、Web） | #5526 |
+| `trusting-a-new-folder-keeps-the-prefix` | E4 | 信任新文件夹后，项目指令只交给模型一次，多个回合和重启都在一个前缀上（TUI、Web） | #5526 |
 | `date-change-keeps-the-prefix` | E5 | 会话中途本地日期变了（含重启），前缀不变 | #5570（加入测试时钟时） |
 | `init-keeps-the-prefix` | E6 | `/init` 生成 `AGENTS.md` 之后，系统提示词、工具列表、前缀不变 | #5578 |
 | `page-refresh-keeps-the-prefix` | F3 | 刷新 Web 页面之后再发一条，前缀延续，刷新前选的思考强度和权限模式没有被页面改回默认 | 补 #5838 把刷新页面算作重建、但还没有场景用过的缺口 |

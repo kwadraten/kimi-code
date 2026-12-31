@@ -5,8 +5,8 @@ import { scenario } from '../../support/scenario';
 scenario(
   'compares a whole branch with its base in the Changes view, counting committed edits and untracked files alike',
   {
-    onlyOn: ['desktop', 'web'],
-    reason: 'Only Desktop and Web have the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
+    onlyOn: ['web'],
+    reason: 'Only Web has the Changes view of the working tree; the terminal UI and an ACP editor have no view of git changes.',
     git: {},
     workspace: { 'README.md': '# Demo\nOld intro line.\n' },
   },
