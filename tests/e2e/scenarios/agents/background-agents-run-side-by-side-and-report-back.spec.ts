@@ -4,11 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'runs two background sub agents side by side, asks for one approval while the other works, and reports each result back to the parent',
-  {
-    except: {
-      acp: 'An ACP editor sees no start of a turn the agent opens on its own, only the usage_update at its end, so the shared steps cannot wait for the replies of the two report turns; turn/background-task-reply-reaches-acp-editor covers that delivery with waitForUsageUpdates.',
-    },
-  },
+  {},
   async ({ product, model, workspace }) => {
     const audit = { prompt: 'Audit the workspace files and record the result', description: 'Audit files' };
     const lint = { prompt: 'Lint the workspace sources and report findings', description: 'Lint sources' };

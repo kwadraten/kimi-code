@@ -31,7 +31,6 @@ import { experimentalFeatureMap } from '#/utils/experimental-features';
 import { startupTrace } from '#/utils/startup-trace';
 import { currentTheme, getColorPalette } from '#/tui/theme';
 import { combineStartupNotice } from '#/tui/utils/startup';
-import { toTerminalHyperlink } from '#/utils/terminal-hyperlink';
 import { disableFlowControl } from '#/utils/flow-control';
 import { restoreTerminalModes } from '#/utils/terminal-restore';
 
@@ -260,19 +259,11 @@ export async function runShell(
       });
       hints.push(`${gutter}${resume}`);
     }
-    if (tui.exitOpenUrl !== undefined) {
-      const link = toTerminalHyperlink(tui.exitOpenUrl, tui.exitOpenUrl);
-      hints.push(`${gutter}${t({ en: `open ${link}`, zh: `打开 ${link}` })}`);
-    }
     if (hints.length > 0) {
       process.stderr.write(`\n${hints.join('\n')}\n`);
     }
     removeCrashHandlers();
     restoreFlowControl?.();
-    if (tui.exitForegroundTask !== undefined) {
-      await tui.exitForegroundTask(exitCode);
-      return;
-    }
     if (process.platform === 'win32' && exitCode === 0) {
       process.exitCode = exitCode;
       await finalizeHeadlessRun(process, [process.stdout, process.stderr], () => exitCode, {

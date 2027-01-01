@@ -324,13 +324,6 @@ entries:
       - kind: explicit
         test: tests/e2e/scenarios/cache/skill-keeps-the-prefix.spec.ts
 
-  - id: C6
-    operation: An ACP editor passes MCP servers in session/new or session/load
-    promise: keeps
-    coverage:
-      - kind: explicit
-        test: tests/e2e/scenarios/cache/editor-mcp-server-on-session-load-keeps-the-prefix.spec.ts
-
   - id: C7
     operation: Enable a plugin with /plugins in the middle of a session
     promise: keeps
@@ -348,10 +341,8 @@ entries:
         test: packages/agent-core-v2/test/integration/conversation/randomSequences/grammar.ts
         case: prompt with an image
       - kind: implicit
-        test: tests/e2e/scenarios/files/attached-image-reaches-the-model.spec.ts
-      - kind: implicit
         test: tests/e2e/scenarios/files/pasted-image-reaches-the-model.spec.ts
-    gap: The attachment and paste scenarios keep an image across restart. They do not cover video, ReadMediaFile, upload retries or switching to a text-only model and back.
+    gap: The paste scenario keeps an image across restart. It does not cover video, ReadMediaFile, upload retries or switching to a text-only model and back.
 
   - id: C9
     operation: A program that embeds the engine registers or removes its own tool in the middle of a session
@@ -422,8 +413,6 @@ entries:
         test: tests/e2e/scenarios/turn/stop-mid-turn.spec.ts
       - kind: implicit
         test: tests/e2e/scenarios/turn/stop-running-command.spec.ts
-      - kind: implicit
-        test: tests/e2e/scenarios/approval/stop-while-waiting-drops-the-command.spec.ts
 
   - id: D6
     operation: The model service fails once after a finished turn, the product retries, and the conversation goes on
@@ -441,8 +430,6 @@ entries:
     coverage:
       - kind: explicit
         test: tests/e2e/scenarios/cache/subagent-requests-extend-each-other.spec.ts
-      - kind: implicit
-        test: tests/e2e/scenarios/turn/background-task-reply-reaches-acp-editor.spec.ts
       - kind: kap
         test: tests/scenarios/prompt-cache.test.ts
         case: keeps every main request and every request of a subagent on the prompt cache prefix through a retry, compaction, a restart, an automatic compaction and a subagent
@@ -451,11 +438,11 @@ entries:
         case: applies subagent restrictions uniformly to task subagents on restricted models across steps
 
   - id: D8
-    operation: A background task finishes while the editor waits between prompts
+    operation: A background task finishes while the terminal waits between prompts
     promise: keeps
     coverage:
       - kind: implicit
-        test: tests/e2e/scenarios/turn/background-task-reply-reaches-acp-editor.spec.ts
+        test: tests/e2e/scenarios/shell/backgrounded-command-reports-back-when-it-finishes.spec.ts
 
   - id: D9
     operation: Ask a side question with /btw, then go back to the main conversation
@@ -602,13 +589,6 @@ entries:
     coverage:
       - kind: implicit
         test: tests/e2e/scenarios/layout/narrow-window-keeps-the-reply-whole.spec.ts
-
-  - id: F3
-    operation: Refresh the Web page between two turns
-    promise: keeps
-    coverage:
-      - kind: explicit
-        test: tests/e2e/scenarios/cache/page-refresh-keeps-the-prefix.spec.ts
 
 sources:
   - kind: resolver
@@ -854,7 +834,7 @@ sources:
   - kind: record
     name: mcp.tools_discovered
     affects: request
-    entries: [C1, C2, C6]
+    entries: [C1, C2]
 
   - kind: record
     name: permission.record_approval_result
@@ -1037,11 +1017,6 @@ sources:
     entries: [B7]
 
   - kind: command
-    name: afk
-    affects: request
-    entries: [B1]
-
-  - kind: command
     name: auto
     affects: request
     entries: [B1]
@@ -1050,11 +1025,6 @@ sources:
     name: btw
     affects: request
     entries: [D9]
-
-  - kind: command
-    name: clear
-    affects: request
-    entries: [A2, A12]
 
   - kind: command
     name: compact
@@ -1080,11 +1050,6 @@ sources:
     name: exit
     affects: nothing
     reason: Quits the product; what the next start sends is rebuilt by restoreLoopJournal.
-
-  - kind: command
-    name: export
-    affects: nothing
-    reason: Writes the conversation to a file.
 
   - kind: command
     name: export-debug-zip
@@ -1120,11 +1085,6 @@ sources:
     name: help
     affects: nothing
     reason: Shows the command list.
-
-  - kind: command
-    name: import
-    affects: nothing
-    reason: Sends the content of a file as a prompt, at the end of the history.
 
   - kind: command
     name: import-sessions
@@ -1197,16 +1157,6 @@ sources:
     reason: Reloads only the TUI preferences in tui.toml.
 
   - kind: command
-    name: remote-control
-    affects: request
-    entries: [F1]
-
-  - kind: command
-    name: reset
-    affects: request
-    entries: [A12]
-
-  - kind: command
     name: secondary-model
     affects: request
     entries: [D7, B10]
@@ -1265,11 +1215,6 @@ sources:
     name: version
     affects: nothing
     reason: Shows the product version.
-
-  - kind: command
-    name: web
-    affects: request
-    entries: [F1]
 
   - kind: command
     name: workspace

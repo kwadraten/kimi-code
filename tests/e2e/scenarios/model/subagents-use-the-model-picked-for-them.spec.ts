@@ -7,7 +7,6 @@ const HELPER = 'Helper Model';
 scenario(
   'runs subagents on the model the user picked for them in the settings, keeps the main model for the main agent, and keeps the choice after a restart',
   {
-    except: { acp: 'An ACP editor picks only the model of the session it shows; ACP offers no option for the model subagents use.' },
     config: { models: { helper: { provider: 'testkit', model: 'testkit-helper', maxContextSize: 262_144, displayName: HELPER } } },
   },
   async ({ product, model }) => {

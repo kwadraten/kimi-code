@@ -6,15 +6,12 @@ import { Command, InvalidArgumentError, Option } from 'commander';
 import { EXEC_SERVER_COMMAND } from './exec-server';
 import type { CLIOptions } from './options';
 import type { InstallIntent, UpdateChannel } from './update/types';
-import { registerAcpCommand } from './sub/acp';
 import { registerDoctorCommand } from './sub/doctor';
 import { registerExportCommand } from './sub/export';
 import { registerForkCommand } from './sub/fork';
 import { registerLoginCommand } from './sub/login';
 import { registerProviderCommand } from './sub/provider';
 import { registerSessionCommand } from './sub/session';
-import { registerVisCommand } from './sub/vis';
-import { registerWebCommand } from './sub/web';
 
 export type MainCommandHandler = (opts: CLIOptions) => void;
 export type MigrateCommandHandler = (options: MigrateCommandOptions) => void;
@@ -152,11 +149,8 @@ export function createProgram(
   registerForkCommand(program);
   registerProviderCommand(program);
   registerSessionCommand(program);
-  registerAcpCommand(program);
-  registerWebCommand(program);
   registerLoginCommand(program);
   registerDoctorCommand(program);
-  registerVisCommand(program);
   registerMigrateCommand(program, onMigrate);
   registerImportSessionsCommand(program);
   program

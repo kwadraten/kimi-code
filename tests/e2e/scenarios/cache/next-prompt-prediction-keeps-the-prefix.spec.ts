@@ -8,7 +8,6 @@ scenario(
   'keeps the prompt cache prefix while the product predicts the next prompt after every turn, whether the user waits for the suggestion or sends the next message first',
   {
     promptPrediction: 'product default',
-    except: { acp: 'An editor draws its own input box and has no place for the suggestion.' },
     workspace: { 'notes.md': 'The release is on Friday.\n' },
   },
   async ({ product, model }) => {

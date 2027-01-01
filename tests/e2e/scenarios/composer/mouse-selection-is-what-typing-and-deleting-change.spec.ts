@@ -5,8 +5,6 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'typing over or deleting a mouse selection in the input changes just the selected words, and the model receives the text the user then sees',
   {
-    onlyOn: ['tui'],
-    reason: 'Only the new fullscreen renderer of the terminal UI edits the text the mouse selects; Web leaves that to the browser, and an ACP editor keeps its own input.',
     copyOnSelect: false,
   },
   async ({ product, model }) => {

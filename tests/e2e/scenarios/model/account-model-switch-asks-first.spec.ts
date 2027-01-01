@@ -9,7 +9,6 @@ scenario(
   {
     kimiAccount: 'only',
     accountModels: [FLASH, PRO],
-    except: { acp: 'An editor sets the model of a session itself, and kimi acp has no request that asks the user about it.' },
   },
   async ({ product, model }) => {
     const summary = 'The user is choosing a name for the ferry.';

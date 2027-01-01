@@ -2,9 +2,6 @@ export const WIRE_MANIFEST = 'packages/agent-core-v2/docs/wire-manifest.d.ts';
 export const CONFIG_MANIFEST = 'packages/agent-core-v2/docs/config-manifest.toml';
 export const COMMAND_TABLES = [
   { file: 'apps/kimi-code/src/tui/commands/registry.ts', table: 'BUILTIN_SLASH_COMMANDS', surface: 'TUI' },
-  { file: 'apps/desktop/src/renderer/core/lib/slashCommands.ts', table: 'SLASH_COMMANDS', surface: 'Web' },
-  { file: 'packages/acp-server/src/builtin-commands.ts', table: 'ACP_BUILTIN_SLASH_COMMANDS', surface: 'ACP' },
-  { file: 'apps/vscode/src/handlers/slash-command.ts', table: 'HOST_COMMANDS', surface: 'VS Code' },
 ];
 
 const PRODUCT_CODE = /^(packages|apps)\/[^/]+\/src\/.+\.(ts|mts|cts|tsx)$/;

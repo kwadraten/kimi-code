@@ -2,35 +2,13 @@ import {
   createKimiDeviceId,
   KIMI_CODE_PROVIDER_NAME,
 } from '@moonshot-ai/kimi-code-account';
-import {
-  KimiAuthFacade,
-  loadRuntimeConfigSafe,
-  log,
-  resolveConfigPath,
-  resolveKimiHome,
-  type KimiConfig,
-  type TelemetryClient,
-} from '@moonshot-ai/kimi-code-sdk/lite';
+import { log, resolveKimiHome, type KimiConfig } from '@moonshot-ai/kimi-code-sdk/lite';
 
 import type { PromptHarness } from './prompt-session';
-import {
-  flushTelemetry,
-  initializeTelemetry,
-  setTelemetryContext,
-  setTelemetryIdentity,
-  track,
-  withTelemetryContext,
-} from '@moonshot-ai/kimi-telemetry';
+import { initializeTelemetry } from '@moonshot-ai/kimi-telemetry';
 
-import { CLI_USER_AGENT_PRODUCT, WEB_UI_MODE } from '#/constant/app';
-import {
-  currentKimiProfile,
-  currentKimiRegionResolution,
-  freshKimiProfile,
-  resolveKimiRegionFresh,
-} from '#/utils/region';
-
-import { createKimiCodeHostIdentity } from './host-identity';
+import { CLI_USER_AGENT_PRODUCT } from '#/constant/app';
+import { currentKimiProfile, currentKimiRegionResolution } from '#/utils/region';
 
 export interface CliTelemetryBootstrap {
   readonly homeDir: string;
@@ -83,60 +61,5 @@ export function initializeCliTelemetry(options: InitializeCliTelemetryOptions): 
   });
   if (options.bootstrap.firstLaunch) {
     options.harness.track('first_launch');
-  }
-}
-
-export interface InitializeServerTelemetryOptions {
-  readonly version: string;
-}
-
-export function initializeServerTelemetry(
-  options: InitializeServerTelemetryOptions,
-): TelemetryClient {
-  const bootstrap = createCliTelemetryBootstrap();
-  const configPath = resolveConfigPath({ homeDir: bootstrap.homeDir });
-  const config = readServerTelemetryConfig(configPath);
-  const auth = new KimiAuthFacade({
-    homeDir: bootstrap.homeDir,
-    configPath,
-    identity: createKimiCodeHostIdentity(options.version),
-  });
-
-  const resolution = resolveKimiRegionFresh();
-  initializeTelemetry({
-    homeDir: bootstrap.homeDir,
-    deviceId: bootstrap.deviceId,
-    enabled: config.telemetry !== false,
-    appName: CLI_USER_AGENT_PRODUCT,
-    version: options.version,
-    uiMode: WEB_UI_MODE,
-    model: config.defaultModel,
-    region: resolution.region,
-    regionSource: resolution.source,
-    resolveRegion: () => currentKimiRegionResolution(),
-    endpoint: () => freshKimiProfile().telemetryEndpoint,
-    getAccessToken: async () => (await auth.getCachedAccessToken(KIMI_CODE_PROVIDER_NAME)) ?? null,
-    getIdentity: () => auth.resolveIdentity(KIMI_CODE_PROVIDER_NAME),
-    onUnexpectedError: (error) => log.warn('telemetry property dropped', { error: String(error) }),
-  });
-
-  return {
-    track,
-    withContext: withTelemetryContext,
-    setContext: setTelemetryContext,
-    setIdentity: setTelemetryIdentity,
-    flush: () => flushTelemetry(),
-  };
-}
-
-function readServerTelemetryConfig(
-  configPath: string,
-): Pick<KimiConfig, 'telemetry' | 'defaultModel'> {
-  try {
-    const { config, fileError } = loadRuntimeConfigSafe(configPath);
-    if (fileError !== undefined) return {};
-    return config;
-  } catch {
-    return {};
   }
 }

@@ -82,8 +82,6 @@ Before the body is sent to the model, a small set of placeholders are expanded:
 
 Positional arguments support single and double quoting, so in `/skill:commit "fix login" patch`, `$0` expands to `fix login`. If the body contains no argument placeholders, text passed at invocation is appended to the end of the body as `\n\nARGUMENTS: <text>`.
 
-In an editor connected through [`kimi acp`](../reference/kimi-acp.md), a skill that declares `arguments` or uses `$ARGUMENTS` or `$0`, `$1` in its body is listed as a command that takes input, so the editor can wait for you to type it. Declare `arguments` to show the names as the hint.
-
 ## Skill Locations
 
 Kimi Code CLI scans four tiers by scope; more specific scopes take higher priority: **Project > User > Extra > Built-in**
@@ -118,8 +116,6 @@ Users can invoke a Skill manually with a slash command:
 /skill:code-style
 /skill:git-commits fix concurrency issue in login endpoint
 ```
-
-In the web UI composer, you can also type `/` after a space or newline inside an existing draft to list Skills. Selecting one inserts a Skill pill at the cursor and keeps the surrounding text. Inside a draft, `、` is treated as plain punctuation; it only opens the command menu at the start of the input. This behavior is on by default and can be turned off via **Use / for skills in drafts** under **Settings → Agent & Sessions → Composer**; leading `/` and `、` commands at the start of the input still work when it is off.
 
 The model can also invoke a Skill automatically based on `description` and `whenToUse` (unless `disableModelInvocation` is `true` or `type` is `flow`).
 

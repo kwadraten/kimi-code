@@ -76,16 +76,16 @@ void test('protocol directory rejects engine imports even when they are type-onl
   assert.ok(findings.some((line) => line.startsWith('packages/agent-core-v2/src/kap/protocol/deep.ts')));
 });
 
-void test('browser and SDK consumers may only import kap-server types and keep it out of runtime dependencies', () => {
+void test('SDK consumers may only import kap-server types and keep it out of runtime dependencies', () => {
   const findings = checkTypeOnlyConsumers({
-    files: ['apps/desktop/src/renderer/core/api/daemon/wire.ts', 'packages/klient/src/contract/good.ts'],
+    files: ['packages/node-sdk/src/wire.ts', 'packages/klient/src/contract/good.ts'],
     readText: (file) =>
       file.includes('wire.ts')
         ? "export * from '@moonshot-ai/kap-server/contract';"
         : "import type { Session } from '@moonshot-ai/kap-server/contract'; export type S = Session;",
     readManifest: () => JSON.stringify({ dependencies: { '@moonshot-ai/kap-server': 'workspace:^' } }),
   });
-  assert.equal(findings.length, 4);
+  assert.equal(findings.length, 3);
   assert.ok(findings.some((line) => line.includes('import type / export type only')));
   assert.ok(findings.every((line) => !line.includes('good.ts')));
 });

@@ -547,26 +547,6 @@ export const BUILTIN_SLASH_COMMANDS = [
     priority: 40,
   },
   {
-    name: 'web',
-    aliases: [],
-    description: {
-      en: 'Open the current session in the Web UI by starting a new server',
-      zh: '启动新的服务器，在 Web UI 中打开当前会话',
-    },
-    priority: 40,
-    availability: 'always',
-  },
-  {
-    name: 'remote-control',
-    aliases: ['rc'],
-    description: {
-      en: 'Open the current session through Kimi Remote Control',
-      zh: '通过 Kimi 远程控制打开当前会话',
-    },
-    priority: 40,
-    availability: 'always',
-  },
-  {
     name: 'exit',
     aliases: ['quit', 'q'],
     description: { en: 'Exit the application', zh: '退出应用' },

@@ -4,11 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'replaces a reply cut off mid-stream with the retried one',
-  {
-    except: {
-      acp: 'Product gap, left out until the owner decides how ACP separates a retried reply: the editor still receives the cut part and the retried reply as one message.',
-    },
-  },
+  {},
   async ({ product, model }) => {
     const draft = 'Draft answer that gets cut';
     model.script(held('mid', say(['Draft answer ', 'that gets cut', ' x']), 2), say('Final answer after the retry.'));

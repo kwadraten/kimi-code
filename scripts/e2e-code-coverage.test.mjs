@@ -40,7 +40,6 @@ await test('splits TUI coverage across runners, samples each variant once and ac
   assert.deepEqual(parts.toSorted(byNumber), Array.from({ length: tui[0].of }, (_, i) => i + 1));
   assert.deepEqual(tui.flatMap((job) => job.variants?.split(' ') ?? []).toSorted(), ['tui-dom', 'tui-kitty', 'tui-regular']);
 
-  assert.deepEqual(matrix.filter(job => job.projects === '--project=acp').map(job => job.variants), ['acp-bare']);
   const report = jobs['code-coverage-report'].steps.find((step) => step.run?.includes('--jobs'));
   const ids = matrix.map((job) => job.id);
   assert.equal(new Set(ids).size, ids.length);
@@ -229,16 +228,15 @@ const UNIT_SUMMARY = {
   [`${ROOT}/packages/core/src/f.ts`]: unitFile([3, 2], [2, 0]),
   [`${ROOT}/packages/core/src/g.ts`]: unitFile([2, 2], [0, 0]),
   [`${ROOT}/packages/core/src/types.ts`]: unitFile([0, 0], [0, 0]),
-  [`${ROOT}/apps/desktop/src/renderer/core/button.ts`]: unitFile([3, 0], [1, 0]),
   [`${ROOT}/packages/testkit/src/model.ts`]: unitFile([3, 3], [1, 1]),
 };
 
 const JOBS = () => [
   {
     name: 'tui',
-    data: jobData({ 'packages/core/src/a.ts': true, 'packages/core/src/b.ts': true, 'packages/core/src/e.ts': true, 'packages/core/src/f.ts': false, 'apps/desktop/src/renderer/core/button.ts': true }),
+    data: jobData({ 'packages/core/src/a.ts': true, 'packages/core/src/b.ts': true, 'packages/core/src/e.ts': true, 'packages/core/src/f.ts': false }),
   },
-  { name: 'acp', data: jobData({ 'packages/core/src/b.ts': true }) },
+  { name: 'tui-2', data: jobData({ 'packages/core/src/b.ts': true }) },
 ];
 
 function classes(report) {
@@ -249,10 +247,9 @@ function classCount(report, kind) {
   return report.document.metrics.find((entry) => entry.name === 'e2e.code_coverage.files' && entry.labels.class === kind && entry.labels.package === undefined).value;
 }
 
-await test('sorts every product file by whether E2E and the unit tests called a function in it, and leaves out what E2E does not collect', () => {
+await test('sorts every product file by whether E2E and the unit tests called a function in it', () => {
   const report = codeCoverageReport({ jobs: JOBS(), unitSummary: UNIT_SUMMARY, root: ROOT, commit: 'abc' });
   assert.deepEqual(classes(report), {
-    'apps/desktop/src/renderer/core/button.ts': 'not_collected',
     'packages/core/src/a.ts': 'both',
     'packages/core/src/b.ts': 'e2e_only',
     'packages/core/src/c.ts': 'unit_only',
@@ -270,8 +267,8 @@ await test('sorts every product file by whether E2E and the unit tests called a 
 });
 
 await test('moves the files only a missing job called into to the unexecuted classes and names the job', () => {
-  const [tui, acp] = JOBS();
-  const report = codeCoverageReport({ jobs: [{ name: tui.name }, acp], unitSummary: UNIT_SUMMARY, root: ROOT, commit: 'abc' });
+  const [tui, other] = JOBS();
+  const report = codeCoverageReport({ jobs: [{ name: tui.name }, other], unitSummary: UNIT_SUMMARY, root: ROOT, commit: 'abc' });
   assert.equal(classes(report)['packages/core/src/a.ts'], 'unit_only');
   assert.equal(classes(report)['packages/core/src/b.ts'], 'e2e_only');
   assert.equal(classes(report)['packages/core/src/e.ts'], 'neither');
@@ -281,10 +278,10 @@ await test('moves the files only a missing job called into to the unexecuted cla
 });
 
 await test('counts a job whose lines hold no product process as missing, keeping its case counts', () => {
-  const [tui, acp] = JOBS();
+  const [tui, other] = JOBS();
   const empty = emptyLines();
   empty.tests = { ran: 3, failed: 3 };
-  const report = codeCoverageReport({ jobs: [{ name: tui.name, data: empty }, acp], unitSummary: UNIT_SUMMARY, root: ROOT, commit: 'abc' });
+  const report = codeCoverageReport({ jobs: [{ name: tui.name, data: empty }, other], unitSummary: UNIT_SUMMARY, root: ROOT, commit: 'abc' });
   assert.deepEqual(report.missing, ['tui']);
   assert.equal(classes(report)['packages/core/src/e.ts'], 'neither');
   assert.deepEqual(report.e2e.tests, { ran: 5, failed: 3 });
@@ -294,7 +291,6 @@ await test('counts a job whose lines hold no product process as missing, keeping
 await test('writes the classes per package and the files nothing executed', () => {
   const markdown = codeCoverageMarkdown(codeCoverageReport({ jobs: JOBS(), unitSummary: UNIT_SUMMARY, root: ROOT, commit: 'abc' }));
   assert.match(markdown, /E2E 和单测都执行到 1 个；只有 E2E 执行到 2 个；只有单测执行到 2 个；都没执行到 2 个。/);
-  assert.match(markdown, /1 个文件只按单测算/);
   assert.match(markdown, /\| `packages\/core` \| 1 \| 2 \| 2 \| 2 \|/);
   assert.doesNotMatch(markdown, /packages\/app-core` \|/);
   assert.match(markdown, /都没执行到的文件：\n\n- `packages\/core\/src\/d\.ts`\n- `packages\/core\/src\/f\.ts`/);
@@ -333,14 +329,14 @@ await test('fails a coverage job that collected no product process, and a report
     assert.equal(verified.status, 1);
     assert.match(verified.stderr, /No product process wrote V8 coverage in this job \(4 tests ran, 1 failed, 0 batches wrote no results\)/);
     assert.equal(run('verify', '--lines', join(dir, 'absent.json')).status, 1);
-    assert.equal(run('verify', '--lines', writeLines(dir, 'acp', jobData({ 'packages/core/src/a.ts': true }))).status, 0);
+    assert.equal(run('verify', '--lines', writeLines(dir, 'tui-2', jobData({ 'packages/core/src/a.ts': true }))).status, 0);
     const outputs = ['--metrics-out', join(dir, 'out/metrics.json'), '--list-out', join(dir, 'out/classes.tsv'), '--lines-out', join(dir, 'out/lines.json')];
-    rmSync(join(dir, 'e2e-code-coverage-lines-acp'), { recursive: true });
-    const onlyEmpty = run('report', '--e2e', dir, '--jobs', 'tui,acp', ...outputs);
+    rmSync(join(dir, 'e2e-code-coverage-lines-tui-2'), { recursive: true });
+    const onlyEmpty = run('report', '--e2e', dir, '--jobs', 'tui,tui-2', ...outputs);
     assert.equal(onlyEmpty.status, 1);
     assert.match(onlyEmpty.stderr, /No E2E code coverage job handed in coverage from a product process/);
-    writeLines(dir, 'acp', jobData({ 'packages/core/src/a.ts': true }));
-    assert.equal(run('report', '--e2e', dir, '--jobs', 'tui,acp', ...outputs).status, 0);
+    writeLines(dir, 'tui-2', jobData({ 'packages/core/src/a.ts': true }));
+    assert.equal(run('report', '--e2e', dir, '--jobs', 'tui,tui-2', ...outputs).status, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

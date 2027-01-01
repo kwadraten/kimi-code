@@ -7,7 +7,6 @@ const GATE_HOOK = "const fs=require('fs');const watcher=fs.watch('.',()=>{if(fs.
 scenario(
   'steers the next turn and restarts cleanly after stopping a prompt while its UserPromptSubmit hook runs',
   {
-    except: { acp: 'ACP editors send one prompt per turn and have no steer action' },
     workspace: { 'app.log': 'ready\n' },
     config: { hooks: [{ event: 'UserPromptSubmit', command: `node -e "${GATE_HOOK}"` }] },
   },

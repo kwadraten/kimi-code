@@ -33,17 +33,7 @@ function pushJob(job, name) {
   return { name, minutes: limit === null ? null : Math.min(limit, suite) };
 }
 
-const shardLists = /^\$\{\{ fromJSON\(needs\.gate\.outputs\.cases != '' && '\[1\]' \|\| needs\.gate\.outputs\.self_tests == 'false' && '(\[[\d, ]+\])' \|\| '(\[[\d, ]+\])'\) \}\}$/;
-
-function shardsOf(job, selfTests) {
-  const shard = job.strategy?.matrix.shard ?? [1];
-  if (Array.isArray(shard)) return shard;
-  const lists = shardLists.exec(shard);
-  if (lists === null) throw new Error(`Cannot read the shards from ${shard}`);
-  return JSON.parse(lists[selfTests ? 2 : 1]);
-}
-
-export function reportPlan({ macos = true, selfTests = true, yaml = readFileSync(workflow, 'utf8') } = {}) {
+export function reportPlan({ macos = true, yaml = readFileSync(workflow, 'utf8') } = {}) {
   const { parse } = createRequire(import.meta.url)('yaml');
   const { jobs } = parse(yaml);
   const plan = [];
@@ -56,15 +46,7 @@ export function reportPlan({ macos = true, selfTests = true, yaml = readFileSync
     const name = jobs.tui.name?.replace(tuiVariant, variant ? ` ${variant}` : '');
     add('linux', artifact, projectsOf(projects), 1, 1, pushJob(jobs.tui, name));
   }
-  for (const job of ['acp', 'web']) {
-    const suite = jobs[job].steps.find(step => step.id === 'suite');
-    const shards = shardsOf(jobs[job], selfTests);
-    for (const shard of shards) {
-      const name = jobs[job].name?.replace('${{ matrix.shard }}', String(shard)).replace('${{ strategy.job-total }}', String(shards.length));
-      add('linux', job, projectsOf(suite.run), shard, shards.length, pushJob(jobs[job], name));
-    }
-  }
-  if (selfTests && jobs.webkit) add('linux', 'webkit', projectsOf(jobs.webkit.steps.find(step => step.id === 'suite').run));
+  add('linux', 'print', projectsOf(jobs.print.steps.find(step => step.id === 'suite').run), 1, 1, pushJob(jobs.print, jobs.print.name));
   const lists = jobs.gate.steps.find(step => step.id === 'scope').env;
   for (const os of macos ? ['windows', 'macos'] : ['windows']) {
     const suite = jobs[os].steps.find(step => step.id === 'suite');

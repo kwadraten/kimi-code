@@ -7,8 +7,6 @@ const reviewer = '---\nname: reviewer\ndescription: Reviews changes.\ntools: [Re
 scenario(
   'answers as the agent of the file given with --agent-file, also after reopening the session',
   {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI is started from a shell with command-line arguments.',
     args: ['--agent-file', 'reviewer.md'],
     workspace: { 'reviewer.md': reviewer },
   },

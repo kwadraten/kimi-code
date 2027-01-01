@@ -9,7 +9,7 @@ const PLAN_FILE_ONLY = 'Plan mode is active. You may only write to the current p
 
 scenario(
   'gives the model the feedback on a plan, keeps plan mode on while it revises, and shows the revised plan for review',
-  { except: { acp: 'ACP permission options carry only an option id, so an editor can choose Revise but cannot send the feedback this scenario checks.' } },
+  {},
   async ({ product, model, workspace }) => {
     model.script(
       writePlan(FIRST_PLAN),

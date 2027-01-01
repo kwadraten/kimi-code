@@ -277,13 +277,6 @@ describe('built-in slash command registry', () => {
     expect(resolveSlashCommandAvailability(command!, 'Ship feature X')).toBe('always');
   });
 
-  it('registers remote-control as always available', () => {
-    const command = findBuiltInSlashCommand('remote-control');
-    expect(command).toBeDefined();
-    expect((command as BuiltinSlashCommandSpec).experimentalFlag).toBeUndefined();
-    expect(resolveSlashCommandAvailability(command!, '')).toBe('always');
-  });
-
   describe('command visibility', () => {
     afterEach(() => {
       setExperimentalFeatures([]);

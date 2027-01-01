@@ -4,11 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'keeps the earlier reply when a background subagent finishes and the product starts a turn to report it',
-  {
-    except: {
-      acp: 'An ACP editor gets no signal when a turn the agent starts on its own ends; background-task-reply-reaches-acp-editor covers ACP.',
-    },
-  },
+  {},
   async ({ product, model }) => {
     const started = 'Started the count in the background.';
     const finished = 'The background count is done: 42 files.';

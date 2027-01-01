@@ -46,7 +46,6 @@ Some commands are only available in the idle state. Executing these commands whi
 | `/copy` | — | Copy the last assistant message to the clipboard | No |
 | `/find [<query>]` | — | Search the current conversation in fullscreen mode | Yes |
 | `/add-dir [<path>]` | — | Add an extra workspace directory to the current session. Run without a path (or with `list`) to list configured directories. When adding, choose whether the directory is for this session only or remembered in the workspace registry for every session of the project. Session-only directories load again on resume, and `/new` and `/fork` copy them to the new session | No |
-| `/web` | — | Open the current session in the web UI: pick a running server to connect to, or start a new foreground server after the TUI exits. See [`kimi web`](./kimi-command.md#kimi-web) | Yes |
 
 ## Modes & Run Control
 

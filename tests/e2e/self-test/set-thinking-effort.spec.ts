@@ -16,7 +16,7 @@ const THINKING_MODEL = {
     },
   },
 };
-const ACCOUNT = { kimiAccount: 'only', accountModels: [ACCOUNT_PRO], except: { acp: 'An editor sets the thinking effort of a session itself, and kimi acp has no request that asks the user about it.' } } as const;
+const ACCOUNT = { kimiAccount: 'only', accountModels: [ACCOUNT_PRO] } as const;
 const WARNING = 'Switching thinking effort may affect output quality.';
 
 selfTest('setThinkingEffort', {

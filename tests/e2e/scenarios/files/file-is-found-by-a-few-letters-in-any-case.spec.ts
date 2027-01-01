@@ -8,7 +8,6 @@ scenario(
   'offers the file for a few letters typed in another case after @, and the model reads the file the user picked',
   {
     workspace: { 'src/addUser.ts': 'export const role = "member";\n', 'src/removeUser.ts': 'export const role = "none";\n' },
-    except: { web: 'The driver types part of a name after @ only in the terminal UI; mention() covers the menu elsewhere.', acp: 'The editor searches its own files after @.' },
   },
   async ({ product, model }) => {
     model.script(say('Workspace opened.'), readTheMentionedFile, say('New users are members.'));

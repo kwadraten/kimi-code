@@ -18,7 +18,7 @@ TOML field names always use snake_case, for example `default_model` and `max_con
 
 ### When a section is invalid
 
-If a section fails validation, for example `rules` under `[permission]` is a string instead of a list of rules, Kimi Code ignores what that whole section now says and keeps running. Which values apply depends on when the section broke: if it was already invalid at startup, the section uses its defaults; if you break a section that was valid while Kimi Code is running, it keeps using the last valid version of that section until you fix the file. After a restart, a section that is still invalid uses its defaults. A warning names the section and the key at fault, such as `Ignored invalid config section [permission]: rules[0]: Invalid input: expected object, received string`. The terminal UI prints it in the conversation at startup and when you break the file while it is running; the web UI shows it as a notice that stays until you close it; with `kimi acp`, your editor shows it in each session.
+If a section fails validation, for example `rules` under `[permission]` is a string instead of a list of rules, Kimi Code ignores what that whole section now says and keeps running. Which values apply depends on when the section broke: if it was already invalid at startup, the section uses its defaults; if you break a section that was valid while Kimi Code is running, it keeps using the last valid version of that section until you fix the file. After a restart, a section that is still invalid uses its defaults. A warning names the section and the key at fault, such as `Ignored invalid config section [permission]: rules[0]: Invalid input: expected object, received string`. The terminal UI prints it in the conversation at startup and when you break the file while it is running.
 
 ## Complete example
 
@@ -134,7 +134,7 @@ Each entry in the `providers` table defines an API provider, keyed by a unique n
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `type` | `string` | Yes | Provider type: `kimi`, `anthropic`, `openai`, `openai_responses`, `bedrock`, `google-genai`, `vertexai` |
-| `display_name` | `string` | No | Name shown in Web, TUI and VS Code; the key is shown when unset. Renaming a provider in the Web settings changes only this name, so the key and the model aliases stay the same |
+| `display_name` | `string` | No | Name shown in the TUI; the key is shown when unset |
 | `api_key` | `string` | No | API key, written in plain text in the config file |
 | `api_key_env` | `string` | No | Name of a shell environment variable to read the API key from instead of storing it in the config file; re-read on every request. Mutually exclusive with `api_key` and `oauth`; an unset or empty variable fails the request with an error naming the variable |
 | `base_url` | `string` | No | API base URL |
@@ -422,7 +422,7 @@ Retries only apply to transient failures: connection errors, timeouts, HTTP 429 
 | `effort` | `string` | — | Thinking effort for review requests; must be an effort the review model supports, or a configuration error is reported |
 | `timeout_ms` | `integer` | `30000` | Review deadline in milliseconds, from `1000` to `120000` |
 
-When no explicit permission rule applies, [trusted read-only MCP tools](../customization/mcp.md#trusting-read-only-tools) skip model review. The built-in browser also skips review for device profiles, browser and tab state, and page text, element, and visual snapshots. Navigation, clicks, typing, uploads, browsing history, and download records still go through review.
+When no explicit permission rule applies, [trusted read-only MCP tools](../customization/mcp.md#trusting-read-only-tools) skip model review.
 
 Only `Bash` and MCP tool calls that no explicit rule approves and static analysis cannot prove safe are reviewed, including unmatched dangerous commands and ordinary write commands; other built-in tools such as `Edit` and `Write` skip review and keep the current permission mode's static result. Calls approved by your `allow` rules, approved for this session, allowed by organization-managed policy, or statically proven read-only `Bash` commands run directly without built-in guard prompts or review. Organization-managed `ask` rules always prompt you directly and are never delegated to the reviewer. Your explicit `ask` rules also prompt you directly in Ask When Needed mode (even for dangerous commands); in Never Ask mode they are delegated to the reviewer instead. A reviewer `allow` lets the call run, and a reviewer `deny` rejects the call without running in both Ask When Needed and Never Ask modes so the main agent can continue. A reviewer `escalate` (when user intent or action scope is ambiguous), a configuration or authentication error, or a review model blocked by [managed policy](./managed-policy.md) asks for your confirmation in Ask When Needed mode; in Never Ask mode the tool returns an error without running so the main agent can choose a safer alternative or ask in its reply. If the review times out, Kimi Code silently falls back to each mode's normal permission handling (for example, `kimi -p` runs the call as usual); if the reviewer is temporarily unavailable due to rate limits, service errors, invalid output, or a request that exceeds the model window, Kimi Code shows a warning and falls back to each mode's normal permission handling.
 
@@ -438,11 +438,11 @@ timeout_ms = 30000
 
 ## `prompt_prediction`
 
-`prompt_prediction` controls next-prompt suggestions after a main agent turn completes normally (shown as a placeholder in an empty input box). It is enabled by default only in the TUI and web UI. Over ACP (`kimi acp`) and in the VS Code extension, it is disabled by default because those clients do not display suggestions yet; set `enabled = true` explicitly to opt in. In the TUI press `Tab` or `→` to insert a suggestion; in the web UI you can also toggle it under **Settings > Agent & Sessions > Composer** (same setting, applied immediately). Non-interactive mode (`kimi -p`) and cancelled, failed, or blocked turns do not produce suggestions.
+`prompt_prediction` controls next-prompt suggestions after a main agent turn completes normally (shown as a placeholder in an empty input box). It is enabled by default in the TUI, where `Tab` or `→` inserts a suggestion. Non-interactive mode (`kimi -p`) and cancelled, failed, or blocked turns do not produce suggestions.
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
-| `enabled` | `boolean` | `true` (`false` over ACP and VS Code unless explicitly set) | Whether to predict the next prompt once a turn finishes and the session is idle; set to `false` to turn it off |
+| `enabled` | `boolean` | `true` | Whether to predict the next prompt once a turn finishes and the session is idle; set to `false` to turn it off |
 
 ```toml
 [prompt_prediction]
@@ -654,12 +654,9 @@ Changes take effect on `/reload`; a running TUI does not show a startup trust pr
 
 ## `experimental`
 
-`experimental` stores persistent overrides for Beta and Experimental features, isolated by host profile:
+`experimental` stores persistent overrides for Beta and Experimental features, isolated by host profile. `kimi` reads `[experimental.cli]`; it ignores `[experimental.desktop]`, which belongs to the official Kimi Code desktop app.
 
-- `[experimental.cli]` — shared by the CLI TUI (`kimi`), `kimi web`, and `kimi rc`.
-- `[experimental.desktop]` — read by the official Kimi Code desktop app when it uses the same `config.toml`. This repository does not build that app, and `kimi` and `kimi web` ignore this table.
-
-Within either sub-table, `beta = true` enables all `Beta`-stage features for that profile without overwriting individual boolean entries; `Experimental`-stage features must be enabled individually.
+`beta = true` enables all `Beta`-stage features without overwriting individual boolean entries; `Experimental`-stage features must be enabled individually.
 
 ```toml
 [experimental.cli]

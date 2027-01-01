@@ -245,7 +245,7 @@ MCP source priority from lowest to highest (a higher-priority source takes over 
 | `project-root` | `20` | Repository root `.mcp.json` |
 | `workspace` | `30` | Project `.kimi-code/mcp.json` |
 | `runtime` | `50` | Servers added dynamically at runtime |
-| `caller` | `100` | Servers supplied by the caller (such as an SDK / ACP host) |
+| `caller` | `100` | Servers supplied by the caller (such as an SDK host) |
 | **`managed-plugin`** | **`150`** | **MCP servers declared by managed `plugins/<dir>/` packages; cannot be disabled or overridden** |
 | **`managed`** | **`200`** | **Managed root `mcp.json`; cannot be disabled, overridden, or deleted** |
 

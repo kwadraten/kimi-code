@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -18,7 +17,7 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { holdCacheLease, pruneOtherVersionCaches } from '#/native/cache-prune';
+import { pruneOtherVersionCaches } from '#/native/cache-prune';
 import {
   pruneOtherVersionCachesForCurrent,
   getNativePackageRoot,
@@ -26,11 +25,6 @@ import {
   type NativeAssetManifest,
   type NativeAssetSource,
 } from '#/native/native-assets';
-import {
-  getNativeWebAssetsDir,
-  WEB_ASSET_MANIFEST_VERSION,
-  type WebAssetManifest,
-} from '#/native/web-assets';
 
 const TARGET = 'test-target';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -43,11 +37,9 @@ function sha256(bytes: Buffer | string): string {
 
 function release(version: string): {
   manifest: NativeAssetManifest;
-  webManifest: WebAssetManifest;
   source: NativeAssetSource;
 } {
   const nativeBytes = `native module of ${version}`;
-  const webBytes = `<html>${version}</html>`;
   const manifest: NativeAssetManifest = {
     version: NATIVE_ASSET_MANIFEST_VERSION,
     target: TARGET,
@@ -65,19 +57,11 @@ function release(version: string): {
       },
     ],
   };
-  const webManifest: WebAssetManifest = {
-    version: WEB_ASSET_MANIFEST_VERSION,
-    target: TARGET,
-    root: 'web-dist',
-    files: [{ assetKey: 'web/index.html', relativePath: 'index.html', sha256: sha256(webBytes) }],
-  };
   const assets = new Map<string, Buffer>([
     ['native/addon.node', Buffer.from(nativeBytes)],
-    ['web/index.html', Buffer.from(webBytes)],
   ]);
   return {
     manifest,
-    webManifest,
     source: {
       getAssetKeys: () => [...assets.keys()],
       getRawAsset: (assetKey) => {
@@ -109,16 +93,10 @@ describe('cache of other CLI versions', () => {
     utimesSync(path, at, at);
   }
 
-  function runVersion(version: string, { web = true }: { web?: boolean } = {}): string | null {
-    const { manifest, webManifest, source } = release(version);
+  function runVersion(version: string): void {
+    const { manifest, source } = release(version);
     const packageRoot = getNativePackageRoot('fake-native', { source, manifest, cacheBase: root, version });
     expect(packageRoot).not.toBeNull();
-    if (!web) return null;
-    return getNativeWebAssetsDir({ source, manifest: webManifest, cacheBase: root, version });
-  }
-
-  function exited(webDir: string | null): void {
-    rmSync(join(dirname(webDir!), '.in-use'), { recursive: true });
   }
 
   async function startVersion(version: string): Promise<void> {
@@ -155,15 +133,15 @@ describe('cache of other CLI versions', () => {
   it('removes what earlier versions unpacked a week after the CLI was upgraded past them', async () => {
     const versions = ['2.8.0', '2.9.0', '2.10.0', '2.11.0'];
     for (const [index, version] of versions.entries()) {
-      exited(runVersion(version));
+      runVersion(version);
       lastUsed(unit('native', version), (versions.length - index) * 30);
-      lastUsed(unit('web', version), (versions.length - index) * 30);
+      makeUnit('web', version, (versions.length - index) * 30, { seenDaysAgo: null });
     }
     runVersion('2.12.0');
 
     await startVersion('2.12.0');
     expect(readdirSync(join(root, 'native')).toSorted()).toEqual([...versions, '2.12.0'].toSorted());
-    expect(readdirSync(join(root, 'web')).toSorted()).toEqual([...versions, '2.12.0'].toSorted());
+    expect(readdirSync(join(root, 'web')).toSorted()).toEqual([...versions].toSorted());
 
     for (const version of versions.slice(0, -1)) {
       seenUnused(unit('native', version), 8);
@@ -172,7 +150,7 @@ describe('cache of other CLI versions', () => {
     await startVersion('2.12.0');
 
     expect(readdirSync(join(root, 'native')).toSorted()).toEqual(['2.11.0', '2.12.0']);
-    expect(readdirSync(join(root, 'web')).toSorted()).toEqual(['2.11.0', '2.12.0']);
+    expect(readdirSync(join(root, 'web'))).toEqual(['2.11.0']);
   });
 
   it('keeps every version that was used in the last seven days', async () => {
@@ -193,7 +171,7 @@ describe('cache of other CLI versions', () => {
   });
 
   it('counts a start of the CLI as a use of its version', async () => {
-    runVersion('1.0.0', { web: false });
+    runVersion('1.0.0');
     lastUsed(unit('native', '1.0.0'), 60);
     makeUnit('native', '1.1.0', 1);
 
@@ -203,32 +181,19 @@ describe('cache of other CLI versions', () => {
     expect(existsSync(unit('native', '1.0.0'))).toBe(true);
   });
 
-  it('counts a start of kimi web as a use of the web UI of its version', async () => {
-    exited(runVersion('1.0.0'));
-    lastUsed(unit('web', '1.0.0'), 60);
-    seenUnused(unit('web', '1.0.0'), 8);
-    makeUnit('web', '1.1.0', 1);
-
-    exited(runVersion('1.0.0'));
-    await prune('2.0.0');
-
-    expect(existsSync(unit('web', '1.0.0'))).toBe(true);
-  });
-
   it('keeps the web UI of an older version while a kimi web process still serves it', async () => {
-    const served = runVersion('1.0.0');
-    expect(served).not.toBeNull();
-    lastUsed(unit('web', '1.0.0'), 60);
+    const served = makeUnit('web', '1.0.0', 60);
     makeUnit('web', '1.1.0', 1);
+    mkdirSync(join(served, HASH_A, '.in-use'));
+    writeFileSync(join(served, HASH_A, '.in-use', String(process.pid)), `${hostname()}\n`);
 
     const result = await prune('2.0.0');
 
-    expect(readFileSync(join(served!, 'index.html'), 'utf-8')).toBe('<html>1.0.0</html>');
-    expect(result.kept).toContainEqual({ path: unit('web', '1.0.0'), reason: 'in-use' });
+    expect(readFileSync(join(served, HASH_A, 'payload', 'file.bin'), 'utf-8')).toBe('1.0.0');
+    expect(result.kept).toContainEqual({ path: served, reason: 'in-use' });
 
-    seenUnused(unit('web', '1.0.0'), 8);
     await prune('2.0.0', { isProcessAlive: () => false });
-    expect(existsSync(unit('web', '1.0.0'))).toBe(false);
+    expect(existsSync(served)).toBe(false);
   });
 
   it('keeps a version that a process on another machine holds', async () => {
@@ -240,17 +205,6 @@ describe('cache of other CLI versions', () => {
     await prune('2.0.0', { hostname: 'this-host', isProcessAlive: () => false });
 
     expect(existsSync(held)).toBe(true);
-  });
-
-  it('drops the leases of processes that are gone when a new process takes one', () => {
-    const hashDir = join(unit('web', '1.0.0'), HASH_A);
-    mkdirSync(join(hashDir, '.in-use'), { recursive: true });
-    writeFileSync(join(hashDir, '.in-use', '2147483646'), `${hostname()}\n`);
-    writeFileSync(join(hashDir, '.in-use', '2147483645'), 'another-host\n');
-
-    holdCacheLease(hashDir);
-
-    expect(readdirSync(join(hashDir, '.in-use')).toSorted()).toEqual(['2147483645', String(process.pid)].toSorted());
   });
 
   it('leaves a folder alone when it holds anything the CLI did not unpack', async () => {
@@ -361,17 +315,6 @@ describe('cache of other CLI versions', () => {
     expect(existsSync(previous)).toBe(true);
   });
 
-  it('keeps the web UI of a version released before leases existed when its server has just started', async () => {
-    const served = runVersion('1.0.0');
-    exited(served);
-    lastUsed(unit('web', '1.0.0'), 30);
-    makeUnit('web', '1.5.0', 1);
-
-    await prune('2.0.0');
-
-    expect(readFileSync(join(served!, 'index.html'), 'utf-8')).toBe('<html>1.0.0</html>');
-  });
-
   it('puts a version back when a process takes it into use while it is being moved aside', async () => {
     const taken = makeUnit('web', '1.0.0', 60);
     makeUnit('web', '1.1.0', 1);
@@ -399,101 +342,6 @@ describe('cache of other CLI versions', () => {
     expect(checks).toBe(2);
     expect(result.kept).toContainEqual({ path: taken, reason: 'in-use' });
     expect(readFileSync(join(taken, HASH_A, 'payload', 'file.bin'), 'utf-8')).toBe('1.0.0');
-  });
-
-  it('unpacks the web UI again when its folder was moved aside while kimi web was starting', () => {
-    const pages = { 'index.html': '<html>1</html>', 'assets/a.js': 'a', 'assets/b.js': 'b' };
-    const webManifest: WebAssetManifest = {
-      version: WEB_ASSET_MANIFEST_VERSION,
-      target: TARGET,
-      root: 'web-dist',
-      files: Object.entries(pages).map(([relativePath, content]) => ({
-        assetKey: relativePath,
-        relativePath,
-        sha256: sha256(content),
-      })),
-    };
-    let movedAside = false;
-    const source: NativeAssetSource = {
-      getAssetKeys: () => Object.keys(pages),
-      getRawAsset: (assetKey) => {
-        if (assetKey === 'assets/b.js' && !movedAside) {
-          movedAside = true;
-          renameSync(unit('web', '1.0.0'), join(root, 'web', '.removing-1.0.0-test-target-1-1'));
-        }
-        return Buffer.from(pages[assetKey as keyof typeof pages]);
-      },
-    };
-
-    const dir = getNativeWebAssetsDir({ source, manifest: webManifest, cacheBase: root, version: '1.0.0' });
-
-    expect(movedAside).toBe(true);
-    for (const [relativePath, content] of Object.entries(pages)) {
-      expect(readFileSync(join(dir!, relativePath), 'utf-8')).toBe(content);
-    }
-    expect(readdirSync(join(dirname(dir!), '.in-use'))).toEqual([String(process.pid)]);
-  });
-
-  function countedWeb(pages: Record<string, string>, onRead?: (assetKey: string, reads: number) => void) {
-    const reads: Record<string, number> = {};
-    const webManifest: WebAssetManifest = {
-      version: WEB_ASSET_MANIFEST_VERSION,
-      target: TARGET,
-      root: 'web-dist',
-      files: Object.entries(pages).map(([relativePath, content]) => ({
-        assetKey: relativePath,
-        relativePath,
-        sha256: sha256(content),
-      })),
-    };
-    const source: NativeAssetSource = {
-      getAssetKeys: () => Object.keys(pages),
-      getRawAsset: (assetKey) => {
-        reads[assetKey] = (reads[assetKey] ?? 0) + 1;
-        onRead?.(assetKey, reads[assetKey]);
-        return Buffer.from(pages[assetKey]!);
-      },
-    };
-    return { reads, options: { source, manifest: webManifest, cacheBase: root, version: '1.0.0' } };
-  }
-
-  it('starts kimi web after three unpacking passes when the lease can never be written', () => {
-    const pages = { 'index.html': '<html>1</html>', 'assets/a.js': 'a' };
-    const { reads, options } = countedWeb(pages);
-    const hashDir = dirname(getNativeWebAssetsDir(options)!);
-    rmSync(join(hashDir, '.in-use'), { recursive: true });
-    writeFileSync(join(hashDir, '.in-use'), 'in the way');
-    reads['index.html'] = 0;
-    reads['assets/a.js'] = 0;
-
-    const dir = getNativeWebAssetsDir(options);
-
-    expect(reads).toEqual({ 'index.html': 3, 'assets/a.js': 3 });
-    expect(readFileSync(join(dir!, 'index.html'), 'utf-8')).toBe('<html>1</html>');
-    expect(readFileSync(join(dir!, 'assets/a.js'), 'utf-8')).toBe('a');
-  });
-
-  it('unpacks the web UI again after a pass that failed', () => {
-    const pages = { 'index.html': '<html>1</html>', 'assets/a.js': 'a' };
-    const { reads, options } = countedWeb(pages, (assetKey, count) => {
-      if (assetKey === 'assets/a.js' && count === 1) throw new Error('the folder went away');
-    });
-
-    const dir = getNativeWebAssetsDir(options);
-
-    expect(reads).toEqual({ 'index.html': 2, 'assets/a.js': 2 });
-    expect(readFileSync(join(dir!, 'assets/a.js'), 'utf-8')).toBe('a');
-  });
-
-  it('does not try again when a page fails its checksum', () => {
-    const { reads, options } = countedWeb({ 'index.html': '<html>1</html>' });
-    const tampered = {
-      ...options,
-      manifest: { ...options.manifest, files: [{ ...options.manifest.files[0]!, sha256: sha256('something else') }] },
-    };
-
-    expect(() => getNativeWebAssetsDir(tampered)).toThrow('checksum mismatch');
-    expect(reads).toEqual({ 'index.html': 1 });
   });
 
   it('never removes the folder of the version that is running, however long it has gone unused', async () => {
@@ -544,7 +392,7 @@ describe('cache of other CLI versions', () => {
   });
 
   it('lets a still running older version unpack its files again', async () => {
-    runVersion('1.0.0', { web: false });
+    runVersion('1.0.0');
     lastUsed(unit('native', '1.0.0'), 60);
     makeUnit('native', '1.1.0', 1);
     seenUnused(unit('native', '1.0.0'), 8);

@@ -60,8 +60,7 @@
       "env": null,
       "files": [
         "packages/klient/**",
-        "packages/migration-legacy/**",
-        "packages/acp-server/test/_helpers/scriptedProvider.ts"
+        "packages/migration-legacy/**"
       ],
       "globals": null,
       "plugins": null,
@@ -72,58 +71,12 @@
     {
       "env": null,
       "files": [
-        "apps/vis/web/**",
-        "apps/vscode/webview-ui/**"
-      ],
-      "globals": null,
-      "plugins": [
-        "react"
-      ],
-      "rules": {
-        "react/forward-ref-uses-ref": "deny",
-        "react/jsx-key": "deny",
-        "react/jsx-no-duplicate-props": "deny",
-        "react/jsx-no-undef": "deny",
-        "react/jsx-props-no-spread-multi": "deny",
-        "react/no-children-prop": "deny",
-        "react/no-danger-with-children": "deny",
-        "react/no-did-mount-set-state": "deny",
-        "react/no-did-update-set-state": "deny",
-        "react/no-direct-mutation-state": "deny",
-        "react/no-find-dom-node": "deny",
-        "react/no-is-mounted": "deny",
-        "react/no-render-return-value": "deny",
-        "react/no-string-refs": "deny",
-        "react/no-this-in-sfc": "deny",
-        "react/no-unsafe": "deny",
-        "react/no-will-update-set-state": "deny",
-        "react/rules-of-hooks": "deny",
-        "react/void-dom-elements-no-children": "deny"
-      }
-    },
-    {
-      "env": null,
-      "files": [
         "**/*.test.ts",
         "**/*.test.tsx",
         "**/*.spec.ts",
         "**/*.spec.tsx",
         "**/test/**/*.ts",
-        "**/test/**/*.tsx",
-        "apps/desktop/tests/renderer/features/**/*.ts",
-        "apps/desktop/tests/renderer/features/**/*.tsx",
-        "apps/desktop/tests/renderer/client/**/*.ts",
-        "apps/desktop/tests/renderer/client/**/*.tsx",
-        "apps/desktop/tests/renderer/markdown/**/*.ts",
-        "apps/desktop/tests/renderer/markdown/**/*.tsx",
-        "apps/desktop/tests/renderer/editor/**/*.ts",
-        "apps/desktop/tests/renderer/editor/**/*.tsx",
-        "apps/desktop/tests/renderer/ui/**/*.ts",
-        "apps/desktop/tests/renderer/ui/**/*.tsx",
-        "apps/desktop/tests/renderer/i18n/**/*.ts",
-        "apps/desktop/tests/renderer/i18n/**/*.tsx",
-        "apps/desktop/tests/renderer/core/**/*.ts",
-        "apps/desktop/tests/renderer/core/**/*.tsx"
+        "**/test/**/*.tsx"
       ],
       "globals": null,
       "plugins": [
@@ -184,7 +137,6 @@
     {
       "env": null,
       "files": [
-        "apps/desktop/**/*",
         "scripts/**/*.mjs"
       ],
       "globals": null,

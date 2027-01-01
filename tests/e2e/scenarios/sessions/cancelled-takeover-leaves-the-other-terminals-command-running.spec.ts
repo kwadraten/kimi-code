@@ -8,11 +8,7 @@ const WATCH = 'watch the harbor';
 
 scenario(
   'lists the background command another terminal still runs before taking its session over, and leaves the command and the message alone when the user cancels',
-  {
-    onlyOn: ['tui', 'web'],
-    reason:
-      'kimi acp has no "Session in use" prompt to take a session over from.',
-  },
+  {},
   async ({ product, model, workspace, secondTerminal }) => {
     model.script(
       bash({ command: 'while [ ! -f harbor.go ]; do sleep 0.1; done; echo seen > harbor.txt', description: WATCH, run_in_background: true }),

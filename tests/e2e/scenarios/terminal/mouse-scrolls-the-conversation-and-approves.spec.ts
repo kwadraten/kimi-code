@@ -8,7 +8,6 @@ const COMMAND = "printf 'done\\n' >> log.txt";
 scenario(
   'lets the user look back through the conversation with the wheel while an approval waits, come back down, and approve with a click',
   {
-    except: { web: 'The mouse of a terminal reaches the CLI as escape sequences; the page gets real clicks.', acp: 'The editor owns the mouse.' },
     exceptVariants: { regular: 'In regular mode the terminal itself scrolls and selects with the mouse; the CLI never sees it.' },
   },
   async ({ product, model, workspace }) => {

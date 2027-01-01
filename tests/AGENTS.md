@@ -14,35 +14,34 @@ PR 默认不跑选测脚本里 `AFTER_MERGE` 登记的慢测试，也不在第�
 - 权限和安全：`packages/agent-core-v2/test/agent/` 下的 `permissionRules/`、`permissionPolicy/`、`toolApproval/`，走真实的规则和策略。
 - KAP 的字段、错误码和帧：`packages/kap-server/test/`。跨服务端与引擎的行为用 [KAP 场景](scenarios/AGENTS.md)。
 - TUI 的显示、按键和文案：`apps/kimi-code/test/tui/`。
-- Web 界面：`apps/desktop/tests/`。
 - `kimi -p`：参数和输出格式在 `apps/kimi-code/test/cli/`，退出码、管道和 `Ctrl+C` 在 `tests/e2e/scenarios/print/`。
 - 已发布版本写的会话：`tests/scenarios/released-sessions.test.ts`，新语料用 `pnpm qa:capture-released <版本>` 生成。
 - 进程被强杀后恢复：`tests/scenarios/cold-recovery.test.ts`。
-- 断线重连、实时和回放不一致：`apps/desktop/tests/renderer/core/reconnect/`、`tests/scenarios/replay.test.ts`。
+- 断线重连、实时和回放不一致：`tests/scenarios/replay.test.ts`。
 
 同一个行为只在选出的那层放一条代表，边界值和配置组合放在能复现的最低一层。
 
 ## 什么时候写 E2E
 
-一个 [E2E](e2e/AGENTS.md) 场景要在四个面上各跑一遍，所以只在引擎里的行为不写 E2E。下面几条都满足才写，不满足时放那个宿主自己的测试：
+一个 [E2E](e2e/AGENTS.md) 场景启动真实的 `kimi` 进程，比单元测试慢得多，所以只在引擎里的行为不写 E2E。下面几条都满足才写，不满足时放 `apps/kimi-code/test/`：
 
-- 实现在各个面自己的代码里，或者在各个宿主启动、读配置的过程里。引擎会话测试用 testkit 自己的启动方式，会绕过这些过程，测不到这类问题。
+- 实现在终端界面自己的代码里，或者在 CLI 启动、读配置的过程里。引擎会话测试用 testkit 自己的启动方式，会绕过这些过程，测不到这类问题。
 - 用户自己能触发，也看得到结果。
 - 能稳定造出来。时序用 `held` 等待点卡住，不靠运气。
 - 现有场景里没有同类行为。
 
-缺少动作时，做功能的 PR 一起加，修 bug 的 PR 不加，另外提。每个动作都要在每个面上补正例和反例。
+缺少动作时，做功能的 PR 一起加，修 bug 的 PR 不加，另外提。每个动作都要补正例和反例。
 
 ## 修 bug
 
-写一条能复现这个 bug 的测试。撤回修复、保留测试，它必须失败，在 PR 里写明是哪条。造不出稳定的测试时，例如要真实模型或第三方服务才能复现，在 PR 里写明原因。Web 的 E2E 跑的是构建产物，撤回后要重新构建。
+写一条能复现这个 bug 的测试。撤回修复、保留测试，它必须失败，在 PR 里写明是哪条。造不出稳定的测试时，例如要真实模型或第三方服务才能复现，在 PR 里写明原因。CI 的 E2E 跑的是构建产物，在本机设了 `TESTKIT_CLI_BUILD=dist` 时撤回后也要重新构建。
 
 修的是测试工具自己时，例如该报错却通过了，补一个反例：在旧工具上它通过，在新工具上它报错。驱动的反例放 `tests/e2e/self-test/`，testkit 的放 `packages/testkit/test/`。
 
-重写或移植时丢掉的旧行为，要在公开接口上测：会话 RPC、KAP、ACP 或界面。只测内部代码，下次重写时测试会跟着一起被改掉。
+重写或移植时丢掉的旧行为，要在公开接口上测：SDK、`kimi -p` 或界面。只测内部代码，下次重写时测试会跟着一起被改掉。
 
 ## 做功能
 
 - 写一条走用户正常路径的验收测试。
 - 新配置项或环境变量，要测“写对了生效”和“写错了看得到报错”。
-- `experimental` 阶段不要求写 E2E。某一端离开这个阶段时，再按上面的条件补。场景用 `config: { extra: { experimental: { cli: {…}, desktop: {…} } } }` 打开开关。
+- `experimental` 阶段不要求写 E2E。离开这个阶段时，再按上面的条件补。场景用 `config: { extra: { experimental: { cli: {…} } } }` 打开开关。

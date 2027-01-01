@@ -65,7 +65,7 @@ await test('no job runs without the gate, so a run that only stops others takes 
 
 await test('the actual gate distinguishes zero execution, suite selection and labels without changing its outputs', t => {
   for (const [files, label, run, macos, message] of [
-    ['apps/desktop/src/renderer/client/index.ts', '', false, false, /仅选测，实际执行 0 项/],
+    ['apps/kimi-code/src/tui/kimi-tui.ts', '', false, false, /仅选测，实际执行 0 项/],
     ['packages/testkit/test/fixture.test.ts', '', false, false, /实际执行 0 项/],
     ['.github/workflows/e2e.yml', '', true, false, /已选中.*工作流/],
     ['tests/e2e/old.spec.ts', '', true, false, /已选中/],
@@ -201,24 +201,24 @@ function scope(t, event, options = {}) {
   return { ...outputs, windows: names(outputs.windows), macos_jobs: names(outputs.macos_jobs) };
 }
 
-const ALL_SURFACES = 'tui acp web';
-const ALL_WINDOWS = ['tui 1/2', 'tui 2/2', 'tui dom 1/1', ...Object.entries({ acp: 1, web: 6 }).flatMap(([surface, shards]) => Array.from({ length: shards }, (_, index) => `${surface} ${index + 1}/${shards}`))];
+const ALL_SURFACES = 'tui print';
+const ALL_WINDOWS = ['tui 1/2', 'tui 2/2', 'tui dom 1/1', 'print 1/1'];
 
 await test('a manual run takes the user scenarios on Linux unless its inputs ask for more or for less', t => {
   const file = 'scenarios/turn/stop-running-command.spec.ts';
   for (const [name, [inputs, expected]] of Object.entries({
     'no inputs': [{}, { linux: ALL_SURFACES, windows: [], self_tests: 'false', extras: 'false', filter: '' }],
-    'one surface': [{ surface: 'web' }, { linux: 'web', windows: [], self_tests: 'false', extras: 'false' }],
+    'one surface': [{ surface: 'print' }, { linux: 'print', windows: [], self_tests: 'false', extras: 'false' }],
     'Windows only': [{ system: 'windows' }, { linux: '', windows: ALL_WINDOWS, self_tests: 'false' }],
     'one surface on both': [{ surface: 'tui', system: 'both' }, { linux: 'tui', windows: ['tui 1/2', 'tui 2/2', 'tui dom 1/1'] }],
     everything: [{ system: 'both', full: true }, { linux: ALL_SURFACES, windows: ALL_WINDOWS, self_tests: 'true', extras: 'true' }],
-    'one surface with its self-tests': [{ surface: 'acp', full: true }, { linux: 'acp', self_tests: 'true', extras: 'false' }],
+    'one surface with its self-tests': [{ surface: 'print', full: true }, { linux: 'print', self_tests: 'true', extras: 'false' }],
     'chosen cases': [{ cases: ` ${file}  self-test/send.spec.ts:12 `, system: 'both' }, {
-      linux: ALL_SURFACES, windows: ['tui 1/1', 'acp 1/1', 'web 1/1'], self_tests: 'true', extras: 'false',
+      linux: ALL_SURFACES, windows: ['tui 1/1', 'print 1/1'], self_tests: 'true', extras: 'false',
       cases: `${file} self-test/send.spec.ts:12`, filter: `--pass-with-no-tests ${file} self-test/send.spec.ts:12`,
     }],
-    'one surface on macOS': [{ surface: 'web', macos: true }, { macos: 'true', macos_jobs: ['web 1/4', 'web 2/4', 'web 3/4', 'web 4/4'] }],
-    'the nightly checks': [{ notify: true, surface: 'web', cases: file }, { linux: ALL_SURFACES, windows: ALL_WINDOWS, self_tests: 'true', extras: 'true', filter: '' }],
+    'one surface on macOS': [{ surface: 'tui', macos: true }, { macos: 'true', macos_jobs: ['tui 1/1'] }],
+    'the nightly checks': [{ notify: true, surface: 'print', cases: file }, { linux: ALL_SURFACES, windows: ALL_WINDOWS, self_tests: 'true', extras: 'true', filter: '' }],
   })) {
     const actual = scope(t, 'workflow_dispatch', inputs);
     for (const [key, value] of Object.entries(expected)) assert.deepEqual(actual[key], value, `${name}: ${key}`);
@@ -291,7 +291,6 @@ await test('every surface follows the choice of the gate, and a mistyped case fa
   for (const name of [...ALL_SURFACES.split(' '), 'windows', 'macos']) {
     assert.match(jobs[name].steps.find(step => step.id === 'suite').run, /playwright test \$\{\{ needs\.gate\.outputs\.filter \}\} (?:--project=|\$\{\{ matrix\.projects \}\}$)/, name);
   }
-  assert.match(jobs.web.strategy.matrix.shard, /fromJSON\(needs\.gate\.outputs\.cases != '' && '\[1\]' \|\| /);
   const { steps } = jobs.build;
   const check = steps.findIndex(step => step.name === 'Check that each chosen case exists');
   assert.ok(check > 0 && check < steps.findIndex(step => step.run === 'pnpm run build'));
@@ -316,16 +315,16 @@ await test('Windows waits for Linux to pass, while nightly runs start it right a
   const atOnce = [false, true];
   for (const [name, expected, ...run] of [
     ['a green pull request', afterLinux, 'pull_request'],
-    ['a red Linux job', neither, 'pull_request', { web: 'failure' }],
-    ['a Linux job out of time', neither, 'pull_request', { web: 'cancelled' }],
+    ['a red Linux job', neither, 'pull_request', { tui: 'failure' }],
+    ['a Linux job out of time', neither, 'pull_request', { tui: 'cancelled' }],
     ['a failed build', neither, 'pull_request', { build: 'failure' }],
     ['nothing selected', neither, 'pull_request', { build: 'skipped', windows: '' }],
     ['a red manual run', neither, 'workflow_dispatch', { tui: 'failure' }],
     ['a manual run on Windows only', afterLinux, 'workflow_dispatch', leftOut],
     ['a manual run on Linux only', neither, 'workflow_dispatch', { windows: '[]' }],
     ['a green night', atOnce, 'schedule'],
-    ['a red night', atOnce, 'schedule', { acp: 'failure' }],
-    ['a red manual run of the nightly checks', atOnce, 'workflow_dispatch', { acp: 'failure', inputs: { notify: true } }],
+    ['a red night', atOnce, 'schedule', { print: 'failure' }],
+    ['a red manual run of the nightly checks', atOnce, 'workflow_dispatch', { print: 'failure', inputs: { notify: true } }],
     ['a night without a build', neither, 'schedule', { build: 'failure' }],
     ['a daytime schedule with no Windows matrix', neither, 'schedule', { windows: '[]', nightly: 'false' }],
   ]) assert.deepEqual(starts(...run), expected, name);
@@ -343,7 +342,7 @@ await test('a pull request runs only the part of the suite its files can break, 
   for (const [name, files, expected] of [
     ['product and documents', ['packages/kap-server/src/index.ts', ...documents], nothing],
     ['a scenario with its documents', [scenario, ...documents], scenarios],
-    ['a driver with documents', [...documents, 'tests/e2e/surfaces/web.ts'], everything],
+    ['a driver with documents', [...documents, 'tests/e2e/surfaces/tui.ts'], everything],
     ['a scenario and a self-test', [scenario, 'tests/e2e/self-test/send.spec.ts'], everything],
     ['a file moved from the drivers to the scenarios', [scenario, 'tests/e2e/support/helper.ts'], everything],
     ['a scenario and testkit', [scenario, 'packages/testkit/src/model/index.ts'], everything],
@@ -368,13 +367,13 @@ await test('no driver, self-test or low-level check loads a scenario, so scenari
   assert.deepEqual(files.filter(file => /['"](?:\.\.?\/)+scenarios\//.test(readFileSync(new URL(file, root), 'utf8'))), []);
 });
 
-await test('a run without self-tests keeps every surface, takes fewer shards and leaves the mark other scripts look for', () => {
+await test('a run without self-tests keeps every surface and leaves the mark other scripts look for', () => {
   const marker = jobs.gate.steps.find(step => step.name === SELF_TESTS_LEFT_OUT);
   assert.equal(marker.if, "steps.decide.outputs.self_tests == 'false'");
   assert.equal(jobs.gate.outputs.self_tests, '${{ steps.decide.outputs.self_tests }}');
   const flag = "${{ needs.gate.outputs.self_tests == 'false' && '1' || '' }}";
   const flagged = Object.entries(jobs).filter(([, { steps }]) => steps?.some(step => step.env?.E2E_SCENARIOS_ONLY !== undefined));
-  assert.deepEqual(flagged.map(([name]) => name), ['build', 'tui', 'acp', 'web', 'windows', 'windows-nightly']);
+  assert.deepEqual(flagged.map(([name]) => name), ['build', 'tui', 'print', 'windows', 'windows-nightly']);
   for (const [name, { needs, steps }] of flagged) {
     assert.ok([needs].flat().includes('gate'), name);
     const own = name.startsWith('windows') ? "${{ (needs.gate.outputs.self_tests == 'false' || matrix.scenariosOnly) && '1' || '' }}" : flag;
@@ -383,23 +382,14 @@ await test('a run without self-tests keeps every surface, takes fewer shards and
   const dom = reportPlan().find(report => report.source === 'e2e-results-windows-tui-dom');
   assert.deepEqual([dom?.projects, dom?.scenariosOnly, dom?.shard], [['tui-dom'], true, null]);
   assert.deepEqual(reportPlan().filter(report => report.scenariosOnly).length, 1);
-  assert.deepEqual(reportPlan().find(report => report.source === 'e2e-results-windows-acp')?.projects, ['acp', 'acp-bare', 'print']);
-  const linux = options => reportPlan(options).filter(report => report.platform === 'linux');
-  const projects = plan => new Set(plan.flatMap(report => report.projects));
-  assert.deepEqual(projects(linux({ selfTests: false })), projects(linux().filter(report => report.source !== 'e2e-results-webkit')));
-  const windows = options => reportPlan(options).filter(report => report.platform === 'win32');
-  assert.deepEqual(windows({ selfTests: false }), windows());
-  const names = (plan, surface) => plan.flatMap(({ push }) => (push?.name.startsWith(surface) ? [push.name] : []));
-  assert.deepEqual(names(linux({ selfTests: false }), 'Web'), ['Web (optional, 1/2)', 'Web (optional, 2/2)']);
-  assert.deepEqual(names(linux(), 'Web').at(-1), 'Web (optional, 4/4)');
-  assert.match(jobs.web.steps.find(step => step.id === 'suite').run, /--shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}$/);
+  for (const os of ['windows', 'macos']) assert.deepEqual(reportPlan().find(report => report.source === `e2e-results-${os}-print`)?.projects, ['print']);
 });
 
 await test('only selected PRs aggregate regular results, and PR reporting cannot block the original jobs', () => {
   const summary = jobs['pr-summary'];
   assert.match(summary.if, /!cancelled\(\).*github.event_name == 'pull_request'.*needs.gate.outputs.run == 'true'/);
   assert.equal(summary['continue-on-error'], true);
-  for (const name of ['tui', 'acp', 'web', 'windows', 'macos']) {
+  for (const name of ['tui', 'print', 'windows', 'macos']) {
     assert.ok(summary.needs.includes(name));
     const steps = jobs[name].steps;
     const upload = steps.find(step => step.with?.name?.startsWith('e2e-results-'));
@@ -409,19 +399,9 @@ await test('only selected PRs aggregate regular results, and PR reporting cannot
   }
 });
 
-await test('WebKit never runs on a pull request, whose summary leaves its report out', t => {
-  const [, condition] = /^\$\{\{([\s\S]+)\}\}$/.exec(jobs.webkit.if.trim());
-  const webkitRuns = (outputs, inputs) => Boolean(evaluate(condition, {}, { inputs, needs: { gate: { outputs } } }));
-  for (const label of ['HAS_LABEL', 'HAS_MACOS_LABEL', 'HAS_RECORDINGS_LABEL']) {
-    assert.equal(webkitRuns(pullRequestGate(t, ['tests/e2e/support/scenario.ts'], { [label]: 'true' })), false, label);
-  }
-  assert.equal(webkitRuns({ extras: 'true' }), true);
-  assert.equal(webkitRuns({ extras: 'false' }, { webkit: true }), true);
-});
-
 await test('a PR summary counts first results, rejects stale reports and distinguishes an absent catalog from zero tests', t => {
   const dir = temp(t);
-  const source = 'e2e-results-acp';
+  const source = 'e2e-results-print';
   const reportDir = join(dir, 'e2e-results', source);
   const catalogDir = join(dir, 'e2e-catalog');
   mkdirSync(reportDir, { recursive: true });
@@ -429,10 +409,10 @@ await test('a PR summary counts first results, rejects stale reports and disting
   const file = 'scenarios/example.spec.ts';
   const titles = ['start', 'finish'];
   const catalog = {
-    schema: 1, runId: '42', commit: 'head', reports: [{ source, platform: 'linux', projects: ['acp'], shard: null }],
-    cases: titles.map(title => ({ file, title, kind: 'scenario', platforms: {}, projects: [{ project: 'acp', runs: true }] })),
+    schema: 1, runId: '42', commit: 'head', reports: [{ source, platform: 'linux', projects: ['print'], shard: null }],
+    cases: titles.map(title => ({ file, title, kind: 'scenario', platforms: {}, projects: [{ project: 'print', runs: true }] })),
   };
-  const cases = titles.map(title => ({ file, title, projectName: 'acp', status: 'passed', repeat: 0 }));
+  const cases = titles.map(title => ({ file, title, projectName: 'print', status: 'passed', repeat: 0 }));
   const result = {
     runId: '42', attempt: 1, shardSource: source, commit: 'head', platform: 'linux', repeatEach: 1,
     status: 'passed', errors: [], failures: [], cases, shard: null,
@@ -458,17 +438,13 @@ await test('a PR summary counts first results, rejects stale reports and disting
   writeFileSync(join(catalogDir, 'catalog.json'), JSON.stringify(catalog));
   assert.match(read(result), /全部通过[\s\S]*适用 2 项，已核实结束 2 项/);
   assert.match(jobs['pr-summary'].steps.at(-1).env.UPSTREAM_FAILED, /needs\.\*\.result/);
-  const webkit = { source: 'e2e-results-webkit', platform: 'linux', projects: ['web-webkit'], shard: null };
-  const web = { source: 'e2e-results-web-1', platform: 'linux', projects: ['web'], shard: { current: 1, total: 1 } };
-  const runs = [{ project: 'acp', runs: true }, { project: 'web', runs: true }, { project: 'web-webkit', runs: true }];
-  const planned = (...reports) => writeFileSync(join(catalogDir, 'catalog.json'), JSON.stringify({ ...catalog, reports: [...catalog.reports, ...reports], cases: catalog.cases.map(row => ({ ...row, projects: runs })) }));
-  planned(webkit);
-  assert.match(read(result), /全部通过[\s\S]*适用 2 项[\s\S]*计划 1 片，缺报 0 片/);
-  planned(webkit, web);
-  assert.match(read(result), /证据不足[\s\S]*缺报 1 片[\s\S]*缺少报告 e2e-results-web-1/);
+  const tui = { source: 'e2e-results-tui', platform: 'linux', projects: ['tui'], shard: null };
+  const runs = [{ project: 'print', runs: true }, { project: 'tui', runs: true }];
+  writeFileSync(join(catalogDir, 'catalog.json'), JSON.stringify({ ...catalog, reports: [...catalog.reports, tui], cases: catalog.cases.map(row => ({ ...row, projects: runs })) }));
+  assert.match(read(result), /证据不足[\s\S]*缺报 1 片[\s\S]*缺少报告 e2e-results-tui/);
   writeFileSync(join(catalogDir, 'catalog.json'), JSON.stringify(catalog));
   assert.match(read(result, 'success', true), /用例通过，作业未成功/);
-  const withWindows = { ...catalog, reports: [...catalog.reports, { source: 'e2e-results-windows-acp', platform: 'win32', projects: ['acp'], shard: null }] };
+  const withWindows = { ...catalog, reports: [...catalog.reports, { source: 'e2e-results-windows-print', platform: 'win32', projects: ['print'], shard: null }] };
   writeFileSync(join(catalogDir, 'catalog.json'), JSON.stringify(withWindows));
   assert.match(jobs['pr-summary'].steps.at(-1).env.WINDOWS_RESULT, /needs\.windows\.result/);
   assert.match(read(result), /证据不足[\s\S]*适用 4 项[\s\S]*缺报 1 片/);
@@ -481,9 +457,9 @@ await test('a PR summary counts first results, rejects stale reports and disting
   const failed = { ...cases[0], status: 'failed' };
   const red = read({ ...result, status: 'failed', failures: [{ ...failed, note: 'private details' }], cases: [failed, cases[1]] });
   assert.match(red, /有失败[\s\S]*其中失败 1 项/);
-  assert.match(red, /没通过的用例（1 条）[\s\S]*没能读到 main 的结果，没有对照[\s\S]*- Linux acp · `start`/);
+  assert.match(red, /没通过的用例（1 条）[\s\S]*没能读到 main 的结果，没有对照[\s\S]*- Linux print · `start`/);
   assert.doesNotMatch(red, /private details/);
-  assert.match(read(), /缺报 1 片[\s\S]*e2e-results-acp/);
+  assert.match(read(), /缺报 1 片[\s\S]*e2e-results-print/);
   assert.match(read({}), /无法读取 1 份/);
   assert.match(read({ ...result, cases: cases.map(c => ({ ...c, status: 'skipped' })) }), /证据不足[\s\S]*意外跳过 2 项/);
   assert.match(read(result, 'failure'), /证据不足[\s\S]*下载失败/);
@@ -492,35 +468,23 @@ await test('a PR summary counts first results, rejects stale reports and disting
   }
 });
 
-await test('Windows Web keeps all its shards but only one worker records Chromium on each runner', () => {
-  const suite = jobs.windows.steps.find(step => step.id === 'suite');
-  for (const surface of ['web', 'desktop', 'tui', 'acp']) {
-    const matrix = { surface, shard: 2, shards: 6, extraProjects: '', variant: '' };
-    const needs = { gate: { outputs: { filter: 'chosen.spec.ts' } } };
-    const args = suite.run.replaceAll(/\$\{\{(.+?)\}\}/g, (_, expression) =>
-      runInNewContext(expression, { matrix, needs })).trim().split(/\s+/);
-    assert.ok(args.includes('chosen.spec.ts') && args.includes(`--project=${surface}`) && args.includes('--shard=2/6'));
-    assert.deepEqual(args.filter(arg => arg.startsWith('--workers')), surface === 'web' ? ['--workers=1'] : []);
-  }
-});
-
 await test('a PR summary tells the failures main has too from the ones only the PR has, by the newest main run that ran the case', t => {
   const dir = temp(t);
-  const source = 'e2e-results-acp';
+  const source = 'e2e-results-print';
   const file = 'scenarios/example.spec.ts';
   const failing = { shared: 'Timed out after 30000 ms', 'other cause': 'expected 1', 'only here': 'boom', 'fixed since': 'boom', 'new `case`': 'boom', nightly: 'left 2 processes' };
   const report = (runId, commit, notes, passed = [], skipped = []) => ({
     runId, attempt: 1, shardSource: source, commit, platform: 'linux', repeatEach: 1, shard: null, errors: [], status: Object.keys(notes).length > 0 ? 'failed' : 'passed',
-    failures: Object.entries(notes).map(([title, note]) => ({ file, title, projectName: 'acp', status: 'failed', note })),
-    cases: [[Object.keys(notes), 'failed'], [passed, 'passed'], [skipped, 'skipped']].flatMap(([titles, status]) => titles.map(title => ({ file, title, projectName: 'acp', status, repeat: 0 }))),
+    failures: Object.entries(notes).map(([title, note]) => ({ file, title, projectName: 'print', status: 'failed', note })),
+    cases: [[Object.keys(notes), 'failed'], [passed, 'passed'], [skipped, 'skipped']].flatMap(([titles, status]) => titles.map(title => ({ file, title, projectName: 'print', status, repeat: 0 }))),
   });
   const save = (path, value) => {
     mkdirSync(join(path, '..'), { recursive: true });
     writeFileSync(path, JSON.stringify(value));
   };
   save(join(dir, 'e2e-catalog/catalog.json'), {
-    schema: 1, runId: '42', commit: 'head', reports: [{ source, platform: 'linux', projects: ['acp'], shard: null }],
-    cases: Object.keys(failing).map(title => ({ file, title, kind: 'scenario', platforms: {}, projects: [{ project: 'acp', runs: true }] })),
+    schema: 1, runId: '42', commit: 'head', reports: [{ source, platform: 'linux', projects: ['print'], shard: null }],
+    cases: Object.keys(failing).map(title => ({ file, title, kind: 'scenario', platforms: {}, projects: [{ project: 'print', runs: true }] })),
   });
   save(join(dir, 'e2e-results', source, 'e2e-results.json'), report('42', 'head', failing));
   save(join(dir, 'main/runs.json'), { workflow_runs: [3, 2, 1].map(id => ({ id, html_url: `https://example.org/run/${id}`, created_at: `2026-12-0${id}T20:07:00Z` })) });
@@ -553,11 +517,11 @@ await test('a PR summary tells the failures main has too from the ones only the 
   assert.match(text, /没通过的用例（6 条）[\s\S]*2 条在那里也没通过且报错一样[\s\S]*1 条也没通过但报错不同/);
   const daytime = '[main 12-03 04:07](https://example.org/run/2)';
   assert.deepEqual(text.split('\n').filter(line => line.startsWith('- ')), [
-    `- Linux acp · ${daytime} 也没通过，报错不同 · \`other cause\``,
-    `- Linux acp · ${daytime} 通过 · \`only here\``,
-    `- Linux acp · ${daytime} 通过 · \`fixed since\``,
-    "- Linux acp · main 最近没跑过 · `new 'case'`",
-    `- Linux acp · ${daytime} 也没通过，报错一样 · \`shared\``,
-    '- Linux acp · [main 12-02 04:07](https://example.org/run/1) 也没通过，报错一样 · `nightly`',
+    `- Linux print · ${daytime} 也没通过，报错不同 · \`other cause\``,
+    `- Linux print · ${daytime} 通过 · \`only here\``,
+    `- Linux print · ${daytime} 通过 · \`fixed since\``,
+    "- Linux print · main 最近没跑过 · `new 'case'`",
+    `- Linux print · ${daytime} 也没通过，报错一样 · \`shared\``,
+    '- Linux print · [main 12-02 04:07](https://example.org/run/1) 也没通过，报错一样 · `nightly`',
   ]);
 });

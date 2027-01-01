@@ -4,9 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'restores only the successful retry in the transcript and in the next model request',
-  {
-    except: { acp: 'ACP streams both attempts to the editor without a reset for text already delivered.' },
-  },
+  {},
   async ({ product, model }) => {
     const question = 'Which cargo ship is scheduled?';
     const draft = 'The preliminary choice is Juniper.';

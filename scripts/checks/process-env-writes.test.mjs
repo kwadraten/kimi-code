@@ -12,7 +12,7 @@ function reportFor(text, file = FILE) {
 await test('isCheckedFile looks at Vitest test sources and skips suites that run elsewhere', () => {
   assert.equal(isCheckedFile(FILE), true);
   assert.equal(isCheckedFile('apps/kimi-code/test/tui/helpers/env.ts'), true);
-  assert.equal(isCheckedFile('apps/desktop/src/renderer/api/config.test.ts'), true);
+  assert.equal(isCheckedFile('apps/kimi-code/src/tui/config.test.ts'), true);
   assert.equal(isCheckedFile('packages/testkit/test/fixtures.test.ts'), true);
   assert.equal(isCheckedFile('packages/testkit/src/vitest/index.ts'), false);
   assert.equal(isCheckedFile('packages/kap-server/src/server.ts'), false);

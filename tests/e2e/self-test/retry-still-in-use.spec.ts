@@ -1,11 +1,10 @@
 import { say } from '@moonshot-ai/testkit/model';
 
-import { busyTerminal, expect, selfTest, TERMINAL_AND_WEB } from '../support/scenario';
+import { busyTerminal, expect, selfTest } from '../support/scenario';
 
 selfTest('retryStillInUse', {
   positive: {
     'sees the offer to take the session over while the other terminal still replies': {
-      ...TERMINAL_AND_WEB,
       run: async (context) => {
         const { product, model } = context;
         const terminal = await busyTerminal(context);
@@ -26,7 +25,6 @@ selfTest('retryStillInUse', {
       },
     },
     'fails when the other terminal has left, because Retry sends the message': {
-      ...TERMINAL_AND_WEB,
       run: async (context) => {
         const { product, model } = context;
         const terminal = await busyTerminal(context);

@@ -11,7 +11,6 @@ scenario(
   'applies a valid rule and reports a malformed tools section after an external edit without a manual reload',
   {
     config: { defaultPermissionMode: 'auto', extra: { watch: { enabled: true } } },
-    except: { acp: 'The ACP editor does not receive configuration diagnostics.' },
   },
   async ({ product, model, configure, workspace }) => {
     model.script(

@@ -8,12 +8,11 @@ import { parseSync, Visitor } from 'oxc-parser';
 import { compareCounts, reportChanges, trackedFiles } from './ratchet.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..');
-const RETIRED = /^(?:apps\/(?:desktop\/(?:test\/)?e2e|kimi-code\/test\/e2e)|packages\/(?:server-e2e|klient\/test\/e2e))\//;
+const RETIRED = /^(?:apps\/kimi-code\/test\/e2e|packages\/(?:server-e2e|klient\/test\/e2e))\//;
 const RETIRED_FILES = new Set([
   'tests/protected.yaml', 'tests/quarantine.yaml',
   '.github/workflows/desktop-e2e.yml', '.github/workflows/e2e-smoke.yml', '.github/workflows/layered-qa.yml',
   'scripts/checks/baselines/test-doubles.json',
-  'apps/desktop/scripts/e2e-lint-plugin.mjs',
   'packages/klient/test/legacy-server-settings.test.ts',
   'packages/agent-core-v2/test/harness/scripted-generate.ts',
 ]);
@@ -34,7 +33,6 @@ function isTestSource(file) {
 
 export function retiredTestReference(file, text) {
   if (!isTestSource(file) && !TEST_ENTRY.test(file)) return undefined;
-  if (file === 'apps/desktop/package.json' && text.includes('e2e/run.mjs')) return 'e2e/run.mjs';
   return text.match(RETIRED_REFERENCE)?.[0];
 }
 
@@ -142,7 +140,6 @@ export const MODEL_CATALOG_CLIENT_PROTOCOL_TESTS = new Map([
 ]);
 
 const ACCOUNT_WIRE_TESTS = new Map([
-  ['apps/desktop/tests/renderer/core/daemon-client.test.ts', 'the KAP client checks internal envelopes and the config endpoint'],
   ['apps/kimi-code/test/utils/effort-switch-config.test.ts', 'CLI config decoder tests'],
   ['apps/kimi-code/test/utils/catalog-fetch.test.ts', 'CLI model catalog HTTP client'],
   ['packages/agent-core-v2/test/features/providerCatalog/config/custom-registry.test.ts', 'registry parsing and credential handling'],

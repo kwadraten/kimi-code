@@ -1,9 +1,7 @@
-import { TIMEOUTS, WaitTimeoutError } from '@moonshot-ai/testkit/fixtures';
+import { WaitTimeoutError } from '@moonshot-ai/testkit/fixtures';
 import { expect, test } from '@playwright/test';
 
 import { observe, ObservedMismatch, sameRows } from '../surfaces/observation';
-import { diffChanges, RendererSurface } from '../surfaces/renderer';
-import { waitForSidebarSessions } from '../surfaces/session-list';
 
 const actual = ['ready', 'done'];
 const wanted = ['never printed'];
@@ -77,62 +75,4 @@ test('refresh can replace a complete stale view with loading and then the reques
   const frames = [actual, undefined, wanted, ['later']];
   await observe('diff', { ...check, waitForRefresh: true, read: async () => frames.shift() });
   expect(frames).toEqual([['later']]);
-});
-
-for (const titles of [['A'], ['A', 'B', 'C']]) {
-  test(`the rejection of ${JSON.stringify(titles)} needs both actual sessions`, async () => {
-    const control = ['A', 'B'];
-    for (const rows of [undefined, [], ['A', 'A'], ['A', 'B', 'B'], ['A', 'C'], 'closed'] as const) {
-      await expect(waitForSidebarSessions(titles, async () => rows, 0, control)).rejects.not.toBeInstanceOf(ObservedMismatch);
-    }
-    await expect(waitForSidebarSessions(titles, async () => ['B', 'A'], 0, control)).rejects.toMatchObject({
-      name: 'ObservedMismatch', message: expect.stringContaining('but it lists ["A","B"]'),
-    });
-    const frames = [control, control, control, titles];
-    await waitForSidebarSessions(titles, async () => frames.shift(), TIMEOUTS.wait);
-    expect(frames).toEqual([]);
-  });
-}
-
-test('the session control cannot turn a closed page or an exception into a list', async () => {
-  await expect(waitForSidebarSessions(['A'], async () => 'closed', 0, ['A', 'B'])).rejects.toThrow(/^The page closed/);
-  await expect(waitForSidebarSessions(['A'], async () => { throw new Error('expectSessions() wanted'); }, 0, ['A', 'B']))
-    .rejects.toBeInstanceOf(WaitTimeoutError);
-});
-
-test('a renderer reads both sessions before rejecting either incorrect list', async ({ page }) => {
-  await page.setContent(`<aside><button>New Session</button>
-    <div data-session-id="a"><span class="t">A</span></div>
-    <div data-session-id="b"><span class="t">B</span></div></aside>`);
-  const driver = new RendererSurface(page, '/project', async () => page, undefined, undefined);
-  for (const wanted of [['A'], ['A', 'B', 'C']]) {
-    await expect(driver.expectSessions(wanted, { against: ['A', 'B'] })).rejects.toBeInstanceOf(ObservedMismatch);
-  }
-  await driver.expectSessions(['B', 'A']);
-});
-
-test('task evidence excludes hidden panels and never reads the command as an output line', async ({ page }) => {
-  await page.setContent(`<aside aria-label="Detail panel">
-    <button role="tab" aria-selected="true">Build</button>
-    <div data-panel-content inert><div class="bp-output-inner"><div>never printed</div></div></div>
-    <div data-panel-content>never printed<div class="bp-output-inner"><div>ready</div><div>done</div></div></div>
-  </aside>`);
-  const driver = new RendererSurface(page, '/project', async () => page, undefined, undefined);
-  await expect(driver.expectTaskPanel({ description: 'Build', output: wanted }, { against: actual })).rejects.toMatchObject({
-    name: 'ObservedMismatch', message: expect.stringContaining('but the open tab shows ["ready","done"]'),
-  });
-  await driver.expectTaskPanel({ description: 'Build', output: actual });
-});
-
-test('a diff pairs each sign with its own text and ignores inactive or refreshing panels', async ({ page }) => {
-  const row = (sign: string, text: string) => `<div class="hl-row"><span class="hl-sign">${sign}</span><span class="hl-text">${text}</span></div>`;
-  const panel = page.locator('main');
-  for (const state of ['inert', 'class="dim"']) {
-    await page.setContent(`<main><div data-panel-content ${state}>${row('+', 'stale')}</div></main>`);
-    expect(await diffChanges(panel)).toBeUndefined();
-  }
-  await page.setContent(`<main><div data-panel-content>${row('+', 'new')}<div class="hl-row"><span class="hl-sign">-</span></div></div></main>`);
-  expect(await diffChanges(panel)).toBeUndefined();
-  await page.setContent(`<main><div data-panel-content>${row('-', 'old')}${row(' ', 'context')}${row('+', 'new')}${row('+', '')}</div></main>`);
-  expect(await diffChanges(panel)).toEqual({ added: ['new', ''], removed: ['old'] });
 });

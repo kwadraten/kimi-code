@@ -49,9 +49,9 @@ await test('selects exactly one case by project, file and title, the way Playwri
 
 await test('escapes every character a title may share with regular expressions', () => {
   const title = String.raw`runs "a|b" with [x] {1,2} ^$ \ / ? * + . (done)`;
-  const pattern = grepped(titleGrep(failure('acp', title)));
-  assert.equal(pattern.test(`acp scenarios/conversation/example.spec.ts ${title}`), true);
-  assert.equal(pattern.test('acp scenarios/conversation/example.spec.ts runs "a" with x 1 done'), false);
+  const pattern = grepped(titleGrep(failure('print', title)));
+  assert.equal(pattern.test(`print scenarios/conversation/example.spec.ts ${title}`), true);
+  assert.equal(pattern.test('print scenarios/conversation/example.spec.ts runs "a" with x 1 done'), false);
 });
 
 await test('reruns one case in its own project and file, five times, within its share of the time, without touching the suite\'s report or output', () => {
@@ -98,8 +98,8 @@ await test('reruns the first cases one after another, splitting what is left of 
   const time = clock();
   const calls = [];
   const saved = [];
-  const third = failure('acp', 'edits a file');
-  const fourth = failure('acp', 'runs a command');
+  const third = failure('print', 'edits a file');
+  const fourth = failure('print', 'runs a command');
   const outcomes = [
     ['failed', 'failed', 'failed', 'failed', 'failed'],
     ['passed', 'failed', 'passed', 'passed', 'passed'],
@@ -179,7 +179,7 @@ await test('leaves the remaining cases marked unfinished once the time is used u
 });
 
 await test('records why a case could not be rerun and goes on with the next one', () => {
-  const legacy = { project: 'ACP', file: steady.file, title: 'written before the project name was recorded', status: 'failed', note: '' };
+  const legacy = { project: 'Print', file: steady.file, title: 'written before the project name was recorded', status: 'failed', note: '' };
   const calls = [];
   const rerun = rerunFailures({
     results: { platform: 'win32', shard: { current: 1, total: 2 }, status: 'failed', errors: [], failures: [legacy, steady, flaky] },

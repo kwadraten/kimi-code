@@ -22,7 +22,7 @@ selfTest('recallPrevious', {
       },
     },
     'reads a command it brought back, which the input box highlights behind the cursor': selfTestCase(
-      { onlyOn: ['tui'], reason: 'Only the terminal input box is read from colored cells, and only there does /title set a name.' },
+      {},
       async ({ product, model }) => {
         model.script(say('Started.'));
         await product.send(OPENER);

@@ -9,7 +9,7 @@ const ROOT = resolve(import.meta.dirname, '../..');
 const CHANGESET_DIR = '.changeset';
 const CONFIG_FILE = '.changeset/config.json';
 const LONG_ENTRIES_FILE = 'scripts/checks/baselines/changeset-length.json';
-const PRODUCTS = ['@moonshot-ai/kimi-code', 'kimi-code-app', 'kimi-code'];
+const PRODUCTS = ['@moonshot-ai/kimi-code'];
 export const MAX_PRODUCT_WORDS = 40;
 const FRONTMATTER = /^\s*---([\s\S]*?)\r?\n\s*---(?:\r?\n|$)/;
 const QUOTED = /`[^`]*`|"[^"]*"|「[^」]*」/g;
@@ -42,7 +42,7 @@ export function changesetProblems(config, files) {
       }
       if (ignored.has(name)) {
         problems.push(
-          `${file}: ${name} is in ${CONFIG_FILE} "ignore", so changeset version never consumes this file; write the entry for the affected product (@moonshot-ai/kimi-code, kimi-code-app or kimi-code) instead`,
+          `${file}: ${name} is in ${CONFIG_FILE} "ignore", so changeset version never consumes this file; write the entry for @moonshot-ai/kimi-code instead`,
         );
       }
     }

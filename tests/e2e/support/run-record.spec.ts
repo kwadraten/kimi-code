@@ -55,8 +55,8 @@ function input(overrides: Partial<RecordInput> = {}): RecordInput {
       intent: '批准后命令只跑一次',
       source: '#5327',
       notes: null,
-      project: 'acp',
-      surface: 'acp',
+      project: 'tui',
+      surface: 'tui',
       variant: null,
       platform: 'linux',
     },
@@ -124,7 +124,7 @@ test('names the failed step with the expected and received values, and the frame
 test('names the step that raised the error of the attempt, not an earlier step whose rejection the scenario expected', () => {
   const message = '批准后模型只收到一行 hi\n\nExpected: ["hi"]\nReceived: []';
   const steps = [...input().steps];
-  steps[2] = { ...(steps[2] as ReportedStep), error: { message: 'kimi acp rejected the prompt: unknown command /help' } };
+  steps[2] = { ...(steps[2] as ReportedStep), error: { message: 'kimi rejected the prompt: unknown command /help' } };
   steps[3] = { ...(steps[3] as ReportedStep), error: { message } };
   const record = buildRecord(
     input({

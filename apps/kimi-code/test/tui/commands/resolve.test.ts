@@ -246,11 +246,6 @@ describe('resolveSlashCommandInput', () => {
     });
   });
 
-  it('resolves /remote-control and /rc as built-ins', () => {
-    expect(resolve('/rc')).toMatchObject({ kind: 'builtin', name: 'remote-control' });
-    expect(resolve('/remote-control')).toMatchObject({ kind: 'builtin', name: 'remote-control' });
-  });
-
   it('blocks idle-only built-ins while streaming', () => {
     expect(resolve('/new', { isStreaming: true })).toEqual({
       kind: 'blocked',

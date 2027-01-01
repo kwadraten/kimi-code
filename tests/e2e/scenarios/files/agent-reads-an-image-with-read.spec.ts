@@ -23,7 +23,6 @@ function pictureAt(model: FakeModel, url: string): string {
 scenario(
   'reads an image file from the workspace with Read and sends the image to the model',
   {
-    except: { acp: "The editor's fs/read_text_file only reads text, so Read opens images from the local filesystem (as ReadMediaFile did), while the ACP driver's expectTool expects fs/read_text_file for every Read." },
     workspace: { 'shots/dot.png': DOT },
     provider: { capabilities: ['image_in'] },
   },

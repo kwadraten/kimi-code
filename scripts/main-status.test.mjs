@@ -254,7 +254,7 @@ await test('fails without a new state when the CI card is not accepted, so the n
 
 await test('lists the errors in the logs of the failed CI jobs, and names a job whose log says nothing or cannot be read', async () => {
   const logs = {
-    '1-1-lint': '﻿2026-12-01T00:00:00.0000000Z \u001B[31m✗ app-boundaries: new violations\u001B[39m\n2026-12-01T00:00:01.0000000Z ✓ guards: OK\n2026-12-01T00:00:01.0000000Z ##[error]Process completed with exit code 1.',
+    '1-1-lint': '﻿2026-12-01T00:00:00.0000000Z \u001B[31m✗ tui-dom-cursors: new violations\u001B[39m\n2026-12-01T00:00:01.0000000Z ✓ guards: OK\n2026-12-01T00:00:01.0000000Z ##[error]Process completed with exit code 1.',
     '1-1-test (2)': '2026-12-01T00:00:00.0000000Z ✗ Startup failed.\n2026-12-01T00:00:01.0000000Z  FAIL  core  test/a.test.ts > adds\n2026-12-01T00:00:01.0000000Z AssertionError: expected 1 to be 2\n2026-12-01T00:00:01.0000000Z ##[error]AssertionError: expected 1 to be 2',
     '1-1-typecheck': '2026-12-01T00:00:00.0000000Z ✗ noise\n2026-12-01T00:00:01.0000000Z ##[error]a.ts(1,2): error TS2551: no such property',
     '1-1-build': '2026-12-01T00:00:00.0000000Z ✗ Startup failed.\n2026-12-01T00:00:01.0000000Z ##[error]Process completed with exit code 1.',
@@ -264,7 +264,7 @@ await test('lists the errors in the logs of the failed CI jobs, and names a job 
     return logs[id];
   };
   const latest = { jobs: jobsOf(1, 1, { lint: 'failure', build: 'failure', typecheck: 'failure', 'test (1)': 'failure', 'test (2)': 'failure', 'test (3)': 'success' }) };
-  assert.deepEqual(await failedJobs(latest, { jobLog }), ['· lint：app-boundaries: new violations', '· build', '· typecheck：a.ts(1,2): error TS2551: no such property', '· test (1)：没能读到日志：HTTP 404', '· test (2)：core test/a.test.ts > adds：AssertionError: expected 1 to be 2']);
+  assert.deepEqual(await failedJobs(latest, { jobLog }), ['· lint：tui-dom-cursors: new violations', '· build', '· typecheck：a.ts(1,2): error TS2551: no such property', '· test (1)：没能读到日志：HTTP 404', '· test (2)：core test/a.test.ts > adds：AssertionError: expected 1 to be 2']);
   assert.equal(errorsIn(Array.from({ length: 9 }, (_, index) => `2026-12-01T00:00:00Z ##[error]Error ${index}`).join('\n')).length, 3);
 });
 

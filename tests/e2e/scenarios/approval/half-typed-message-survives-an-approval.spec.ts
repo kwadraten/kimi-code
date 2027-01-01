@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'keeps the message in the input while a background agent asks for approval, after an approval and after a rejection',
-  { except: { acp: 'The editor owns the input box; the protocol does not carry an unsent message.' } },
+  {},
   async ({ product, model, workspace }) => {
     const helper = { description: 'Write the notes', prompt: 'Write one.txt, then two.txt.' };
     const first = 'echo one > one.txt';

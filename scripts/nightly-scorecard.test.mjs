@@ -22,8 +22,8 @@ function night(id, day, results, jobs) {
   return { schema: 1, run: { id, attempt: 1, sha: `sha${id}`, event: 'schedule', createdAt: `2026-12-0${day}T20:07:00Z`, url: `https://github.com/example/repo/actions/runs/${id}` }, jobs, results };
 }
 
-const green = [{ name: 'Web (optional, 1/4)', conclusion: 'success' }];
-const red = [{ name: 'Web (optional, 1/4)', conclusion: 'failure' }];
+const green = [{ name: 'TUI (optional)', conclusion: 'success' }];
+const red = [{ name: 'TUI (optional)', conclusion: 'failure' }];
 
 function find(card, name, labels = {}) {
   const found = card.metrics.filter(item => item.name === name && Object.entries(labels).every(([key, value]) => item.labels[key] === value));
@@ -32,7 +32,7 @@ function find(card, name, labels = {}) {
 }
 
 await test('counts a night green when every suite job passed or was skipped, whatever the finder jobs found', () => {
-  assert.equal(greenNight(night(1, 1, [], [{ name: 'Web (optional, 1/4)', conclusion: 'success' }, { name: 'Windows acp (optional)', conclusion: 'skipped' }])), true);
+  assert.equal(greenNight(night(1, 1, [], [{ name: 'TUI (optional)', conclusion: 'success' }, { name: 'Windows print (optional)', conclusion: 'skipped' }])), true);
   assert.equal(greenNight(night(1, 1, [], [{ name: 'Engine random sequences', conclusion: 'failure' }, { name: 'Repeat cases three times (optional, web)', conclusion: 'failure' }, { name: 'Performance (optional)', conclusion: 'failure' }])), true);
   assert.equal(greenNight(night(1, 1, [], [{ name: 'Windows unit tests / shard 2/6', conclusion: 'failure' }])), false);
   assert.equal(greenNight(night(1, 1, [], [{ name: 'Build (optional)', conclusion: 'cancelled' }])), false);

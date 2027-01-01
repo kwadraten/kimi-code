@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'walks back and forward through terminal history and sends only the selected prompt',
-  { onlyOn: ['tui'], reason: 'Only the terminal driver navigates input history in both directions.' },
+  {},
   async ({ product, model }) => {
     const older = 'Check shipment A.';
     const selected = 'Check shipment B.';

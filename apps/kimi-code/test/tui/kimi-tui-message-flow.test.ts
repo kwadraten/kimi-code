@@ -14522,24 +14522,6 @@ enabled = false
     });
   });
 
-  it('leaves the terminal on /web and hands the session over to a new server', async () => {
-    const { driver } = await makeDriver();
-    const leaving = driver as unknown as {
-      stopUiForExit(): void;
-      onExit?: (exitCode?: number) => Promise<void>;
-      exitForegroundTask?: (exitCode: number) => Promise<void>;
-    };
-    vi.spyOn(leaving, 'stopUiForExit').mockImplementation(() => {});
-    leaving.onExit = vi.fn(async () => {});
-
-    driver.handleUserInput('/web');
-
-    await vi.waitFor(() => {
-      expect(leaving.onExit).toHaveBeenCalledOnce();
-    });
-    expect(leaving.exitForegroundTask).toBeTypeOf('function');
-  });
-
   it('renders /status with the remote session working directory', async () => {
     const session = makeSession({
       getEnvironmentState: vi.fn(async () => ({

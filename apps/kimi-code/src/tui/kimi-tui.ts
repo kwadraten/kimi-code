@@ -547,11 +547,7 @@ export class KimiTUI {
 
   public onExit?: (exitCode?: number) => Promise<void>;
 
-  public exitOpenUrl: string | undefined;
-
   public exitError: string | undefined;
-
-  public exitForegroundTask: ((exitCode: number) => Promise<void>) | undefined;
 
   track(
     event: string,
@@ -3446,14 +3442,6 @@ export class KimiTUI {
 
   hasSessionContent(): boolean {
     return hasResumableTranscriptContent(this.state.transcriptEntries);
-  }
-
-  setExitOpenUrl(url: string): void {
-    this.exitOpenUrl = url;
-  }
-
-  setExitForegroundTask(task: (exitCode: number) => Promise<void>): void {
-    this.exitForegroundTask = task;
   }
 
   async getStartupMcpMs(): Promise<number> {

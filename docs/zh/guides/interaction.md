@@ -12,7 +12,7 @@ Kimi Code CLI 以交互式 TUI 运行，核心由输入框、对话视图和状�
 
 主 Agent 正常完成回合后，Kimi Code CLI 可以在空输入框中显示下一条提示词建议。建议通过旁路请求生成，不会自动提交。
 
-提示词预测在 TUI 和 Web UI 中默认开启。按 `Tab` 或 `→` 填入完整建议，编辑后按 `Enter` 提交。输入其他内容时建议暂时隐藏，清空输入后重新显示，可再次填入；开始新回合或切换会话会清除建议。已取消、失败或阻塞的回合不会生成建议。如需关闭，在 `config.toml` 的 `[prompt_prediction]` 下设置 `enabled = false`（见 [`prompt_prediction` 配置](../configuration/config-files.md#prompt-prediction)），或在 Web UI 的 **设置 > 智能体与会话 > 输入框** 中关闭**提示词预测**。通过 ACP（`kimi acp`）或在 VS Code 扩展中使用时默认不发起预测；如需开启，可在 `[prompt_prediction]` 下显式设置 `enabled = true`。
+提示词预测在 TUI 中默认开启。按 `Tab` 或 `→` 填入完整建议，编辑后按 `Enter` 提交。输入其他内容时建议暂时隐藏，清空输入后重新显示，可再次填入；开始新回合或切换会话会清除建议。已取消、失败或阻塞的回合不会生成建议。如需关闭，在 `config.toml` 的 `[prompt_prediction]` 下设置 `enabled = false`（见 [`prompt_prediction` 配置](../configuration/config-files.md#prompt-prediction)）。
 
 ## 粘贴图片与视频
 
@@ -107,7 +107,6 @@ Always Ask 模式也会直接运行 `ls`、`cat`、`rg`、`find`、`git status` 
 
 **“Never Ask”**（完全自动，原 Auto）用 `/auto` 开启，是完全无人值守模式：所有工具审批自动处理，包括敏感文件，且 Agent 不会向你提问，完全由它自己做决定。唯一的例外是计划模式：计划仍会等你审阅后才执行。内置的危险命令拦截会在“Always Ask”和“Ask When Needed”模式下要求你确认 `shutdown`、`reboot`、`rm -rf` 这类命令；在“Never Ask”模式下这些命令直接执行，不再拦截。开启实验性的**工具审批复核**（`auto_review`）后，“Ask When Needed”和“Never Ask”模式会先把 `Bash` 和 MCP 工具调用（包括这类危险命令）交给独立模型复核：复核拒绝时，“Ask When Needed”模式转交你确认，“Never Ask”模式直接返回错误、不执行；如果复核超时，会静默回退到各模式原有的审批规则；如果因限流或服务异常暂时不可用，会提示警告并回退到各模式原有的审批规则，配置或鉴权错误仍会报错拦截。`Edit`、`Write` 等其他内置工具不参与复核，沿用各模式原有的审批规则。
 
-
 ## 模式切换
 
 ### 计划模式
@@ -164,8 +163,6 @@ Shell 模式让你不离开对话就能运行终端命令，命令输出会写�
 | `/goal next <objective>` | 追加后续目标，当前目标完成后自动开始 |
 
 目标有三种停止方式：**完成**：达成后自动清除并总结；**暂停**：手动暂停、中断回合或出错；**阻塞**：Agent 无法按当前表述继续，会简短说明原因。时间预算只在目标活跃且会话打开时计时，会话关闭或目标暂停期间不计时，重新打开会话后用 `/goal resume` 按剩余预算继续。
-
-Web 界面中，对话下方的目标条可直接暂停、继续或取消目标；点击目标条可展开详情，配置了 token 预算时会显示预算进度。
 
 用 `/goal next <objective>` 可以在不打断当前目标的情况下安排后续工作：当前目标运行期间后续目标对 Agent 不可见，完成后自动开始第一个。`/goal next manage` 打开交互式管理器，可调整顺序、编辑或删除（方向键浏览，`Space` 选择，`E` 编辑，`D` 删除，`Esc` 取消）。当前目标被暂停、取消或阻塞时，后续目标不会自动开始。
 

@@ -5,8 +5,6 @@ const instructions = 'Use the project name Copper Finch in summaries.\n';
 scenario(
   'returns to the shell when the user declines to trust a new folder',
   {
-    onlyOn: ['tui'],
-    reason: 'The TUI presents a workspace trust dialog before opening the conversation.',
     workspace: { 'AGENTS.md': instructions },
     workspaceTrust: 'exit',
     windowsConsole: true,

@@ -10,11 +10,7 @@ const LEAVES_A_PROCESS_BEHIND = `perl -MPOSIX=setsid -e 'if (fork) { sleep 600; 
 
 scenario(
   'takes a session over once the background command the user agreed to stop is stopped, even while a process of it is slow to disappear',
-  {
-    onlyOn: ['tui', 'web'],
-    reason:
-      'kimi acp has no "Session in use" prompt to take a session over from.',
-  },
+  {},
   async ({ product, model, workspace, secondTerminal, idleSessionsReleased }) => {
     model.script(
       say('The kiln is lit.'),

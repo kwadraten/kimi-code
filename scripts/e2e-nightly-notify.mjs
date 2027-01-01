@@ -50,7 +50,7 @@ const SHARD = /, \d+\/\d+\)$/;
 const PULL_REQUEST = /^(.*?)\s*\(#(\d+)\)$/;
 
 const NEVER_AT_NIGHT = /^(?:Check PR E2E execution|Windows .+ after Linux) \(/;
-const DAYTIME_JOB = /^(?:Build|TUI|ACP|Web)(?:\s|\()/;
+const DAYTIME_JOB = /^(?:Build|TUI|Print)(?:\s|\()/;
 
 function settled(conclusion) {
   return conclusion === 'success' || conclusion === 'skipped';
@@ -489,7 +489,7 @@ async function earlierNights(loadHistory, run) {
 
 export async function interruptedShards({ jobs, github, catalog, run }) {
   const cancelled = jobs.filter(job => ['cancelled', 'timed_out'].includes(job.conclusion)
-    && /^(?:(?:Windows|macOS) )?(?:tui|acp|web|repeat cases three times)\b/i.test(job.name));
+    && /^(?:(?:Windows|macOS) )?(?:tui|print|repeat cases three times)\b/i.test(job.name));
   return Promise.all(cancelled.map(async job => {
     const info = { job: job.name, jobId: job.id, complete: false };
     try {

@@ -7,7 +7,6 @@ scenario(
   {
     kimiAccount: 'only',
     config: { extra: { auto_session_title: true } },
-    except: { acp: 'kimi acp never asks the account for a session title: the editor names its own sessions.' },
   },
   async ({ product, model, kimi }) => {
     model.script(say('The parser reads tokens.'), say('The lexer splits words.'));

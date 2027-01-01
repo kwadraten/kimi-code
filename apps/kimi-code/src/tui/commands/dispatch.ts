@@ -76,7 +76,6 @@ import {
 import { handleSwarmCommand } from './swarm';
 import { handleTowerCommand } from './tower';
 import { handleUndoCommand } from './undo';
-import { handleRemoteControlCommand, handleWebCommand } from './web';
 import { handleWorkspaceCommand } from './workspace';
 
 export { handleLoginCommand, handleLogoutCommand } from './auth';
@@ -110,7 +109,6 @@ export {
   handleTitleCommand,
 } from './session';
 export { handleUndoCommand } from './undo';
-export { handleRemoteControlCommand, handleWebCommand } from './web';
 export { handleWorkspaceCommand } from './workspace';
 
 export interface SlashCommandHost {
@@ -172,8 +170,6 @@ export interface SlashCommandHost {
 
   stop(exitCode?: number): Promise<void>;
   requestExit(): Promise<void>;
-  setExitOpenUrl(url: string): void;
-  setExitForegroundTask(task: (exitCode: number) => Promise<void>): void;
   showHelpPanel(): void;
   createNewSession(): Promise<void>;
   environmentForNewSession(): Promise<
@@ -315,7 +311,6 @@ const SESSION_REQUIRING_COMMANDS: ReadonlySet<BuiltinSlashCommandName> = new Set
   'plan',
   'swarm',
   'undo',
-  'web',
 ]);
 
 async function handleBuiltInSlashCommand(
@@ -501,12 +496,6 @@ async function handleBuiltInSlashCommand(
       return;
     case 'undo':
       await handleUndoCommand(host, args);
-      return;
-    case 'web':
-      await handleWebCommand(host);
-      return;
-    case 'remote-control':
-      await handleRemoteControlCommand(host);
       return;
     default:
       host.showError(

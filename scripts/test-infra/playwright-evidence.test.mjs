@@ -11,17 +11,17 @@ import { notify } from '../e2e-nightly-notify.mjs';
 import { scorecardMarkdown } from '../nightly-scorecard.mjs';
 
 const fromE2E = createRequire(new URL('../../tests/e2e/package.json', import.meta.url));
-const source = 'e2e-results-acp';
+const source = 'e2e-results-print';
 const run = {
   id: 61, run_attempt: 2, event: 'schedule', head_branch: 'main', head_sha: 'b'.repeat(40),
   created_at: '2026-12-15T20:07:00Z', html_url: 'https://example.org/run/61',
 };
 const catalog = {
   commit: run.head_sha, runId: String(run.id),
-  reports: [{ source, platform: process.platform, projects: ['acp'], shard: null }],
+  reports: [{ source, platform: process.platform, projects: ['print'], shard: null }],
   cases: ['first', 'broken', 'started', 'last'].map(title => ({
     file: 'scenarios/example.spec.cjs', title, kind: 'scenario',
-    platforms: {}, projects: [{ project: 'acp', runs: true }],
+    platforms: {}, projects: [{ project: 'print', runs: true }],
   })),
 };
 
@@ -39,7 +39,7 @@ function playwrightProject(t, body, { reportsAfterStop = false, ...options } = {
     onTestEnd(_, { status }) { if (status === 'interrupted') this.stopped.resolve(); }
     async onEnd() { if (${reportsAfterStop}) await this.stopped.promise; }
   };`);
-  const config = { reporter: [[earlierReporter], ...reporters], workers: 1, projects: [{ name: 'acp' }], ...options };
+  const config = { reporter: [[earlierReporter], ...reporters], workers: 1, projects: [{ name: 'print' }], ...options };
   writeFileSync(join(dir, 'playwright.config.cjs'), `module.exports = ${JSON.stringify(config)};`);
   writeFileSync(join(dir, 'scenarios/example.spec.cjs'), `const { test } = require(${JSON.stringify(fromE2E.resolve('@playwright/test'))});\n${body}`);
   const child = spawnSync(process.execPath, [fromE2E.resolve('@playwright/test/cli'), 'test'], {
@@ -70,7 +70,7 @@ await test('actual Playwright results, interrupted progress and a stale artifact
       runId: String(run.id), resultsDir, catalog, write: value => { saved = value; }, post: async () => {},
       github: {
         run: async () => ({ ...run, run_attempt: attempt }),
-        jobs: async () => [{ name: 'ACP (optional)', id: 2, status: 'completed', conclusion }],
+        jobs: async () => [{ name: 'Print (optional)', id: 2, status: 'completed', conclusion }],
         recentRuns: async () => [],
         jobLog: async () => log.slice(0, cut + 1).join('\n'),
       },
@@ -136,7 +136,7 @@ for (const [kind, { stuck, reportsAfterStop }] of Object.entries(stuckCases)) aw
     appendSummary: text => { summary += text; },
     github: {
       run: async () => run,
-      jobs: async () => [{ name: 'ACP (optional)', id: 2, status: 'completed', conclusion: 'failure' }],
+      jobs: async () => [{ name: 'Print (optional)', id: 2, status: 'completed', conclusion: 'failure' }],
       recentRuns: async () => [],
     },
   });
@@ -155,7 +155,7 @@ await test('a real Playwright record keeps first-send evidence through the night
     });
     test('first', async () => observe({ state: 'received', returnedMs: 8413, receivedMs: 30697, replyStartedMs: 30699 }));
     test('broken', async () => {
-      await observe({ state: 'no-request', web: { enterMs: 57 } });
+      await observe({ state: 'no-request' });
       throw new Error('no submitted message');
     });
     test('started', async () => observe({ state: 'unmatched', returnedMs: 102 }));
@@ -167,7 +167,7 @@ await test('a real Playwright record keeps first-send evidence through the night
     runId: String(run.id), resultsDir, catalog, write: value => { saved = value; }, post: async () => {},
     github: {
       run: async () => run,
-      jobs: async () => [{ name: 'ACP (optional)', id: 2, status: 'completed', conclusion: 'failure' }],
+      jobs: async () => [{ name: 'Print (optional)', id: 2, status: 'completed', conclusion: 'failure' }],
       recentRuns: async () => [],
     },
   });
@@ -175,6 +175,6 @@ await test('a real Playwright record keeps first-send evidence through the night
   assert.equal(saved.scorecard.execution.complete, true);
   assert.equal(saved.scorecard.execution.groups.scenario.failed, 1);
   assert.match(summary, /模型收件 30697.*发送返回后至收件 22284/);
-  assert.match(summary, /发回车 57.*未见请求.*发送未完成/);
+  assert.match(summary, /未见请求.*发送未完成/);
   assert.doesNotMatch(JSON.stringify(saved), /private fixture text/);
 });

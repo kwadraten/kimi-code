@@ -14,8 +14,8 @@ const dirs = [];
 const sha = 'a'.repeat(40);
 const otherSha = 'b'.repeat(40);
 const branch = 'release/test';
-const name = 'kimi-code-app';
-const path = 'apps/desktop';
+const name = '@moonshot-ai/example';
+const path = 'apps/example';
 
 function fixture(overrides = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'release-test-'));
@@ -261,7 +261,7 @@ void test('release workflow runs candidate tests directly and supports manual SH
   assert.equal(tests.if, "needs.candidate.outputs.publish == 'true'");
   assert.equal(tests.steps[0].with.ref, '${{ needs.candidate.outputs.sha }}');
   assert.ok(tests.strategy.matrix.shard.length > 1);
-  assert.ok(tests.steps.some((step) => /^pnpm run test --shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\} --exclude='[^']+\/tests\/renderer\/core\/reconnect\/[^']+'$/.test(step.run ?? '')));
+  assert.ok(tests.steps.some((step) => step.run === 'pnpm run test --shard=${{ matrix.shard }}/${{ strategy.job-total }}'));
   assert.doesNotMatch(source, /gh workflow run ci\.yml/);
   assert.doesNotMatch(source, /gh run watch/);
   assert.doesNotMatch(source, /ci-run-id/);
@@ -334,102 +334,6 @@ void test('canary uploads native assets into a draft prerelease, publishes npm, 
   assert.ok(guardIndex >= 0 && draftIndex > guardIndex && npmIndex > draftIndex && publicIndex > npmIndex);
   assert.ok(steps[draftIndex].run.includes('gh release upload "$CANARY_TAG"'));
   assert.ok(steps[publicIndex].run.includes('--draft=false'));
-});
-
-void test('VS Code publish supports manual dispatch only for commits on a release branch', () => {
-  const workflow = parse(readFileSync(fileURLToPath(new URL('../.github/workflows/vscode-publish.yml', import.meta.url)), 'utf8'));
-  assert.equal(workflow.on.workflow_dispatch.inputs.sha.required, false);
-  assert.equal(workflow.on.workflow_dispatch.inputs.sha.default, '');
-  assert.equal(workflow.jobs.publish.if, "github.repository_owner == 'MoonshotAI'");
-  const [branchCheck, checkout] = workflow.jobs.publish.steps;
-  assert.equal(branchCheck.id, 'branch');
-  assert.equal(checkout.uses, 'actions/checkout@v6');
-  for (const ref of ['refs/heads/main', 'refs/tags/v1.0.0', 'refs/pull/1/merge']) {
-    const result = spawnSync('bash', ['-c', branchCheck.run], {
-      env: { ...process.env, RELEASE_REF: ref },
-      encoding: 'utf8',
-    });
-    assert.equal(result.status, 1, ref);
-    assert.match(result.stderr, /requires a release\/\* branch/);
-  }
-  assert.equal(spawnSync('bash', ['-c', branchCheck.run], { env: { ...process.env, RELEASE_REF: 'refs/heads/release/test' } }).status, 0);
-  const resolve = workflow.jobs.publish.steps.find((step) => step.id === 'commit');
-  assert.ok(resolve);
-  assert.equal(resolve.if, "github.event_name == 'workflow_dispatch'");
-
-  const dir = mkdtempSync(join(tmpdir(), 'vscode-dispatch-'));
-  dirs.push(dir);
-  const repo = join(dir, 'repo');
-  mkdirSync(repo);
-  const git = (...args) => {
-    const result = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
-    assert.equal(result.status, 0, result.stderr);
-    return result.stdout.trim();
-  };
-  const commit = (message) => {
-    git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgSign=false', 'commit', '--allow-empty', '--quiet', '-m', message);
-    return git('rev-parse', 'HEAD');
-  };
-  git('init', '--quiet', '--bare', join(dir, 'origin.git'));
-  git('init', '--quiet', '-b', 'release/test');
-  git('remote', 'add', 'origin', join(dir, 'origin.git'));
-  const first = commit('first');
-  const second = commit('second');
-  git('push', '--quiet', 'origin', 'release/test');
-  git('switch', '--quiet', '-c', 'feat/unmerged');
-  const unmerged = commit('unmerged');
-
-  const runResolve = (checkout, env) => {
-    git('checkout', '--quiet', '--detach', checkout);
-    const output = join(dir, 'output');
-    writeFileSync(output, '');
-    const result = spawnSync('bash', ['-c', resolve.run], {
-      cwd: repo,
-      env: { ...process.env, GITHUB_OUTPUT: output, REQUESTED_SHA: '', EVENT_SHA: second, RELEASE_BRANCH: 'release/test', ...env },
-      encoding: 'utf8',
-    });
-    return { status: result.status, output: readFileSync(output, 'utf8'), stderr: result.stderr };
-  };
-
-  assert.deepEqual(runResolve(second, {}), { status: 0, output: `sha=${second}\n`, stderr: '' });
-  assert.deepEqual(runResolve(first, { REQUESTED_SHA: first }), { status: 0, output: `sha=${first}\n`, stderr: '' });
-  assert.match(runResolve(first, { REQUESTED_SHA: first.slice(0, 8) }).stderr, /full commit SHA/);
-  const offBranch = runResolve(unmerged, { REQUESTED_SHA: unmerged });
-  assert.equal(offBranch.status, 1);
-  assert.match(offBranch.stderr, /is not on release branch release\/test/);
-  assert.match(runResolve(second, { RELEASE_BRANCH: 'main' }).stderr, /requires a release\/\* branch/);
-});
-
-void test('VS Code publish gate checks marketplaces even when the version bump landed in an earlier release commit', () => {
-  const workflow = parse(readFileSync(fileURLToPath(new URL('../.github/workflows/vscode-publish.yml', import.meta.url)), 'utf8'));
-  const gate = workflow.jobs.publish.steps.find((step) => step.id === 'gate');
-  assert.ok(gate);
-  const platforms = ['darwin-x64', 'darwin-arm64', 'linux-x64', 'linux-arm64', 'win32-x64', 'win32-arm64'];
-  const dir = mkdtempSync(join(tmpdir(), 'vscode-gate-'));
-  dirs.push(dir);
-  mkdirSync(join(dir, 'apps/vscode'), { recursive: true });
-  mkdirSync(join(dir, 'bin'));
-  writeFileSync(join(dir, 'apps/vscode/package.json'), JSON.stringify({ name: 'kimi-code', version: '0.11.0' }));
-  writeFileSync(join(dir, 'bin/git'), '#!/usr/bin/env node\nconsole.log(JSON.stringify({ version: process.env.PREV_VERSION }));\n', { mode: 0o755 });
-  writeFileSync(join(dir, 'bin/curl'), '#!/usr/bin/env node\nprocess.exit(process.env.OVSX_ONLINE === \'true\' ? 0 : 22);\n', { mode: 0o755 });
-  writeFileSync(join(dir, 'bin/pnpm'), `#!/usr/bin/env node\nconst targets = process.env.VSIX_ONLINE === 'true' ? ${JSON.stringify(platforms)} : [];\nconsole.log(JSON.stringify({ versions: [{ version: '0.11.0', targetPlatform: '' }, ...targets.map((targetPlatform) => ({ version: '0.11.0', targetPlatform }))] }));\n`, { mode: 0o755 });
-
-  const runGate = (env) => {
-    const output = join(dir, 'output');
-    writeFileSync(output, '');
-    const result = spawnSync('bash', ['-c', gate.run], {
-      cwd: dir,
-      env: { ...process.env, PATH: `${join(dir, 'bin')}${delimiter}${process.env.PATH}`, GITHUB_OUTPUT: output, BEFORE_SHA: 'a'.repeat(40), PREV_VERSION: '0.10.0', OVSX_ONLINE: 'false', VSIX_ONLINE: 'false', ...env },
-      encoding: 'utf8',
-    });
-    assert.equal(result.status, 0, result.stderr);
-    return Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map((line) => line.split('=')));
-  };
-
-  assert.deepEqual(runGate({ PREV_VERSION: '0.11.0' }), { version: '0.11.0', ovsx_published: 'false', vsix_published: 'false', should_publish: 'true' });
-  assert.deepEqual(runGate({ PREV_VERSION: '0.11.0', OVSX_ONLINE: 'true', VSIX_ONLINE: 'true' }), { version: '0.11.0', ovsx_published: 'true', vsix_published: 'true', should_publish: 'false' });
-  assert.deepEqual(runGate({ OVSX_ONLINE: 'false', VSIX_ONLINE: 'true' }), { version: '0.11.0', ovsx_published: 'false', vsix_published: 'true', should_publish: 'true' });
-  assert.deepEqual(runGate({ BEFORE_SHA: '', OVSX_ONLINE: 'true', VSIX_ONLINE: 'true' }), { version: '0.11.0', ovsx_published: 'true', vsix_published: 'true', should_publish: 'false' });
 });
 
 test('version command records the consumed changesets and changed package versions', () => {

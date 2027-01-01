@@ -11,7 +11,6 @@ scenario(
   'ends the script a command started when the user stops the command',
   {
     workspace: { 'watch.sh': SCRIPT },
-    except: { acp: "Over ACP the editor's terminal runs the command and ends it, so what the command started is the editor's to end; the driver's stand-in terminal does not end it on Windows." },
   },
   async ({ product, model, workspace }) => {
     const command = 'bash watch.sh; true';

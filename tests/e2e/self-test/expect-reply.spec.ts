@@ -4,15 +4,12 @@ import { expect, selfTest, selfTestCase } from '../support/scenario';
 
 const QUESTION = 'Which database should we use?';
 const ASK = askUserQuestion({ questions: [{ question: QUESTION, header: 'Database', options: [{ label: 'Postgres' }, { label: 'SQLite' }], multi_select: false }] });
-const ONE_PROMPT_AT_A_TIME_ON_ACP = 'ACP has no way to queue a message for the next turn while one runs, so a turn there never holds more than one user message.';
-const NO_AGENT_OPENED_TURN_ON_ACP =
-  'An ACP editor sees no start of a turn the agent opens on its own, only the usage_update at its end, so expectReply cannot wait for the reply of a report turn; turn/background-task-reply-reaches-acp-editor covers that delivery with waitForUsageUpdates.';
 const COUNT = { prompt: 'Count the workspace files and report the number', description: 'Count files' };
 const LONG_ANSWER = Array.from({ length: 40 }, (_, index) => `Paragraph number ${index + 1}.`).join('\n\n');
 
 selfTest('expectReply', {
   positive: {
-    'waits for the reply of the turn a background agent opens to report back': selfTestCase({ except: { acp: NO_AGENT_OPENED_TURN_ON_ACP } }, async ({ product, model }) => {
+    'waits for the reply of the turn a background agent opens to report back': selfTestCase({}, async ({ product, model }) => {
       model.script(agent({ ...COUNT, run_in_background: true }), say('Started the count.'), say('The count is done: 42 files.'));
       model.scriptFor(COUNT.prompt, held('counting', say('Counted 42 files.')));
       await product.send('Count the workspace files with a helper.');
@@ -21,7 +18,7 @@ selfTest('expectReply', {
       model.hold('counting').release();
       await product.expectReply('The count is done: 42 files.');
     }),
-    'finds the start of a reply longer than the screen while a background agent still runs': selfTestCase({ except: { acp: NO_AGENT_OPENED_TURN_ON_ACP } }, async ({ product, model }) => {
+    'finds the start of a reply longer than the screen while a background agent still runs': selfTestCase({}, async ({ product, model }) => {
       model.script(agent({ ...COUNT, run_in_background: true }), say(`Started the count.\n\n${LONG_ANSWER}`), say('The count is done: 42 files.'));
       model.scriptFor(COUNT.prompt, held('counting', say('Counted 42 files.')));
       await product.send('Count the workspace files with a helper, and explain at length meanwhile.');
@@ -31,7 +28,7 @@ selfTest('expectReply', {
       model.hold('counting').release();
       await product.expectReply('The count is done: 42 files.');
     }),
-    'finds a reply while a background agent opens an approval, and leaves nothing in the message input': selfTestCase({ except: { acp: NO_AGENT_OPENED_TURN_ON_ACP } }, async ({ product, model, workspace }) => {
+    'finds a reply while a background agent opens an approval, and leaves nothing in the message input': selfTestCase({}, async ({ product, model, workspace }) => {
       const command = 'echo counted > count.txt';
       model.script(agent({ ...COUNT, run_in_background: true }), say('Started the count.'), say('The count is done.'), say('Nothing else to do.'));
       model.scriptFor(COUNT.prompt, held('counting', bash({ command, description: 'Write the count' })), say('Counted 42 files.'));
@@ -239,7 +236,7 @@ selfTest('expectReply', {
         await product.expectReply('The second answer.');
       },
     },
-    'does not take a reply that came before a steered message': selfTestCase({ except: { acp: ONE_PROMPT_AT_A_TIME_ON_ACP } }, async ({ product, model }) => {
+    'does not take a reply that came before a steered message': selfTestCase({}, async ({ product, model }) => {
       model.script(held('drafting', say(['Drafting the ', 'notes now.']), 1), say('Switched to the release profile.'));
       await product.send('Draft the release notes.');
       await model.hold('drafting').reached();
@@ -249,7 +246,7 @@ selfTest('expectReply', {
       await expect(product.expectReply('Drafting the')).rejects.toThrow('did not find "Drafting the"');
       await product.expectReply('Switched to the release profile.');
     }),
-    'does not take the reply to an earlier queued message': selfTestCase({ except: { acp: ONE_PROMPT_AT_A_TIME_ON_ACP } }, async ({ product, model }) => {
+    'does not take the reply to an earlier queued message': selfTestCase({}, async ({ product, model }) => {
       model.script(held('first', say(['Working on the ', 'first answer.']), 1), say('The earlier queued answer.'), say('The later queued answer.'));
       await product.send('Start the first answer.');
       await model.hold('first').reached();

@@ -5,8 +5,6 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'migrates a kimi-cli session at first start and carries it on with its old history',
   {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI offers to migrate kimi-cli data when it starts.',
     kimiCliSession: { prompt: 'Describe the parser.', answer: 'The parser reads one token at a time.' },
   },
   async ({ product, model }) => {

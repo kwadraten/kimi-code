@@ -6,7 +6,6 @@ scenario(
   'steers and queues in a published-version session, then reopens it again after stopping the queued reply',
   {
     releasedSession: '2.9.1',
-    except: { acp: 'An ACP editor waits for session/prompt to answer before sending another prompt, and cannot steer or queue during a turn.' },
   },
   async ({ product, model, releasedSession }) => {
     const draft = 'Draft a release checklist.';
@@ -57,33 +56,5 @@ scenario(
     expect(requests, '重启后仅为追问额外请求一次模型').toHaveLength(4);
     expect(requests[3]?.texts('assistant'), '停止并重开后追问仍带真实发布版的回答').toContain(releasedSession.lastAnswer);
     expect(requests[3]?.userTextsSinceReply, '追问独立发送，无排队消息重放').toEqual([followUp]);
-  },
-);
-
-scenario(
-  'lets an ACP editor cancel a turn in a reopened published-version session and continue it',
-  { releasedSession: '2.9.1', onlyOn: ['acp'], reason: 'The other surfaces test stopping together with steering and queuing above.' },
-  async ({ product, model, releasedSession }) => {
-    const partial = 'Here is the first item.';
-    const cancelled = 'This item should never be delivered.';
-    model.script(held('editor reply', say([partial, cancelled]), 1), say('Continuing the same session.'));
-    await product.newSession();
-    await product.openSession(releasedSession.title);
-    await product.expectTranscript(releasedSession.lastAnswer);
-
-    await product.send('Give me a checklist.');
-    await model.hold('editor reply').reached();
-    await product.expectReply(partial);
-    await product.stop();
-    await product.waitIdle();
-    model.hold('editor reply').release();
-    await product.expectAbsent(cancelled);
-    await product.send('Continue with the next item.');
-    await product.waitIdle();
-    await product.expectReply('Continuing the same session.');
-
-    const requests = model.requests('main');
-    expect(requests.map(request => request.state), '取消回合只终止在途请求，后面的追问仍完成').toEqual(['aborted', 'finished']);
-    expect(requests[1]?.texts('assistant'), 'ACP 取消后续聊仍带真实发布版留下的历史').toContain(releasedSession.lastAnswer);
   },
 );

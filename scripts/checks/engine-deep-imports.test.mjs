@@ -12,8 +12,8 @@ function countIn(text, file = FILE) {
 
 await test('isCheckedFile looks at host sources and skips the engine, tests and declarations', () => {
   assert.equal(isCheckedFile(FILE), true);
-  assert.equal(isCheckedFile('apps/desktop/src/main/server/embedded-server.ts'), true);
-  assert.equal(isCheckedFile('apps/desktop/src/renderer/App.vue'), true);
+  assert.equal(isCheckedFile('apps/kimi-code/src/cli/run-prompt.ts'), true);
+  assert.equal(isCheckedFile('apps/kimi-code/src/App.vue'), true);
   assert.equal(isCheckedFile('packages/agent-core-v2/src/app/bootstrap.ts'), false);
   assert.equal(isCheckedFile('packages/kap-server/test/boot.test.ts'), false);
   assert.equal(isCheckedFile('packages/node-sdk/src/session.test.ts'), false);
@@ -61,16 +61,16 @@ await test('files outside the scan and files without deep imports leave no entry
 
 await test('totals group files by the app or package that hosts them', () => {
   assert.equal(hostOfFile(FILE), 'packages/kap-server');
-  assert.equal(hostOfFile('apps/desktop/src/main/index.ts'), 'apps/desktop');
+  assert.equal(hostOfFile('apps/kimi-code/src/main.ts'), 'apps/kimi-code');
   assert.deepEqual(
     totalsByHost({
       'deep-import': {
         [FILE]: 3,
         'packages/kap-server/src/start.ts': 2,
-        'apps/desktop/src/main/index.ts': 4,
+        'apps/kimi-code/src/main.ts': 4,
       },
     }),
-    { 'packages/kap-server': 5, 'apps/desktop': 4 },
+    { 'packages/kap-server': 5, 'apps/kimi-code': 4 },
   );
   assert.deepEqual(totalsByHost({}), {});
 });

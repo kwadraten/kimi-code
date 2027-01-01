@@ -2,11 +2,6 @@ import { held, say, type FakeModel } from '@moonshot-ai/testkit/model';
 
 import { expect, selfTest, type SecondTerminal } from '../support/scenario';
 
-const TERMINAL_AND_WEB = {
-  onlyOn: ['tui', 'web'],
-  reason: 'kimi acp has no "Session in use" prompt.',
-} as const;
-
 async function busyTerminal(model: FakeModel, open: () => Promise<SecondTerminal>): Promise<SecondTerminal> {
   model.script(say('Ready.'), held('busy', say('Done over there.')));
   const terminal = await open();
@@ -21,7 +16,6 @@ async function busyTerminal(model: FakeModel, open: () => Promise<SecondTerminal
 selfTest('sendWhileInUse', {
   positive: {
     'sees the product say kimi in another terminal is using the session, and sends nothing': {
-      ...TERMINAL_AND_WEB,
       run: async ({ product, model, secondTerminal }) => {
         const terminal = await busyTerminal(model, secondTerminal);
         await product.restart();
@@ -39,7 +33,6 @@ selfTest('sendWhileInUse', {
   },
   negative: {
     'fails when nobody else uses the session, because the message goes out': {
-      ...TERMINAL_AND_WEB,
       run: async ({ product, model }) => {
         model.script(say('Nobody else is here.'));
         await expect(product.sendWhileInUse('Are you there?', 'Kimi Code CLI')).rejects.toThrow(
@@ -50,7 +43,6 @@ selfTest('sendWhileInUse', {
       },
     },
     'fails when the prompt names another client than the one using the session': {
-      ...TERMINAL_AND_WEB,
       run: async ({ product, model, secondTerminal }) => {
         const terminal = await busyTerminal(model, secondTerminal);
         await product.restart();
@@ -65,7 +57,6 @@ selfTest('sendWhileInUse', {
       },
     },
     'fails while a turn is running': {
-      ...TERMINAL_AND_WEB,
       run: async ({ product, model }) => {
         model.script(held('mine', say('Finished first.'), 1));
         await product.send('Take your time.');

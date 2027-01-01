@@ -8,12 +8,10 @@
 
 | 人群 | 说明 | 契约位置 |
 |---|---|---|
-| TUI 交互用户 | `kimi` 默认入口 | `apps/kimi-code/src/tui/` |
+| TUI 交互用户 | `kimi` 默认入口，唯一的对话界面 | `apps/kimi-code/src/tui/` |
 | print 模式用户 | `kimi -p`，含解析 `--output-format stream-json` 输出的脚本。脚本解析者算二等人群，但输出格式变化必须写进 changeset（#3146） | `apps/kimi-code/src/cli/options.ts` |
 | desktop 与 web 用户 | 桌面端与 Web 端共用 `apps/desktop/src/renderer`。改动 kap-server 的 `/api/v1` REST 或 `/api/v1/ws` 时，核对本仓 `apps/desktop/src/renderer/core/api/daemon` 的调用及受影响的界面 | `packages/kap-server/src/routes/`、`packages/kap-server/src/transport/ws/`、`packages/kap-server/docs/kap.md` |
 | 通过 KAP 操控的外部 AI Agent 与轻量机器人/自定义界面 | 通过纯 HTTP（`kimi web --json` 或 `server.token` + `:wait` / `/interactions` / `/turns` / `/prompts` / `/steer`）或 `/api/v1/ws` 驱动会话；仅核心会话与对话流接口保持向后兼容并通过 `meta.capabilities` 探测增量能力，宿主管理接口不在此列 | `packages/kap-server/AGENTS.md`、`packages/kap-server/docs/kap.md`、`skills/use-kimi-code/SKILL.md`、`docs/{en,zh}/customization/other-agents.md` |
-| VS Code 扩展用户 | 走 SDK 事件适配层，webview 有自己的渲染契约（#3250：v2 不再发 `display` 字段导致卡片空白） | `apps/vscode/` |
-| ACP 客户端用户 | Zed 等，`kimi acp`。stdio MCP 是 ACP 的默认传输，客户端会无条件发（#3167）；能力矩阵是公开承诺（#3081） | `packages/acp-server/`、`docs/en/reference/kimi-acp.md` |
 | SDK 调用方 | `@moonshot-ai/kimi-code-sdk` 的导出面；其中 `KimiForCodingProvider` 使用 node-sdk 本地 provider 契约，错误类来自 agent-core-v2 | `packages/node-sdk/src/index.ts`、`packages/node-sdk/package.json` 的 `exports`、`packages/node-sdk/src/model-provider.ts` |
 | 远程控制用户 | `kimi web --remote-control`，凭据槽位与 relay 按登录区域选择（#3969） | `packages/remote-control/` |
 | `kimi export` 的消费者 | 导出格式 | |
@@ -38,7 +36,7 @@
 | macOS | 默认开发环境，最容易被当成“全体用户” |
 | 网络代理 | 后台子 agent 重试（#3721） |
 | native 二进制 vs npm 安装 | 启动路径、更新机制不同 |
-| 安装渠道 | npm 包、各平台 native 二进制、VS Code 市场包、内置 web 产物，由发布与打包工作流决定，`src/` 一行不动也能丢掉一个平台 |
+| 安装渠道 | npm 包、各平台 native 二进制，由发布与打包工作流决定，`src/` 一行不动也能丢掉一个平台 |
 
 ### git 仓库形态
 
@@ -93,9 +91,8 @@ prompt 文本改动影响全体用户，且没有测试能证明“无影响”�
 | `packages/agent-core-v2/docs/wire-manifest.d.ts`、`packages/agent-core-v2/docs/state-manifest.d.ts` | 磁盘会话格式 | 旧会话能否读、回滚到上一版能否读、有无迁移 |
 | `packages/kap-server/schema/contract.txt`、`packages/kap-server/src/{routes,protocol,transport/ws}/` | desktop、web、VS Code 与通过 KAP 接入的外部 Agent / 机器人 | 核对本仓桌面端与 Web 端调用方。如果改动属于核心会话与对话流接口（`/sessions`、`:wait`、`:cancel`、`/turns`、`/prompts`、`/steer`、`/interactions` 及核心 WS 对话帧），核对已有参数默认语义是否稳定、`meta.capabilities` 与 `packages/kap-server/docs/kap.md` 是否同步（宿主设置/供应商/OAuth/MCP 等第一方管理接口可随产品自由演进，不作外部兼容阻塞） |
 | `packages/node-sdk/src/index.ts`、`packages/node-sdk/package.json` | SDK 导出面 | 删除或改签名即破坏性变更 |
-| `packages/klient/src/` | SDK 与 ACP 下面的客户端门面契约 | 只改 klient 的 PR 碰不到 node-sdk 导出面，按 SDK 调用方与 ACP 客户端两个人群核行为变化 |
-| `.github/workflows/release.yml`、`_native-build.yml`、`manual-native-bundle.yml`、`vscode-publish.yml`，`apps/kimi-code/scripts/native/`、`apps/kimi-code/scripts/check-web-assets.mjs` | 发布产物 | 按安装方式与平台核：npm 包内容、各平台 native 二进制、VS Code 市场包、内置 web 产物是否仍齐全 |
-| `packages/acp-server/` | ACP 客户端 | 对照 `docs/en/reference/kimi-acp.md` 的能力矩阵逐项核对 |
+| `packages/klient/src/` | SDK 下面的客户端门面契约 | 只改 klient 的 PR 碰不到 node-sdk 导出面，按 SDK 调用方核行为变化 |
+| `.github/workflows/release.yml`、`_native-build.yml`、`manual-native-bundle.yml`，`apps/kimi-code/scripts/native/` | 发布产物 | 按安装方式与平台核：npm 包内容、各平台 native 二进制是否仍齐全 |
 | `apps/kimi-code/src/cli/` | 命令行参数、子命令、`--output-format` | 对照 `docs/en/reference/kimi-command.md` |
 | `packages/agent-core-v2/src/features/externalHooks/` | hook 事件与载荷 | 对照 `docs/en/customization/hooks.md` 的事件参考 |
 | `packages/core/src/llm/builtin/protocol/` | provider 方言分支 | 枚举每种上游载荷形态改动前后各走哪条分支，尤其是多个字段并存的网关 |

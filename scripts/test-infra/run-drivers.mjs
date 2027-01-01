@@ -9,9 +9,7 @@ import { pathPattern } from '../e2e-rerun-failures.mjs';
 const root = resolve(import.meta.dirname, '../../tests/e2e');
 const cli = createRequire(join(root, 'package.json')).resolve('@playwright/test/cli');
 const probes = {
-  acp: ['support/first-send', 'support/replay', 'support/run-record', 'support/run-records', 'surfaces/acp-evidence'],
-  tui: ['surfaces/tui-evidence'],
-  web: ['surfaces/web-port'],
+  tui: ['support/first-send', 'support/replay', 'support/run-record', 'support/run-records', 'surfaces/tui-evidence'],
 };
 const expected = Object.entries(probes).flatMap(([project, files]) =>
   [...files, 'self-test/coverage'].map(file => ({ project, file: `${file}.spec.ts` })),

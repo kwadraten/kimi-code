@@ -26,11 +26,6 @@
       "why": "The guards keep the oxlint config and the wiring of these checks from changing unnoticed."
     },
     {
-      "run": "node scripts/checks/app-boundaries.mjs",
-      "in": "package.json#scripts.lint:checks",
-      "why": "Desktop and Web UI must compose business hooks instead of calling API or IPC directly, Pinia stores must stay isolated and must not call the API, and app-* packages must not self-import barrels or create new runtime cycles; this check freezes existing violations per file so refactoring only ratchets them down."
-    },
-    {
       "run": "node scripts/checks/contract-boundaries.mjs",
       "in": "package.json#scripts.lint:checks",
       "why": "@moonshot-ai/agent-core-v2/protocol is the single pure-zod source of truth for KAP REST/WS DTOs, re-exported as @moonshot-ai/kap-server/contract; its runtime closure must stay free of fastify, node:* and engine code, and browser/SDK consumers must import it with import type only so server code never enters client bundles."
@@ -81,11 +76,6 @@
       "why": "The testkit preset restores only what vi.stubEnv set, before and after every test, so a direct write to process.env in a Vitest test leaks into the later tests of its file; this check rejects every direct write in Vitest tests so they use vi.stubEnv."
     },
     {
-      "run": "node scripts/checks/ui-colors.mjs",
-      "in": "package.json#scripts.lint:checks",
-      "why": "The team bans the high-saturation colors #FF3849, #FF9500 and #16C456; this check rejects them (including RGB equivalents, alpha variants and SVG fills) with zero baseline, rejects undefined or dynamically concatenated --color-* references, and freezes legacy hardcoded chromatic colors and private color tokens per file so new UI code uses the shared semantic tokens in apps/desktop/src/renderer/ui/style.css."
-    },
-    {
       "run": "node scripts/checks/cache-check-optouts.mjs",
       "in": "package.json#scripts.lint:checks",
       "why": "Every engine test compares its requests with those of an agent resumed from its wire records, and after a KAP scenario passes the testkit restarts the server and sends each session one more message, so a resume or restart that breaks the prompt cache fails a test. Each skipResumeCheck(), expectResumeBreak(), skipRestartCheck() or expectRestartBreak() is a test where such a break goes unnoticed; this check freezes them per test file so a new one is deliberate and visible in review."
@@ -98,7 +88,7 @@
     {
       "run": "node scripts/checks/e2e-boundary.mjs",
       "in": "package.json#scripts.lint:checks",
-      "why": "The scenarios in tests/e2e are only worth trusting while their drivers reach the product the way a user does; this check keeps product internals, page and network backdoors, skips, retries, fixed waits and undocumented KIMI_* switches out of that directory."
+      "why": "The scenarios in tests/e2e are only worth trusting while their drivers reach the product the way a user does; this check keeps product internals, network backdoors, skips, retries, fixed waits and undocumented KIMI_* switches out of that directory."
     },
     {
       "run": "node scripts/checks/e2e-cache-catalog.mjs",
@@ -108,7 +98,7 @@
     {
       "run": "node scripts/checks/e2e-feature-map.mjs",
       "in": "package.json#scripts.lint:checks",
-      "why": "tests/e2e/feature-map lists what the product lets users do, which scenarios cover each feature and which journeys matter most, and the nightly E2E coverage report counts against it; this check fails when a slash command, settings tab, built-in tool or skill, config section, KAP operation, ACP method or experimental flag in the code has no feature, when a feature names an entry point the code no longer has or a test that does not exist, or when a scenario is not indexed. CLI commands and options are checked by apps/kimi-code/test/cli/feature-map.test.ts, which reads them from the Commander program."
+      "why": "tests/e2e/feature-map lists what the product lets users do, which scenarios cover each feature and which journeys matter most, and the nightly E2E coverage report counts against it; this check fails when a slash command, built-in tool or skill, config section, KAP operation or experimental flag in the code has no feature, when a feature names an entry point the code no longer has or a test that does not exist, or when a scenario is not indexed. CLI commands and options are checked by apps/kimi-code/test/cli/feature-map.test.ts, which reads them from the Commander program."
     },
     {
       "run": "node scripts/checks/e2e-readme.mjs",

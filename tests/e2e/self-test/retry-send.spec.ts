@@ -2,11 +2,6 @@ import { held, say, type FakeModel } from '@moonshot-ai/testkit/model';
 
 import { expect, selfTest, type SecondTerminal } from '../support/scenario';
 
-const TERMINAL_AND_WEB = {
-  onlyOn: ['tui', 'web'],
-  reason: 'kimi acp has no "Session in use" prompt.',
-} as const;
-
 async function busyTerminal(model: FakeModel, open: () => Promise<SecondTerminal>): Promise<SecondTerminal> {
   model.script(say('Ready.'), held('busy', say('Done over there.')));
   const terminal = await open();
@@ -21,7 +16,6 @@ async function busyTerminal(model: FakeModel, open: () => Promise<SecondTerminal
 selfTest('retrySend', {
   positive: {
     'sends the message once the other terminal has exited, with what it wrote meanwhile': {
-      ...TERMINAL_AND_WEB,
       run: async ({ product, model, secondTerminal }) => {
         const terminal = await busyTerminal(model, secondTerminal);
         await product.restart();

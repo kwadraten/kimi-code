@@ -2,11 +2,6 @@ import { held, say } from '@moonshot-ai/testkit/model';
 
 import { expect, selfTest, selfTestCase } from '../support/scenario';
 
-const SWITCH_WHILE_BUSY = 'Web lets the user switch sessions in the sidebar while the open session still runs a turn.';
-const NO_SWITCH_WHILE_BUSY = {
-  tui: 'The terminal UI refuses to switch sessions while a turn runs; the negative case covers it.',
-  acp: 'An ACP editor sends session/load only for an idle session; the negative case covers it.',
-};
 const LONG_ANSWER = Array.from({ length: 80 }, (_, index) => `Paragraph number ${index + 1}.`).join('\n\n');
 
 selfTest('openSession', {
@@ -69,23 +64,9 @@ selfTest('openSession', {
         expect(last?.texts('user').some((text) => text.includes('Ask the first question.') || text.includes('Follow up in the first session.'))).toBe(false);
       },
     },
-    'leaves a session whose turn still runs, and comes back to it once the turn ended': selfTestCase({ except: NO_SWITCH_WHILE_BUSY }, async ({ product, model }) => {
-      model.script(say('The earlier answer.'), held('busy', say('Finished in the later session.'), 1));
-      await product.send('Ask the earlier question.');
-      await product.waitIdle();
-      await product.newSession();
-      await product.send('Take your time.');
-      await model.hold('busy').reached();
-      await product.openSession('Ask the earlier question.');
-      await product.expectTranscript('The earlier answer.');
-      model.hold('busy').release();
-      await product.expectSessionBadge('Take your time.', 'unread');
-      await product.openSession('Take your time.');
-      await product.expectReply('Finished in the later session.');
-    }),
   },
   negative: {
-    'fails while a turn is running': selfTestCase({ except: { web: SWITCH_WHILE_BUSY } }, async ({ product, model }) => {
+    'fails while a turn is running': selfTestCase({}, async ({ product, model }) => {
       model.script(say('The earlier answer.'), held('busy', say('Finished in the later session.'), 1));
       await product.send('Ask the earlier question.');
       await product.waitIdle();

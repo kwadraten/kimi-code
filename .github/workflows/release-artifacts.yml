@@ -8,21 +8,19 @@ name: Release artifacts
 #   a dependency the bundle forgot fails here and not only on users' machines.
 #   It is also installed globally over the latest release with its postinstall
 #   allowed to run, which recent npm versions skip unless told otherwise.
-#   A set of scenarios then runs the installed CLI over the TUI, ACP and the
-#   Web interface, and the recorded released sessions are continued with it
-#   through kimi -p and KAP (TESTKIT_CLI_ENTRY points the testkit at it).
+#   A set of scenarios then runs the installed CLI in the TUI, and the
+#   recorded released sessions are continued with it through kimi -p and KAP
+#   (TESTKIT_CLI_ENTRY points the testkit at it).
 #   On Windows four terminal scenarios also start the globally installed
 #   command the way a user does, by typing kimi in PowerShell, which finds
 #   npm's kimi.ps1, and by typing kimi.cmd; the other scenarios start node on
 #   the installed entry file and never pass through either shim.
 # - Upgrade: the latest release writes a session and the installed CLI opens
 #   the same home, with the SQLite read model the release left behind.
-# - vscode: packs and verifies the VSIX for this system and runs it in the
-#   extension host on the oldest supported VS Code, and on Linux on stable too.
 #
 # Each check writes its result under e2e-results-artifacts-<id>, which the
-# notify job lists in a part of its own. The CLI and VSIX checks also
-# report how many checks ran and failed, in the schema 1 metrics format, under
+# notify job lists in a part of its own. The CLI checks also report
+# how many checks ran and failed, in the schema 1 metrics format, under
 # nightly-metrics-release-artifacts-<id> for the nightly scorecard.
 on:
   workflow_call:
@@ -36,9 +34,6 @@ on:
       node:
         type: string
         default: ''
-      vscode:
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -62,7 +57,7 @@ jobs:
           name: e2e-cli
           path: apps/kimi-code
       # Keeps TEMP on the runner's local disk, as the Windows E2E jobs do: on
-      # C: the scenarios' homes and browser profiles stall for seconds.
+      # C: the scenarios' homes stall for seconds.
       - name: Keep temporary files on the local disk
         if: runner.os == 'Windows'
         shell: pwsh
@@ -95,10 +90,7 @@ jobs:
           path: ${{ runner.temp }}/cli-command.json
           if-no-files-found: warn
           retention-days: 7
-      - name: Install the browser the Web scenarios run in
-        if: ${{ !cancelled() && env.TESTKIT_CLI_ENTRY != '' }}
-        run: pnpm --filter @moonshot-ai/e2e exec playwright install chromium
-      - name: Run a set of scenarios on the installed CLI over the TUI, ACP and the Web interface
+      - name: Run a set of scenarios on the installed CLI in the TUI and through kimi -p
         id: scenarios
         if: ${{ !cancelled() && env.TESTKIT_CLI_ENTRY != '' }}
         run: >-
@@ -108,7 +100,8 @@ jobs:
           scenarios/shell/run-command.spec.ts
           scenarios/files/read-and-edit.spec.ts
           scenarios/approval/approval-shows-what-will-run.spec.ts
-          --project=tui --project=acp --project=web
+          scenarios/print/
+          --project=tui --project=print
         env:
           E2E_RESULTS_FILE: ${{ runner.temp }}/e2e-results/e2e.json
       - name: Type kimi and kimi.cmd in PowerShell and check that the console comes back after each exits
@@ -150,33 +143,13 @@ jobs:
           export RELEASED_WRITER_ENTRY="$package/dist/main.mjs"
           export RELEASED_WRITER_SPEC="@moonshot-ai/kimi-code@$version"
           pnpm exec vitest run --config tests/scenarios/vitest.nightly.config.ts --reporter=default --reporter=./scripts/vitest-nightly-results.mjs
-      - name: Install a virtual display and the libraries VS Code needs
-        if: ${{ !cancelled() && runner.os == 'Linux' && inputs.vscode }}
-        run: bash scripts/test-infra/install-desktop-deps.sh
-      # VS Code stable runs on Linux only. What the extension host offers does
-      # not depend on the system, and elsewhere stable fails for reasons outside
-      # the extension: on macOS @vscode/test-electron 2.5.2 starts
-      # Contents/MacOS/Electron, which VS Code 1.110 renamed to Code, and on
-      # Windows the downloaded stable copy is still locked (EBUSY) when the
-      # smoke removes it after a passing run.
-      - name: Package the VS Code extension and run it in the extension host
-        if: ${{ !cancelled() && inputs.vscode }}
-        shell: bash
-        run: |
-          display=()
-          versions=1.100.0
-          if [[ "$RUNNER_OS" == Linux ]]; then display=(xvfb-run --auto-servernum); versions=1.100.0,stable; fi
-          "${display[@]}" node scripts/release-smoke/vscode.mjs --work "$RUNNER_TEMP/vscode" --versions "$versions" --results "$RUNNER_TEMP/e2e-results/vscode.json"
-      - name: Write the pass rates of the CLI and VSIX checks for the nightly scorecard
+      - name: Write the pass rate of the CLI checks for the nightly scorecard
         if: ${{ !cancelled() }}
         shell: bash
         env:
-          VSCODE: ${{ inputs.vscode }}
           SOURCE: release-artifacts-${{ inputs.id }}
         run: |
-          expected=cli
-          if [[ "$VSCODE" == true ]]; then expected+=,vscode; fi
-          node scripts/release-smoke/metrics.mjs --results "$RUNNER_TEMP/e2e-results" --expect "$expected" --source "$SOURCE" --out "$RUNNER_TEMP/nightly-metrics/$SOURCE.json"
+          node scripts/release-smoke/metrics.mjs --results "$RUNNER_TEMP/e2e-results" --expect cli --source "$SOURCE" --out "$RUNNER_TEMP/nightly-metrics/$SOURCE.json"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

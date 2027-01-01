@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 export const METRICS_SCHEMA = 1;
-const USAGE = 'Usage: node scripts/release-smoke/metrics.mjs --results <dir> --expect cli[,vscode] --source <name> --out <file>';
+const USAGE = 'Usage: node scripts/release-smoke/metrics.mjs --results <dir> --expect cli --source <name> --out <file>';
 
 function metric(name, value, unit, kind, labels) {
   return { name, value, unit, kind, baseline: null, labels };

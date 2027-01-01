@@ -13,9 +13,6 @@ const STOP_HOOK = [
 scenario(
   'runs the configured Stop hook in the project folder after each turn, and continues a blocked turn only once',
   {
-    except: {
-      acp: 'An ACP editor gets no signal when a turn the agent starts on its own ends; stop-hook-continuation-reaches-acp-editor covers ACP.',
-    },
     config: { hooks: [{ event: 'Stop', command: `node -e "${STOP_HOOK}"` }] },
   },
   async ({ product, model, workspace }) => {

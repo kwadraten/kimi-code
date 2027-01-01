@@ -7,12 +7,12 @@ import { reportPlan } from './test-infra/plan.mjs';
 const CONFIG = [
   "    { name: 'tui', testMatch: [...SCENARIOS], use: { surface: 'tui' } },",
   "    { name: 'tui-kitty', use: { surface: 'tui', variant: 'kitty-keyboard' } },",
-  "    { name: 'acp', use: { surface: 'acp' } },",
+  "    { name: 'print', use: { surface: 'print' } },",
 ].join('\n');
 
 const README = ['# 审批', '', '## 用例', '', '| 场景 | 保障什么 | 来源 | 改动须知 |', '|---|---|---|---|', '| `new-session-asks-again` | 新会话重新问 | #5423 | 契约：批准不跨会话 |'].join('\n');
 
-function listed(annotations, projects = ['tui', 'tui-kitty', 'acp']) {
+function listed(annotations, projects = ['tui', 'tui-kitty', 'print']) {
   return {
     suites: [
       {
@@ -41,32 +41,16 @@ await test('reads the projects with their surface and variant from the Playwrigh
   assert.deepEqual(projectsOf(CONFIG), [
     { name: 'tui', surface: 'tui', variant: null },
     { name: 'tui-kitty', surface: 'tui', variant: 'kitty-keyboard' },
-    { name: 'acp', surface: 'acp', variant: null },
+    { name: 'print', surface: 'print', variant: null },
   ]);
 });
 
-await test('every Web shard includes the HTTP smoke project in the nightly report plan', () => {
-  const plan = reportPlan();
-  for (const platform of ['linux', 'win32', 'darwin']) {
-    const web = plan.filter(report => report.platform === platform && report.projects.includes('web'));
-    assert.ok(web.length > 0, platform);
-    for (const report of web) assert.ok(report.projects.includes('web-insecure'), report.source);
+await test('the terminal and kimi -p run on Linux, Windows and macOS', () => {
+  for (const project of ['tui', 'print']) {
+    const platforms = reportPlan().filter(report => report.projects.includes(project)).map(report => report.platform);
+    assert.deepEqual(new Set(platforms), new Set(['darwin', 'linux', 'win32']), project);
   }
   assert.ok(!reportPlan({ macos: false }).some(report => report.platform === 'darwin'));
-});
-
-await test('kimi -p runs on Linux, Windows and macOS, with and without the self-tests', () => {
-  for (const selfTests of [true, false]) {
-    const platforms = reportPlan({ selfTests }).filter(report => report.projects.includes('print')).map(report => report.platform);
-    assert.deepEqual(new Set(platforms), new Set(['darwin', 'linux', 'win32']));
-  }
-});
-
-await test('the WebKit smoke set is part of the nightly report plan and of no other', () => {
-  assert.deepEqual(reportPlan().filter(report => report.projects.includes('web-webkit')).map(({ source, platform, projects }) => ({ source, platform, projects })), [
-    { source: 'e2e-results-webkit', platform: 'linux', projects: ['web-webkit'] },
-  ]);
-  assert.ok(!reportPlan({ selfTests: false }).some(report => report.projects.includes('web-webkit')));
 });
 
 await test('gives a scenario its line, intent, features and journeys, and the projects it runs on', () => {
@@ -88,7 +72,7 @@ await test('gives a scenario its line, intent, features and journeys, and the pr
       projects: [
         { project: 'tui', runs: true },
         { project: 'tui-kitty', runs: true },
-        { project: 'acp', runs: true },
+        { project: 'print', runs: true },
       ],
       platforms: {},
     },
@@ -102,7 +86,7 @@ await test('lists each action a scenario calls on the product once', () => {
 await test('marks the projects a scenario leaves out, with the reason, and the platforms it leaves out', () => {
   const [entry] = catalogOf(
     listed([
-      { type: 'not run on surface', description: 'acp: no terminal: here' },
+      { type: 'not run on surface', description: 'print: no terminal: here' },
       { type: 'not run on variant', description: 'kitty-keyboard: the keys differ' },
       { type: 'not run on platform', description: 'win32: no clipboard' },
     ]),
@@ -110,7 +94,7 @@ await test('marks the projects a scenario leaves out, with the reason, and the p
   assert.deepEqual(entry.projects, [
     { project: 'tui', runs: true },
     { project: 'tui-kitty', runs: false, reason: 'the keys differ' },
-    { project: 'acp', runs: false, reason: 'no terminal: here' },
+    { project: 'print', runs: false, reason: 'no terminal: here' },
   ]);
   assert.deepEqual(entry.platforms, { win32: 'no clipboard' });
 });

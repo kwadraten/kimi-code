@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { extractImports } from './app-boundaries.mjs';
+import { extractImports } from './imports.mjs';
 import { runAdvisory } from './advisory.mjs';
 import { reportChanges, runCountCheck, trackedFiles } from './ratchet.mjs';
 

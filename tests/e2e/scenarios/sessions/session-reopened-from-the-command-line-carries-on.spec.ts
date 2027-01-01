@@ -2,11 +2,9 @@ import { say } from '@moonshot-ai/testkit/model';
 
 import { expect, scenario } from '../../support/scenario';
 
-const FROM_THE_COMMAND_LINE = 'Only the terminal UI is started from a command the user types, so only there do -S and the resume command printed at exit reopen a session.';
-
 scenario(
   'reopens an earlier session with the command the terminal UI printed when it quit, then another from the kimi -S picker, each carrying on with only its own history',
-  { onlyOn: ['tui'], reason: FROM_THE_COMMAND_LINE },
+  {},
   async ({ product, model }) => {
     model.script(say('About the parser.'), say('About the lexer.'), say('Parser errors carry their line.'), say('The lexer skips comments.'));
 

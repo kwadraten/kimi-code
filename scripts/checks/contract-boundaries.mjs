@@ -3,19 +3,17 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
-import { extractImports } from './app-boundaries.mjs';
+import { extractImports } from './imports.mjs';
 import { trackedFiles } from './ratchet.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const CONTRACT_ENTRY = 'packages/agent-core-v2/src/kap/protocol/index.ts';
 const PROTOCOL_PREFIX = 'packages/agent-core-v2/src/kap/protocol/';
 const TYPE_ONLY_CONSUMER_PREFIXES = [
-  'apps/desktop/src/renderer/core/',
   'packages/klient/src/',
   'packages/node-sdk/src/',
 ];
 const TYPE_ONLY_CONSUMER_MANIFESTS = [
-  'apps/desktop/package.json',
   'packages/klient/package.json',
   'packages/node-sdk/package.json',
 ];
@@ -120,7 +118,7 @@ export function main() {
     return 1;
   }
   process.stdout.write(
-    `✓ contract-boundaries: the protocol's runtime closure is pure (${closure.visited.size} modules); browser/SDK consumers use import type only\n`,
+    `✓ contract-boundaries: the protocol's runtime closure is pure (${closure.visited.size} modules); SDK consumers use import type only\n`,
   );
   return 0;
 }

@@ -68,19 +68,6 @@ jobs:
             apps/kimi-code/README.md docs/{en,zh}/guides/{getting-started,migration}.md \
             scripts/release-smoke/{cli.mjs,install-path.mjs,install-path.test.mjs,observe-npm.sh} .github/workflows/release-artifacts.yml)
           if [[ -n "$changed" ]]; then bash scripts/release-smoke/observe-npm.sh; fi
-      - name: Test automatic reconnect on the built CLI
-        run: pnpm exec vitest run apps/desktop/tests/renderer/core/reconnect/server-restart.test.ts
-        env:
-          TESTKIT_CLI_BUILD: dist
-      - name: Save CLI Web assets for the tested release commit
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
-        uses: actions/upload-artifact@v7
-        with:
-          name: cli-web-${{ github.sha }}
-          path: apps/kimi-code/web-dist/
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
 
   test:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
@@ -123,7 +110,7 @@ jobs:
         if: fromJSON(steps.select.outputs.shards) >= matrix.shard
       # A full run keeps the KAP server suite and every tests/scenarios case in these shards.
       - name: Run vitest
-        run: pnpm run test ${{ steps.select.outputs.filters }} --shard=${{ matrix.shard }}/${{ steps.select.outputs.shards }} --passWithNoTests --exclude='**/tests/renderer/core/reconnect/**' --no-color --silent=passed-only --reporter=default --reporter=github-actions --reporter=./scripts/vitest-ci-evidence.mjs
+        run: pnpm run test ${{ steps.select.outputs.filters }} --shard=${{ matrix.shard }}/${{ steps.select.outputs.shards }} --passWithNoTests --no-color --silent=passed-only --reporter=default --reporter=github-actions --reporter=./scripts/vitest-ci-evidence.mjs
         if: fromJSON(steps.select.outputs.shards) >= matrix.shard
         id: vitest
         env:
@@ -207,7 +194,7 @@ jobs:
         run: node --test 'scripts/*.test.mjs'
       - name: Release artifact smoke tests
         if: ${{ !cancelled() }}
-        run: node --test scripts/release-smoke/cli.test.mjs scripts/release-smoke/cli-archive.test.mjs scripts/release-smoke/metrics.test.mjs scripts/release-smoke/vscode.test.mjs
+        run: node --test scripts/release-smoke/cli.test.mjs scripts/release-smoke/cli-archive.test.mjs scripts/release-smoke/metrics.test.mjs
       - run: pnpm run sherif
         if: ${{ !cancelled() }}
 
@@ -248,15 +235,3 @@ jobs:
             printf 'Type errors in %s\n' "${failed[@]}"
             exit 1
           fi
-      - name: Typecheck the Web interface
-        if: ${{ !cancelled() }}
-        run: pnpm --filter kimi-code-app run typecheck
-      - name: Typecheck VS Code extension
-        if: ${{ !cancelled() }}
-        run: pnpm --filter kimi-code run typecheck
-      - name: Typecheck vis-server
-        if: ${{ !cancelled() }}
-        run: pnpm --filter @moonshot-ai/vis-server run typecheck
-      - name: Typecheck vis-web
-        if: ${{ !cancelled() }}
-        run: pnpm --filter @moonshot-ai/vis-web run typecheck

@@ -7,11 +7,9 @@ description: Preview Chinese CLI release notes from the version blocks in an ope
 
 Preview the user-facing **Chinese** changelogs of an open release PR **before** it is merged. Read-only: this skill writes no files and commits nothing.
 
-A release PR (created by `scripts/version-release.mjs` on a `release/*` branch) can bump several products at once — the CLI and the VS Code extension — and pre-generates each bumped product's `CHANGELOG.md`. This skill renders a Chinese preview for the CLI:
+A release PR (created by `scripts/version-release.mjs` on a `release/*` branch) pre-generates the `CHANGELOG.md` of the CLI. This skill renders a Chinese preview for the CLI:
 
 - **CLI** (`apps/kimi-code/CHANGELOG.md`) → the docs-site changelog, using the [CLI curation workflow](../sync-changelog/references/cli.md).
-
-The VS Code extension changelog is English-only (marketplace surface); when present in the diff, mention it but do not render a preview.
 
 Use only the versions added by the release PR. Keep the preview in memory.
 

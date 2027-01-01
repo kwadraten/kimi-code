@@ -9,8 +9,6 @@ const QUESTION = 'What do the notes say?';
 scenario(
   'runs a ! command in the workspace without starting a turn, sends the command and its output to the model with the next message, and keeps them after a restart',
   {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI has a ! shell mode in its input box; ACP and the web UI have no way to run a user command into the conversation.',
     workspace: { 'notes.txt': 'written in the workspace\n' },
   },
   async ({ product, model, workspace }) => {

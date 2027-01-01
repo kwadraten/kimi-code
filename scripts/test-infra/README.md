@@ -13,14 +13,14 @@
 | `node --test scripts/test-infra/*.test.mjs` | 差异选择、缺报、重复、错提交、异常跳过、首跑和重跑 |
 | `node scripts/test-infra/check-catalog.mjs` | 通过 Playwright 列出用例，按常规夜跑矩阵统计适用组合，检查正反例。只做发现，不启动产品 |
 | `node scripts/test-infra/run-drivers.mjs` | 执行驱动证据、记录和动作登记检查，逐个核对项目和文件确实有通过记录 |
-| `pnpm --filter @moonshot-ai/e2e exec playwright test --config=probes/playwright.config.ts` | 用独立构造的 DOM、终端行和 ACP 帧验证五个动作。首次本地运行先执行 `pnpm --filter @moonshot-ai/e2e exec playwright install chromium --only-shell` |
+| `pnpm --filter @moonshot-ai/e2e exec playwright test --config=probes/playwright.config.ts` | 用独立构造的终端行验证驱动的动作 |
 | `pnpm exec vitest run --config scripts/test-infra/fixtures.config.ts` | 双代理日志、假模型额外请求、两种 TUI 渲染模式启动后的进程监听器与图片粘贴预览（Windows 用 Alt+V，其余平台用 Ctrl+V） |
 
-工作流按改动追加已有的模型回放、证据与回放格式检查、真实 PTY 和 Chromium 探测。纯测试变更仍由原 CI 负责运行对应包的测试。维护路径映射时同时更新 `select.test.mjs`。不要把整组产品场景再跑一次。
+工作流按改动追加已有的模型回放、证据与回放格式检查、真实 PTY 探测。纯测试变更仍由原 CI 负责运行对应包的测试。维护路径映射时同时更新 `select.test.mjs`。不要把整组产品场景再跑一次。
 
 ## 五个动作的对照检查
 
-[独立 Playwright 配置](../../tests/e2e/probes/playwright.config.ts) 只发现驱动检查。改动驱动、共享支持代码、轮询工具、基建编排或这五个动作的自测时，在一个现有作业里运行。三平台计划复用 Windows 已安装的 Chromium，单平台计划在 Linux 安装无头浏览器。单改普通场景或报表不额外下载浏览器。
+[独立 Playwright 配置](../../tests/e2e/probes/playwright.config.ts) 只发现驱动检查。改动驱动、共享支持代码、轮询工具、基建编排或这五个动作的自测时，在一个现有作业里运行。
 
 - `expectSessions` 区分还没读到、读到了空列表和列表内容不符。真实等待预算不变。只有最后一次读到了列表且内容不符，才能满足检查列表不符的负例。
 - `expectTool` 走场景的参数检查入口，再用原始终端行和页面卡片核对输出、路径和状态。
@@ -47,7 +47,7 @@ Windows 等 Linux 各端都结束后才开始。Linux 有一个作业失败或�
 
 正式 PR 在原选测步骤后预览 Linux 候选。原步骤继续按标签和分页文件清单决定是否跑全套。预览只读本次合并提交与第一父提交的差异，核对检出 SHA 和第二父提交，删除和重命名前的路径也计入。检出失败、提交不符或缺少选测结论时显示证据不足。预览不分配新 runner，不触发构建、场景或测试基建检查。
 
-[候选规则](../e2e-targets.mjs)只配对项目和场景。目标命令对应 TUI regular 的目标续跑，编辑器补全对应 TUI DOM 的文件提及。子代理模型设置在终端和图形界面走不同的控件，改配置命令看 TUI regular，改设置组件看 Web，两处都改就分别列出。新增或调整规则时，用 `node --test scripts/checks/e2e-targets.test.mjs` 和目录检查核对每个组合。
+[候选规则](../e2e-targets.mjs)只配对项目和场景。目标命令对应 TUI regular 的目标续跑，编辑器补全对应 TUI DOM 的文件提及。改配置命令时看 TUI regular 的子代理模型设置。新增或调整规则时，用 `node --test scripts/checks/e2e-targets.test.mjs` 和目录检查核对每个组合。
 
 在选测作业日志中搜索 `E2E_TARGETS_V1`，按运行号、尝试号、PR head 和实际检出区分记录。`candidate` 仅表示命中，实跑 0 项。`suite` 表示原套件已选中，是否执行仍需按同次目录和分片报告核实。`none` 表示没有命中产品路径。`unknown`、取消或缺记录都不能计为未命中或通过。不要把不同尝试的报告拼在一起。
 
@@ -57,14 +57,14 @@ Windows 等 Linux 各端都结束后才开始。Linux 有一个作业失败或�
 
 | 输入 | 作用 |
 |---|---|
-| `surface` | 只跑一个端：`tui`、`acp` 或 `web` |
+| `surface` | 只跑一个入口：`tui` 或 `print` |
 | `system` | `linux`、`windows` 或 `both`。选 `both` 时 Linux 全部通过才跑 Windows |
 | `cases` | 只跑这些用例文件，用空格隔开。写错路径会在构建前报错。驱动自测也可以点名 |
 | `full` | 加上驱动自测。没有用 `surface` 或 `cases` 缩小范围时，再加随机探索和性能 |
 
 ```bash
-gh workflow run e2e.yml --ref <分支> -f surface=web -f cases=scenarios/turn/stop-running-command.spec.ts
-gh workflow run e2e.yml --ref <分支> -f surface=web -f system=windows
+gh workflow run e2e.yml --ref <分支> -f surface=tui -f cases=scenarios/turn/stop-running-command.spec.ts
+gh workflow run e2e.yml --ref <分支> -f surface=tui -f system=windows
 gh workflow run e2e.yml --ref <分支> -f system=both -f full=true
 ```
 
@@ -77,7 +77,7 @@ PR 改了 `tests/e2e`、testkit 或 `e2e.yml` 时跑常规用例，下面两类�
 - 套件的 README、`AGENTS.md`、功能地图和缓存目录不算改动，没有用例依赖它们，由必过的 `pnpm lint` 检查。只改这些的 PR 不跑 E2E。
 - 套件里只改了 `scenarios/` 的 PR 不跑自测，因为自测不引用场景。PR 要连自测一起跑就加 `e2e` 标签。带 `e2e`、`e2e-macos` 或 `e2e-recordings` 标签的 PR 跑全部。
 - 北京时间 04:07 夜跑和勾选 `notify` 的手动运行跑全量（含自测）。13:35 和 18:35 两档白天定时只跑 Linux 用户场景和底层驱动检查，不跑自测、Windows、macOS 和夜间额外检查。白天档起跑前会查本工作流最近一次已完成且未取消、未跳过的运行，若它的 `head_sha` 已是当前 main HEAD 就跳过，查不到历史时照常跑。
-- `gate` 作业的 `self_tests` 输出决定范围，套件通过 `E2E_SCENARIOS_ONLY` 去掉自测，Linux 的 Web 同时减少分片，Windows 分片不变。`gate` 的 `nightly`、`daytime` 输出区分夜跑（含勾选 `notify` 的手动运行）和白天定时，各作业的触发条件统一读这些输出。`extras` 只管随机探索、性能和交互性能。
+- `gate` 作业的 `self_tests` 输出决定范围，套件通过 `E2E_SCENARIOS_ONLY` 去掉自测，分片不变。`gate` 的 `nightly`、`daytime` 输出区分夜跑（含勾选 `notify` 的手动运行）和白天定时，各作业的触发条件统一读这些输出。`extras` 只管随机探索和性能。
 - 白天档并发组按运行号独立，`cancel-in-progress` 为 `false`，不会被新提交或其他事件取消。Linux 作业或构建有失败、超时或取消时，`notify` 作业的白天步骤发「白天定时 E2E」飞书卡，全绿不发。飞书卡只写失败作业数、Linux 失败用例与错误数和运行链接，完整失败列表写入运行页的 Summary。白天步骤不写 `nightly-record` 或 `nightly-scorecard`，夜跑的历史对照和「上次通过以来的提交」也只取 04:07 夜跑（`isNightlyRun` 按 UTC 20:07 附近的起始时间识别）。
 - `main-status.yml` 只看 main 上的 CI 推送运行。E2E 的自动重跑和恢复告警不再挂在 `main-status` 上，改由定时档自己的 `notify` 作业报告失败，需要复跑时在运行页手动重跑或手动触发 `workflow_dispatch`。
 - 回看历史推送记录的脚本（`push-budget.mjs` 等）用 `ranSelfTests` 识别范围，依据是 `gate` 里那一步的名字。改名时两处一起改，`pr-execution.test.mjs` 会核对。
@@ -100,13 +100,12 @@ Summary 失败详情的 E2E 部分先写测试工具，再写用户场景。结�
 - 原计时 `e2e.send.first_request` 保留原义。只在场景及收尾检查成功、分发下一次非观察动作之前收到主请求时写入。直接首问另计，限启动后第一项动作就是主客户端的 `send`。两列有交集，不能相加。P95 取升序第 ⌈0.95n⌉ 项。20 秒是复核历史长等待的筛选值，与 Windows 上部分等待上限相当。更短的等待同样进入分位数和最长值。
 - 直接首问按假模型的第一条请求核对通道、位置和完整用户文字。批准、拒绝和回答会先等界面出现，允许在这些步骤开始之后才收件。切客户端、另发一条等可能混淆归属的操作会截止观察，诊断和清理期间的晚到记录不回填。未分发、未收到、无法关联、发送未完成和缺记录分别列出。已收件的失败用例也保留时刻。场景配置的终端、会话加载、服务消息间隔和 MCP 启动等待另作提示。
 - 在 `nightly-scorecard/scorecard.json` 看 `directSends.long` 的长例清单，在 `nightly-record/night.json` 和相应 `e2e-records-*` 的逐例 JSON 看 `firstSend`。`null` 表示不属于直接首问，老版本或取证不完整的记录可能没有此字段。各时刻使用驱动的单调时钟，自发送动作分发起算，单位 ms。`returnedMs` 是驱动完成发送步骤，`receivedMs` 是模型收件，它们可能先后颠倒。`replyStartedMs` 记录模型开始回复，不能由此断定用户已读到正文。
-- Web 还会记录输入完成、驱动请求回车、检查到本人消息，以及创建、配置和提交请求的发送与响应头。不同阶段会重叠，响应头不证明请求已被接受。只读浏览器原有的事件，不发请求、不等待网络事件、不保存正文、标识或 URL。遇到调度异常要检查同一时段的机器负载。在隔离 runner 上固定构建、工作量与顺序做对照后，再判断是不是版本变慢。
 
 ### 额外重复和覆盖率抽样
 
 入口作业一次性确定 UTC 日期，跨午夜排队的各作业共用这一天。三次重复按相对路径的 SHA-256 前四字节取模分到七天，新增文件不影响旧文件。重命名会改变所属组。每个入选场景在适用的 Linux 项目上仍跑三次。记分卡按项目、文件、标题和重复序号核实每一次执行。旧目录没有额外重复计划时，沿用原有统计，不推断完整性。停跑的日期不会自动补跑。
 
-E2E 覆盖率仍使用 V8。默认 TUI、ACP、Web 的全量批次不变。Kitty、regular、DOM 和 ACP bare 各取两个原生二十分片，间隔十片，连续十个 UTC 日遍历全部片号。用例增删会改变原生分片内的成员，不能把片号遍历当成逐条执行证明。TUI DOM 增加两批，不增 runner。
+E2E 覆盖率仍使用 V8。默认 TUI 跑全量批次。Kitty、regular 和 DOM 各取两个原生二十分片，间隔十片，连续十个 UTC 日遍历全部片号。用例增删会改变原生分片内的成员，不能把片号遍历当成逐条执行证明。TUI DOM 增加两批，不增 runner。
 
 本地用 `day=$(( $(date -u +%s) / 86400 ))` 计算当日编号。运行 `node scripts/e2e-nightly-sample.mjs repeat "$day"` 查看传给 Playwright 的文件过滤表达式，`node scripts/e2e-nightly-sample.mjs coverage "$day"` 查看变体片号。重现历史选择时取运行目录的 `repeat.day`。
 
@@ -119,8 +118,6 @@ E2E 覆盖率仍使用 V8。默认 TUI、ACP、Web 的全量批次不变。Kitty
 Vitest 插桩命令失败后先上传首跑报告，再在同一环境只复跑失败文件，关闭插桩，保留原时限。跨项目重名用例只有副本数相同且全部通过或全部失败时才归类。复跑缺报、提交不一致、计数异常或对照命令失败时会标明。对照不回写首跑，也不改变常规单测结论。不能凭对照通过推断产品没有性能问题。
 
 pi-tui 使用 `node --test`，没有同机复跑。记分卡的 `unit.coverage.pi_tui.*` 分开记录命令是否失败和计数是否完整。只统计有结果的叶子用例，排除跳过、待办和父级汇总。若报告缺失、命令状态与结果矛盾、没有有效用例、执行中断或父级自身报错，保留命令状态，提示证据不足，不填用例数。查失败用例时先看覆盖率作业摘要和 Node 步骤日志。
-
-Web 驱动保留登录所需的真实值，仅在输出诊断时移除。错误文本、附件和保留的 trace 共用本次会话的凭据集合，覆盖重启。用独立 Chromium 输入检查标记在原始 trace 中存在，发布前消失。历史附件不受影响。
 
 常规单测另按消费者与缺失依赖汇总容器告警，用 Vitest 的任务标识关联测试文件，找不到归属时仍保留总数。原始 stderr 保留在作业日志里。排查时区分未注册的真实依赖和测试有意省略的可选服务。比较修改前后计数时应使用相同文件和项目，不要用空对象填充未知依赖。仅凭一条容器告警无法判断产品行为。
 
@@ -230,11 +227,11 @@ node scripts/test-infra/shard-progress.mjs "$dir/job.log" "$dir/catalog.json" "$
 - 用本次目录中的普通推送时限作参考，取作业时限和 `E2E_SUITE_MINUTES` 中较短的一个，成功作业达到 90% 就计入「接近时限」。时限变动时，旧作业也用新时限对照。测试到了整体时限记为失败，不算中断。失败、中断、缺数据分别列出，不进入耗时分位数。中断列链接到最近一次取消或超时，需查最后执行的步骤才能判断原因。
 - 只读取当前工作流支持的时限表达式和固定整数。变更作业名、矩阵或时限分支时，运行 `node --test scripts/test-infra/push-budget.test.mjs` 和 `node scripts/test-infra/check-catalog.mjs` 核对。历史作业名变更后不猜测对应关系。
 
-未要求录屏的 PR 在 ACP 测试步骤内启用 [Node 模块编译缓存](https://nodejs.org/docs/latest-v24.x/api/module.html#module-compile-cache)。目录位于运行器临时目录，按运行号和尝试隔离，不上传和跨作业恢复。每条场景照常创建产品进程、用户目录和工作区。比较启动时间时应分别看使用缓存的普通作业和未启用缓存的夜跑。覆盖率、性能基线和手动运行均不启用这项优化。
+未要求录屏的 PR 在 print 测试步骤内启用 [Node 模块编译缓存](https://nodejs.org/docs/latest-v24.x/api/module.html#module-compile-cache)。目录位于运行器临时目录，按运行号和尝试隔离，不上传和跨作业恢复。每条场景照常创建产品进程、用户目录和工作区。比较启动时间时应分别看使用缓存的普通作业和未启用缓存的夜跑。覆盖率、性能基线和手动运行均不启用这项优化。
 
 ## Linux 夜跑的 E2E 代码覆盖率
 
-插桩按原生分片分批跑，普通 E2E 的首轮判定、失败复跑和额外抽样单独统计。每次归并后，除末批以外，把累计的 `lines.json` 保存到 `e2e-code-coverage-lines-<job>-checkpoint-<run>-<attempt>-<completed>-of-<total>`。快照上传失败会告警，后续批次继续。末批仍按原名上传完整文件，上传失败会让作业失败。当前最长计划为 ACP 的 18 批。调整矩阵时同步检查工作流里的批次数上限。
+插桩按原生分片分批跑，普通 E2E 的首轮判定、失败复跑和额外抽样单独统计。每次归并后，除末批以外，把累计的 `lines.json` 保存到 `e2e-code-coverage-lines-<job>-checkpoint-<run>-<attempt>-<completed>-of-<total>`。快照上传失败会告警，后续批次继续。末批仍按原名上传完整文件，上传失败会让作业失败。当前最长计划为 TUI 3/3 的 9 批。调整矩阵时同步检查工作流里的批次数上限。
 
 汇总时每个作业只取一份。完整文件优先，缺失时按批次序号倒序查找可用的快照。核对工作流运行号、提交、作业名、该作业最近的尝试号和批次位置。只重跑部分作业时从 Actions 分页读取各作业的尝试号，未重跑的作业仍有效。GitHub 会把沿用的作业复制到新尝试，为它分配新的作业 ID，但保留原来的开始和结束时间。按作业名和这两个时间去重，同一次执行取最早出现的尝试号，再选该作业最新的一次执行。查询失败则告警，只接收本次尝试的数据。离线复算带进度的归档时，设置对应的 `GITHUB_RUN_ID`、`GITHUB_RUN_ATTEMPT` 和 `GITHUB_SHA`。选择性重跑时还要提供 `COVERAGE_PRODUCERS`，内容为作业列表的 JSON 数组，每项含 `name`、`run_attempt`、`started_at` 和 `completed_at`。旧版完整文件仍可读取。
 

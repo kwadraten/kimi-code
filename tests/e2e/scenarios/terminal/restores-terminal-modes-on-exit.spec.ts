@@ -5,8 +5,6 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'gives the shell its terminal back in normal mode after the user exits',
   {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI runs inside the user’s own shell and changes its terminal modes.',
     windowsConsole: true,
   },
   async ({ product, model }) => {

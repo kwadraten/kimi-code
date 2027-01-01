@@ -18,7 +18,7 @@ TOML 字段名一律用下划线（snake_case），如 `default_model`、`max_co
 
 ### 某一段写错时
 
-某一段校验不通过时（例如 `[permission]` 下的 `rules` 写成了字符串，而不是规则列表），Kimi Code 会忽略这一段现在写的内容，照常运行。这时生效的是哪套值，取决于这一段是什么时候写错的：启动时就已经写错的，这一段用默认值；运行中把原本合法的一段改错的，继续沿用这一段上一次合法的内容，直到你改好文件。重启之后，仍然写错的段会改用默认值。同时给出一条警告，写明是哪一段、哪个键出错，例如 `Ignored invalid config section [permission]: rules[0]: Invalid input: expected object, received string`。终端界面在启动时、以及运行中把文件改错时，把警告显示在对话里；Web 界面显示一条提示，直到你手动关掉；使用 `kimi acp` 时，编辑器在每个会话里显示。
+某一段校验不通过时（例如 `[permission]` 下的 `rules` 写成了字符串，而不是规则列表），Kimi Code 会忽略这一段现在写的内容，照常运行。这时生效的是哪套值，取决于这一段是什么时候写错的：启动时就已经写错的，这一段用默认值；运行中把原本合法的一段改错的，继续沿用这一段上一次合法的内容，直到你改好文件。重启之后，仍然写错的段会改用默认值。同时给出一条警告，写明是哪一段、哪个键出错，例如 `Ignored invalid config section [permission]: rules[0]: Invalid input: expected object, received string`。终端界面在启动时、以及运行中把文件改错时，把警告显示在对话里。
 
 ## 完整示例
 
@@ -134,7 +134,7 @@ timeout = 5
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `type` | `string` | 是 | 供应商类型：`kimi`、`anthropic`、`openai`、`openai_responses`、`bedrock`、`google-genai`、`vertexai` |
-| `display_name` | `string` | 否 | 在 Web、TUI 和 VS Code 中显示的名称，未设时显示 key。在 Web 设置里给供应商改名只会修改它，key 和模型别名保持不变 |
+| `display_name` | `string` | 否 | 在 TUI 中显示的名称，未设时显示 key |
 | `api_key` | `string` | 否 | API 密钥，明文写在配置文件里 |
 | `api_key_env` | `string` | 否 | 指定一个 shell 环境变量名，从该变量读取 API 密钥，密钥不写入配置文件；每次请求时读取。与 `api_key`、`oauth` 互斥；变量未设置或为空时请求报错并指明变量名 |
 | `base_url` | `string` | 否 | API 基础 URL |
@@ -421,7 +421,7 @@ Anthropic 官方 SDK 会拒绝预计生成时间超过 10 分钟的非流式请�
 | `effort` | `string` | — | 复核请求的思考强度，必须是复核模型支持的档位，否则报配置错误 |
 | `timeout_ms` | `integer` | `30000` | 复核截止时间（毫秒），范围 `1000` 到 `120000` |
 
-未命中显式权限规则时，[受信的只读 MCP 工具](../customization/mcp.md#信任工具的只读声明)会跳过模型复核。内置浏览器查询设备预设、浏览器和标签页状态，以及获取页面文本、元素和截图时也会跳过复核。导航、点击、输入、上传、查询浏览历史和下载记录仍会复核。
+未命中显式权限规则时，[受信的只读 MCP 工具](../customization/mcp.md#信任工具的只读声明)会跳过模型复核。
 
 只复核 `Bash` 和 MCP 工具调用中、未被显式规则放行且静态分析无法确认安全的调用（包括未命中规则的危险命令和普通写命令）；`Edit`、`Write` 等其他内置工具不参与复核，沿用当前权限模式的静态结果。你配置的 `allow` 规则、本会话已批准的调用、组织受管策略（managed policy）中的 `allow` 规则，以及静态可确认只读的 `Bash` 命令会直接放行，不再触发内置护栏或复核。组织受管策略中的 `ask` 规则始终直接请你确认，不交给复核模型；你显式配置的 `ask` 规则在“Ask When Needed”模式下同样直接请你确认（即使命中危险命令），在“Never Ask”模式下则交给复核模型审查。复核结果为 `allow` 时直接执行；为 `deny` 时在“Ask When Needed”和“Never Ask”模式下均直接拒绝执行并返回错误，交由主 Agent 继续处理；为 `escalate`（用户指令范围有歧义或动作影响难以单凭上下文定性）、配置或鉴权错误，或复核模型被[受管策略](./managed-policy.md)禁止时，“Ask When Needed”模式转人工确认，“Never Ask”模式不执行工具并返回错误，引导主 Agent 优先改用更收敛的安全做法或在回复中向你确认。如果复核超时，Kimi Code 会静默回退到各模式原有的审批规则（例如 `kimi -p` 按原有规则直接放行）；如果因限流、服务异常、返回格式非法或请求超出模型窗口而暂时不可用，则会提示警告并回退到各模式原有的审批规则。
 
@@ -437,11 +437,11 @@ timeout_ms = 30000
 
 ## `prompt_prediction`
 
-`prompt_prediction` 控制主 Agent 正常完成回合后的下一条提示词预测（显示为空输入框的占位建议），仅在 TUI 和 Web UI 中默认开启。通过 ACP（`kimi acp`）或在 VS Code 扩展中使用时，由于客户端尚未展示预测建议，默认不发起预测；如需开启，可显式设置 `enabled = true`。TUI 中按 `Tab` 或 `→` 填入建议；Web UI 也可以在 **设置 > 智能体与会话 > 输入框** 中开关（对应同一个配置项，修改后立即生效）。非交互模式（`kimi -p`）、已取消、失败或阻塞的回合不会生成预测。
+`prompt_prediction` 控制主 Agent 正常完成回合后的下一条提示词预测（显示为空输入框的占位建议），在 TUI 中默认开启，按 `Tab` 或 `→` 填入建议。非交互模式（`kimi -p`）、已取消、失败或阻塞的回合不会生成预测。
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `enabled` | `boolean` | `true`（ACP 与 VS Code 下未显式配置时为 `false`） | 是否在回合结束且会话空闲时预测下一条提示词；设为 `false` 关闭 |
+| `enabled` | `boolean` | `true` | 是否在回合结束且会话空闲时预测下一条提示词；设为 `false` 关闭 |
 
 ```toml
 [prompt_prediction]
@@ -653,12 +653,9 @@ require_trust = false
 
 ## `experimental`
 
-`experimental` 存放 Beta 与实验性功能的持久化开关，按宿主档案拆分：
+`experimental` 存放 Beta 与实验性功能的持久化开关，按宿主档案拆分。`kimi` 读取 `[experimental.cli]`，忽略属于官方 Kimi Code 桌面端的 `[experimental.desktop]`。
 
-- `[experimental.cli]` — 由 CLI 终端（`kimi`）、`kimi web` 和 `kimi rc` 共享。
-- `[experimental.desktop]` — 官方 Kimi Code 桌面端使用同一份 `config.toml` 时读取。本仓库不构建桌面端，`kimi` 和 `kimi web` 会忽略这张表。
-
-在任一子表中，`beta = true` 会启用该档案下的全部 `Beta` 阶段功能，且不会覆盖子功能的单项配置；`Experimental`（实验性）阶段功能需逐项单独开启。
+`beta = true` 会启用全部 `Beta` 阶段功能，且不会覆盖子功能的单项配置；`Experimental`（实验性）阶段功能需逐项单独开启。
 
 ```toml
 [experimental.cli]

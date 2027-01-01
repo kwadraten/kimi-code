@@ -1,13 +1,12 @@
 import { bash, say } from '@moonshot-ai/testkit/model';
 
-import { busyTerminal, expect, selfTest, TERMINAL_AND_WEB } from '../support/scenario';
+import { busyTerminal, expect, selfTest } from '../support/scenario';
 
 const REPLYING = 'is running a turn right now';
 
 selfTest('takeOver', {
   positive: {
     'sends the message once the other terminal is idle and hands the session over': {
-      ...TERMINAL_AND_WEB,
       run: async (context) => {
         const { product, model, idleSessionsReleased } = context;
         const terminal = await busyTerminal(context);
@@ -24,7 +23,6 @@ selfTest('takeOver', {
       },
     },
     'reads why the other terminal refuses, and finds the message back in the input': {
-      ...TERMINAL_AND_WEB,
       run: async (context) => {
         const { product, model } = context;
         const terminal = await busyTerminal(context);
@@ -46,7 +44,6 @@ selfTest('takeOver', {
       },
     },
     'fails when the other terminal refuses although the scenario expects the session': {
-      ...TERMINAL_AND_WEB,
       run: async (context) => {
         const { product, model } = context;
         const terminal = await busyTerminal(context);
@@ -58,7 +55,6 @@ selfTest('takeOver', {
       },
     },
     'fails when the refusal names another reason': {
-      ...TERMINAL_AND_WEB,
       run: async (context) => {
         const { product, model } = context;
         const terminal = await busyTerminal(context);
@@ -70,7 +66,6 @@ selfTest('takeOver', {
       },
     },
     'fails when the other terminal hands over without asking about the command the scenario names': {
-      ...TERMINAL_AND_WEB,
       run: async (context) => {
         const { product, model, idleSessionsReleased } = context;
         const terminal = await busyTerminal(context);
@@ -86,7 +81,6 @@ selfTest('takeOver', {
       },
     },
     'fails when the product lists another command than the scenario names': {
-      ...TERMINAL_AND_WEB,
       run: async ({ product, model, workspace, secondTerminal, idleSessionsReleased }) => {
         model.script(
           say('Ready.'),

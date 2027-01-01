@@ -63,7 +63,7 @@ selfTest('send', {
   },
   negative: {
     'refuses to type over a prompt already in the input': selfTestCase(
-      { except: { acp: "An editor keeps its own input, so an ACP prompt never lands on top of the user's text." } },
+      {},
       async ({ product, model }) => {
         model.script(say('Answered.'));
         await product.send('The prompt that undo brings back.');
@@ -90,8 +90,6 @@ selfTest('send', {
     },
     'keeps a follow-up busy when its reply quotes the preceding hook refusal': selfTestCase(
       {
-        onlyOn: ['tui'],
-        reason: 'The terminal shows hook outcomes in the transcript alongside assistant replies.',
         config: {
           hooks: [{
             event: 'UserPromptSubmit',

@@ -5,7 +5,7 @@ import { expect, selfTest, type ScenarioContext, type WorktreeCheckout } from '.
 const CONTENT = 'Keep this work.\n';
 const ASK_BEFORE_WRITING = { extra: { permission: { ask: [{ pattern: 'Write' }] } } };
 
-async function createDirtyWorktree({ product, model, workspace }: ScenarioContext<'tui' | 'web'>): Promise<WorktreeCheckout> {
+async function createDirtyWorktree({ product, model, workspace }: ScenarioContext<'tui'>): Promise<WorktreeCheckout> {
   model.script(say('The source answer.'), write({ path: 'notes.md', content: CONTENT }), say('Saved the notes.'));
   await product.send('Ask in the source checkout.');
   await product.waitIdle();

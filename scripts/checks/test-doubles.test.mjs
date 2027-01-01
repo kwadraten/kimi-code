@@ -31,12 +31,12 @@ await test('countLegacyDoubles counts each legacy double per file', () => {
   const counts = countLegacyDoubles([
     { file: 'packages/klient/test/e2e/matrix.test.ts', text: "object: 'chat.completion.chunk'" },
     { file: 'packages/core/test/llm/openai/fixtures/transport/stream-text.ts', text: "object: 'chat.completion.chunk'" },
-    { file: 'packages/acp-server/test/helper.ts', text: "import { x } from '../../agent-core-v2/test/harness/agent';" },
+    { file: 'packages/node-sdk/test/helper.ts', text: "import { x } from '../../agent-core-v2/test/harness/agent';" },
     { file: 'packages/agent-core-v2/test/other.test.ts', text: "import { x } from '../harness/agent-core-v2/test/harness';" },
   ]);
   assert.deepEqual(counts, {
     'inline-openai-stream': { 'packages/klient/test/e2e/matrix.test.ts': 1 },
-    'engine-harness-import': { 'packages/acp-server/test/helper.ts': 1 },
+    'engine-harness-import': { 'packages/node-sdk/test/helper.ts': 1 },
   });
 });
 
@@ -100,7 +100,7 @@ await test('a hand-written Remote Control relay counts everywhere except the tun
     { file: 'packages/kap-server/test/remoteControl.test.ts', text: relay },
     { file: 'packages/remote-control/test/remote-control.test.ts', text: relay },
     {
-      file: 'apps/desktop/tests/main/remote-control.test.ts',
+      file: 'apps/kimi-code/test/utils/remote-control.test.ts',
       text: "const relay = await startRemoteControlRelay();\nexpect(relay.requests().map((r) => r.pathname)).toEqual(['/auth/exchange']);\nexpect(r.cookie).toBe('rc_session=session-1');",
     },
     {
@@ -136,7 +136,7 @@ await test('a hand-built MCP server counts in every test, while spying on the SD
       text: 'const http = new StreamableHTTPServerTransport({});\nconst sse = new SSEServerTransport(path, res);',
     },
     {
-      file: 'apps/desktop/tests/main/browser/browser-mcp.test.ts',
+      file: 'apps/kimi-code/test/utils/browser/browser-mcp.test.ts',
       text: "vi.spyOn(StreamableHTTPServerTransport.prototype, 'handleRequest');",
     },
   ]);
@@ -212,9 +212,6 @@ await test('retired runners, their helpers and frozen allowances cannot return',
     'packages/server-e2e/package.json',
     'packages/klient/test/e2e/harness/client.ts',
     'apps/kimi-code/test/e2e/new.test.ts',
-    'apps/desktop/e2e/one.spec.ts',
-    'apps/desktop/test/e2e/support.ts',
-    'apps/desktop/scripts/e2e-lint-plugin.mjs',
     'packages/agent-core-v2/test/harness/scripted-generate.ts',
     'packages/klient/test/legacy-server-settings.test.ts',
     '.github/workflows/desktop-e2e.yml',
@@ -236,14 +233,13 @@ await test('moving a retired client, startup flag or model outside its old direc
     ['.github/workflows/ci.yml', 'run: pnpm vitest run packages/klient/test/e2e/legacy/client.test.ts', 'test/e2e/legacy'],
     ['packages/agent-core-v2/test/harness/agent.ts', 'this.scriptedGenerate.mockNextProviderResponse(input)', 'mockNextProviderResponse'],
     ['packages/agent-core-v2/test/agent/turn.test.ts', 'agent.mockNextResponse(step)', 'mockNextResponse'],
-    ['apps/desktop/package.json', '{"scripts":{"e2e":"node e2e/run.mjs"}}', 'e2e/run.mjs'],
-    ['apps/desktop/tests/main/model.test.ts', 'const model = await startStubModel()', 'startStubModel'],
+    ['apps/kimi-code/test/utils/model.test.ts', 'const model = await startStubModel()', 'startStubModel'],
   ]) assert.equal(retiredTestReference(file, text), match, file);
   for (const [file, text] of [
     ['apps/kimi-code/test/cli/live-harness-turn.ts', 'process.env.KIMI_E2E_MODEL ?? process.env.KIMI_E2E_PROMPT'],
     ['tests/scenarios/run-v1.mjs', 'const target = env.KIMI_SERVER_URL'],
     ['packages/agent-core-v2/test/agent/turn.test.ts', 'model.script(say("hi"))'],
-    ['apps/desktop/tests/main/model.test.ts', 'const stubModelService = vi.fn()'],
+    ['apps/kimi-code/test/utils/model.test.ts', 'const stubModelService = vi.fn()'],
     ['.github/workflows/e2e.yml', 'run: pnpm exec playwright test tests/e2e/scenarios'],
     ['packages/klient/src/other.ts', 'class DaemonClient {}'],
   ]) assert.equal(retiredTestReference(file, text), undefined, file);
@@ -257,7 +253,7 @@ await test('unified service rules cover helpers, examples and harnesses outside 
     'tests/support/oauth.py',
     'packages/example/src/client.integration.ts',
     'apps/demo/src/__mocks__/auth.ts',
-    'apps/desktop/fixtures/mcp.cjs',
+    'apps/kimi-code/fixtures/mcp.cjs',
   ]) {
     assert.ok(isCheckedFile(file), file);
     assert.equal(countLegacyDoubles([{ file, text: "res.end('chat.completion.chunk')" }])['inline-openai-stream'][file], 1);

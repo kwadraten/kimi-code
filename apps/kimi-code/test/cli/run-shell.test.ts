@@ -526,30 +526,6 @@ describe('runShell', () => {
       expect(exit).toHaveBeenCalledExactlyOnceWith(0);
     });
 
-    it('leaves the exit code and process lifetime to the foreground task', async () => {
-      await runShell(minimalCliOptions, '1.2.3-test');
-      const [tui] = mocks.kimiTuiConstructor.mock.calls[0]! as [{
-        onExit: () => Promise<void>;
-        exitForegroundTask: (code: number) => Promise<void>;
-      }];
-      const exit = mockProcessExit();
-      const task = vi.fn(async (_code: number) => {});
-      tui.exitForegroundTask = task;
-      process.exitCode = 7;
-      vi.useFakeTimers();
-      const stdout = captureProcessWrite('stdout');
-      try {
-        await tui.onExit();
-        await vi.advanceTimersByTimeAsync(CLI_SHUTDOWN_TIMEOUT_MS + HEADLESS_FORCE_EXIT_GRACE_MS);
-        expect(task).toHaveBeenCalledExactlyOnceWith(0);
-        expect(process.exitCode).toBe(7);
-        expect(exit).not.toHaveBeenCalled();
-      } finally {
-        exit.mockRestore();
-        stdout.restore();
-      }
-    });
-
     it('still forces a requested interrupt to exit immediately with 130', async () => {
       await runShell(minimalCliOptions, '1.2.3-test');
       const [tui] = mocks.kimiTuiConstructor.mock.calls[0]! as [{ onExit: (code: number) => Promise<void> }];
@@ -1408,54 +1384,6 @@ describe('runShell', () => {
 
       expect(stdout.text()).toBe(' Bye!\n');
       expect(stderr.text()).toBe('');
-    } finally {
-      exitSpy.mockRestore();
-      stdout.restore();
-      stderr.restore();
-    }
-  });
-
-  it('prints the opened web URL from the TUI exit handler when set', async () => {
-    mocks.loadTuiConfig.mockResolvedValue({
-      theme: 'dark',
-      editorCommand: null,
-      notifications: { enabled: true, condition: 'unfocused' },
-    });
-    mocks.tuiStart.mockResolvedValue(undefined);
-    mocks.tuiGetCurrentSessionId.mockReturnValue('ses-1');
-    mocks.tuiHasSessionContent.mockReturnValue(true);
-
-    const stdout = captureProcessWrite('stdout');
-    const stderr = captureProcessWrite('stderr');
-    const exitSpy = mockProcessExit();
-
-    try {
-      await runShell(
-        {
-          session: undefined,
-          continue: false,
-          yolo: false,
-          auto: false,
-          plan: false,
-          model: undefined,
-          outputFormat: undefined,
-          prompt: undefined,
-          skillsDirs: [],
-          agent: undefined,
-          agentFiles: [],
-          environment: undefined,
-        },
-        '1.2.3-test',
-      );
-      const [tui] = mocks.kimiTuiConstructor.mock.calls[0]!;
-      const openedUrl = 'http://127.0.0.1:58627/sessions/ses-1#token=tok-1';
-      (tui as { exitOpenUrl?: string }).exitOpenUrl = openedUrl;
-
-      await expectSuccessfulExit((tui as { onExit: () => Promise<void> }).onExit, exitSpy);
-
-      expect(stderr.text()).toContain(' To resume this session: kimi -r ses-1');
-      expect(stderr.text()).toContain('open ');
-      expect(stderr.text()).toContain(openedUrl);
     } finally {
       exitSpy.mockRestore();
       stdout.restore();

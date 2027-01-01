@@ -4,7 +4,7 @@
 
 - 新增页面时，在 `docs/.vitepress/config.ts` 里为两种语言都加上侧边栏入口，否则读者从导航里找不到它。
 - 改 H1、导航标签或页面路径时，同时改两种语言、`config.ts` 的侧边栏和跳转，并搜索仓库里的旧路径。
-- 外部 agent 接入 Kimi Code 的中英文用户指南放在 `docs/{en,zh}/customization/other-agents.md`。`skills/use-kimi-code/SKILL.md` 是跨版本的公开技能，构建时复制到 `/skills/use-kimi-code.md`。`packages/kap-server/docs/kap.md` 是与运行版本匹配的 KAP 协议指南，由服务通过 `GET /api/v1/kap.md` 提供。公开技能里不要写具体端点的载荷，让 agent 从运行中的服务读取 API 用法（`GET /api/v1/kap.md`）和字段定义（`GET /openapi.json`）。
+- 外部 agent 接入 Kimi Code 的中英文用户指南放在 `docs/{en,zh}/customization/other-agents.md`。`skills/use-kimi-code/SKILL.md` 是跨版本的公开技能，构建时复制到 `/skills/use-kimi-code.md`。
 
 ## 唯一依据
 
@@ -22,11 +22,11 @@
 - flag、命令、参数、文件路径、标识符、字段名和字段值、工具名、键盘快捷键，都用反引号标记。
 - 英文 H2 及以下的标题只大写第一个词、产品名和界面上的模式名，例如 Plan mode。中文标题里的英文词也一样。
 - 中文页的引号统一用“”，界面上的按钮、菜单和选项名也一样。
-- 产品全称是 **Kimi Code CLI** 和 **Kimi Code for VS Code**，不要缩写成“Kimi CLI”。
+- 产品全称是 **Kimi Code CLI**，不要缩写成“Kimi CLI”。
 
 ## 术语
 
-表里有的词按表写。表里没有的词和桌面端界面保持一致，这样读者能在界面上找到文档里说的东西，到 `apps/desktop/src/renderer/i18n/locales/zh` 里查。桌面端自己有两种写法时，用出现多的那个。
+表里有的词按表写。表里没有的词和 TUI 的中文界面保持一致，这样读者能在界面上找到文档里说的东西。
 
 | 中文 | 英文 |
 | --- | --- |

@@ -65,16 +65,12 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
   'image/jpeg': 'jpg',
   'text/plain': 'txt',
   'application/json': 'json',
-  [REPLAY_TYPES.trace]: 'zip',
   [REPLAY_TYPES.cast]: 'cast',
-  [REPLAY_TYPES.wire]: 'jsonl',
-  [REPLAY_TYPES.video]: 'webm',
 };
 const RECORDING_TYPES: ReadonlySet<string> = new Set(Object.values(REPLAY_TYPES));
-const MARKED_TYPES: ReadonlySet<string> = new Set([REPLAY_TYPES.cast, REPLAY_TYPES.wire]);
 const PULL_REF = /^refs\/pull\/(\d+)\//;
 const FRAME = /\.(?:png|txt)$/;
-const RESULT_SOURCE = /^e2e-results-((?:windows-|macos-)?(?:acp|(?:tui|web)(?:-\d+)?|tui-(?:dom|kitty|regular))|webkit|repeat-(?:tui-acp|web))$/;
+const RESULT_SOURCE = /^e2e-results-((?:windows-|macos-)?(?:tui(?:-\d+)?|tui-(?:dom|kitty|regular)|print)|repeat-tui)$/;
 
 function failureSource(record: RunRecord, index: number | undefined): string {
   const { file } = record.case;
@@ -359,7 +355,7 @@ export default class RunRecords {
       const startMs = starts.get(attachment.name)?.shift();
       const stored = isRecording(attachment) ? this.store('recordings', file, bytes) : undefined;
       media.push({ ...file, ...(startMs === undefined ? {} : { startMs }), ...(stored === undefined ? {} : { file: stored }) });
-      if (MARKED_TYPES.has(attachment.contentType)) replays.push({ name: attachment.name, contentType: attachment.contentType, text: bytes.toString('utf8') });
+      if (RECORDING_TYPES.has(attachment.contentType)) replays.push({ name: attachment.name, contentType: attachment.contentType, text: bytes.toString('utf8') });
       if (attachment.name.startsWith(PRODUCT_LOG)) logs.push({ name: attachment.name, sha256: file.sha256, text: bytes.toString('utf8') });
     }
     return { media, replays, logs };

@@ -11,7 +11,7 @@ function pastedAs(lines: readonly string[]): string {
 
 scenario(
   'sends every line of a pasted error and of a longer pasted log, together with the question typed after them',
-  { except: { web: 'The pasted-text scenarios of the conversation folder cover the page.', acp: 'The editor owns its input.' } },
+  {},
   async ({ product, model }) => {
     model.script(say('Remove the lock file.'), say('Every step finished.'), say('You are welcome.'));
 

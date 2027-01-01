@@ -80,8 +80,6 @@ Plugins 也可以在 manifest 中声明 MCP servers，默认启用，详见 [Plu
 
 静态凭证用 `headers` 或 `bearerTokenEnvVar` 传入；需要 OAuth 时，运行 `/mcp-config login <server-name>` 完成浏览器授权。
 
-Agent 调用 MCP 授权工具并获准执行后，仍需在服务商网页确认授权：网页端点击聊天卡片上的“打开授权页”。浏览器未打开或被误关时，再次点击该按钮即可继续，无需重发消息。
-
 ## 工作区信任
 
 项目级 `mcp.json` 可以执行本地命令，因此只在受信任的工作区启用：

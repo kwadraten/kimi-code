@@ -188,7 +188,7 @@ function packAndInstall({ work, global, previous, tarball: source, integrity, ex
     return outcome;
   }
   const smoke = run(process.execPath, [SMOKE, '--entry', entry], { cwd: work, env: tools.env });
-  checks.push({ title: 'installed package passes the bundle smoke (--version, --help, export --help, web --help)', passed: smoke.ok, note: smoke.note });
+  checks.push({ title: 'installed package passes the bundle smoke (--version, --help, export --help)', passed: smoke.ok, note: smoke.note });
   const installedBinCheck = versionCheck('installed bin shim prints the packed version', installedBin(localPrefix, 'local'), ['--version'], version, { cwd: work, env: tools.env });
   checks.push(installedBinCheck);
   if (smoke.ok && (!strict || (installedBinCheck.passed && !inspection.error))) {
@@ -239,7 +239,6 @@ async function main() {
       console.warn(`::warning::CLI README requires Node ${outcome.inspection.node.readmeMinimum} but package.json declares ${outcome.inspection.node.engines}`);
     }
     if (outcome.inspection.error) console.warn('::warning::CLI archive inspection: ' + outcome.inspection.error);
-    if (outcome.inspection.missingIcons?.length) console.warn('::warning::Missing Web icons: ' + outcome.inspection.missingIcons.join(', '));
   }
   const results = resultsOf({ project: 'cli-package', platform: process.platform, artifact, errors, checks: outcome.checks });
   report(results, values.results);

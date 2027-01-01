@@ -8,8 +8,6 @@ const OPTIONS = {
   workspace: { 'screenshot.png': SCREENSHOT },
   windowsClipboard: 'screenshot.png',
   provider: { capabilities: ['image_in'] },
-  onlyOn: ['tui'],
-  reason: 'Only the terminal UI pastes an image from the clipboard while a turn runs.',
 } as const;
 
 function pictures(request: ModelRequest | undefined): number {

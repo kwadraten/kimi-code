@@ -245,7 +245,7 @@ MCP 来源优先级从低到高如下（同名 server 由高优先级来源接�
 | `project-root` | `20` | 仓库根目录 `.mcp.json` |
 | `workspace` | `30` | 项目 `.kimi-code/mcp.json` |
 | `runtime` | `50` | 运行时动态添加的 server |
-| `caller` | `100` | 调用方（如 SDK / ACP 宿主）传入的 server |
+| `caller` | `100` | 调用方（如 SDK 宿主）传入的 server |
 | **`managed-plugin`** | **`150`** | **受管插件 `plugins/<dir>/` 声明的 MCP server，不可被禁用或覆盖** |
 | **`managed`** | **`200`** | **受管根目录 `mcp.json`，不可被禁用、覆盖或删除** |
 

@@ -9,8 +9,6 @@ export const CLI_MSH_PLATFORM = 'kimi_code_cli';
 export const CLI_CLIENT_KIND = 'cli' satisfies ClientKind;
 export const CLI_UI_MODE = 'shell';
 export const TUI_HOST_UI_CAPABILITIES: readonly HostUiCapability[] = ['update_panel'];
-export const WEB_UI_MODE = 'web';
-export const WEB_USER_AGENT_SUFFIX = 'web';
 
 export const CLI_SHUTDOWN_TIMEOUT_MS = 3000;
 

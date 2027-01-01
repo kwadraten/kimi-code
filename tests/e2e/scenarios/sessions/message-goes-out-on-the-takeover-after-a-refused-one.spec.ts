@@ -8,11 +8,7 @@ const ASK = 'Is it done?';
 
 scenario(
   'sends a message that a refused takeover gave back once the user takes the session over later',
-  {
-    except: {
-      acp: 'kimi acp has no "Session in use" prompt to take a session over from.',
-    },
-  },
+  {},
   async ({ product, model, secondTerminal }) => {
     model.script(say('Ready to bake.'), held('bake', say('The bread is baked.')), say('It is done.'));
     const terminal = await secondTerminal();

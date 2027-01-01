@@ -46,8 +46,8 @@ export interface SelfTestTarget {
 }
 
 export interface DriverEvidence {
-  input?: 'queue-key' | 'interrupt-click' | 'escape' | 'cancel-notification';
-  observed?: 'queued' | 'stopped' | 'reply-found' | 'reply-missing' | 'reply-hidden' | 'reply-repeated';
+  input?: 'queue-key' | 'escape';
+  observed?: 'queued' | 'stopped' | 'reply-found' | 'reply-missing' | 'reply-repeated';
 }
 
 export interface ActionCall extends DriverEvidence {
@@ -58,7 +58,7 @@ export interface ActionCall extends DriverEvidence {
   outcome?: 'returned' | 'threw';
 }
 
-export type CheckSource = 'model' | 'service' | 'network' | 'image' | 'workspace' | 'cache' | 'process' | 'web-page';
+export type CheckSource = 'model' | 'service' | 'network' | 'image' | 'workspace' | 'cache' | 'process';
 
 export interface ReplySummary {
   readonly kind: ScriptedStep['kind'];

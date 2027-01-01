@@ -6,10 +6,7 @@ const SPARE = 'Spare Model';
 
 scenario(
   'removes a provider set up with an API key when the user logs out of it, and the session carries on with another model',
-  {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI logs out of an API key provider with /logout; the windows delete it in Settings, and ACP has no request that removes one.',
-  },
+  {},
   async ({ product, model, configure }) => {
     const spare = { provider: 'spare', model: 'spare-model', maxContextSize: 262_144, displayName: SPARE };
     await configure((config) => ({

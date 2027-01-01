@@ -4,10 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'sends one agent per item after the user turns swarm mode on before the first message, and answers from every report',
-  {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI turns Swarm mode on with a command and draws the members in a progress grid; the Swarm card of Web has its own scenario.',
-  },
+  {},
   async ({ product, model }) => {
     const swarm = { description: 'Inspect files', subagent_type: 'explore', prompt_template: 'Inspect {{item}} and report.', items: ['alpha.txt', 'beta.txt'] };
     model.script(call('AgentSwarm', swarm), say('Both files are inspected.'));
