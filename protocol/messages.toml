@@ -1,0 +1,114 @@
+schema = 1
+version = 2
+encoding = "utf8"
+send_delimiter = "LF"
+accept_delimiters = ["LF", "CRLF"]
+length_excludes = "LF"
+unknown_reply_fields = "protocol_error"
+eof_pending = "crashed"
+unterminated = "protocol_error"
+boot = "BOOT"
+observation = "BotView"
+categories = ["runtime_error", "timeout", "cpu_limit", "invalid_action", "protocol_error", "crashed"]
+formats = ["grid-v1", "view-v1", "view-v2", "view-v3", "view-v4", "view-v5", "view-v6"]
+
+[limits]
+observation_bytes = 1048576
+ready_bytes = 4096
+reply_bytes = 16384
+max_orders = 128
+request_chars = 96
+coordinate_min = 0
+coordinate_max = 511
+
+[metadata]
+name_pattern = "^[A-Za-z0-9_-]{1,32}$"
+version_utf16_min = 1
+version_utf16_max = 64
+version_utf8_max = 256
+version_control_chars = false
+
+[states]
+startup = { send = "boot", expect = ["ready", "error"] }
+decision = { send = "observation", expect = ["act", "error"] }
+ready = "decision"
+act = "decision"
+error = "terminal"
+
+# Nullable scalars preserve v2's treatment of null as absent. Raw fields retain
+# the absent/null distinction through JSON parsing for precise fault attribution.
+[reply_fields]
+type = "string"
+tick = "i32"
+actionId = "raw"
+message = "string"
+category = "string"
+protocolVersion = "i32"
+actionIds = "raw"
+name = "string"
+version = "string"
+log = "raw"
+observationFormat = "string"
+capability = "string"
+extensions = "string"
+
+[ready]
+allow = ["type", "protocolVersion", "name", "version", "observationFormat", "capability", "extensions"]
+require = ["protocolVersion"]
+metadata = "metadata"
+format_gate = "cpp"
+capability = "match-info-v1"
+
+[act]
+allow = ["type", "tick", "actionId", "actionIds", "log"]
+exclusive = ["actionId", "actionIds"]
+tick = "current_observation"
+order_limit = "maxOrdersPerStep"
+single_null = "refused"
+batch_null = "protocol_error"
+empty_array = "wait"
+single_wait = "wait"
+log = "string[]"
+refused = ["missing_order", "single_null", "non_string_order", "array_wait", "wrong_tick", "too_many", "unauthorized", "duplicate_channel"]
+protocol_error = ["both_order_fields", "non_array_batch", "malformed_log"]
+
+[error]
+allow = ["type", "message", "category"]
+default_category = "runtime_error"
+
+# Every MatchInfo field belongs to exactly one delivery policy.
+[match_delivery]
+fixed = ["map", "mode", "competitorSeats", "initialOptions"]
+live = ["role", "currentOptions", "objectiveState", "objectives"]
+derived = ["revision", "baseRevision", "effectiveFrame", "rulesState", "typeRules", "stockPrerequisitesMet"]
+missed_update = "full_snapshot"
+unchanged = "omit"
+
+[match_info]
+capability = "match-info-v1"
+version = 1
+field = "matchInfo"
+transport = "json"
+max_types = 1024
+max_update_bytes = 65536
+revision = "seat_local_contiguous"
+first_revision = 1
+reset = "absent_base"
+type_rules = "append_once"
+price = "base_credits"
+build_frames = "base_logic_frames"
+access = ["allowed", "banned", "unknown"]
+rules_state = ["unknown", "partial", "complete"]
+objective_state = ["none", "unknown", "unpublished", "available"]
+stock_types = ["ADOG", "CARRIER", "DEST", "DOG", "E1", "E2", "GGI", "HTNK", "INIT", "LTNK", "MTNK", "ORCA"]
+access_scope = "base_tech_vs_room_limit"
+objective_deadline_string = 4096
+prerequisites_scope = "stock_types_own_buildings"
+
+# One decision, one digest over the entire original JSON body, excluding LF.
+[observation_chunks]
+capability = "match-info-chunks-v1"
+header = "OBS1 bytes count sha256"
+part = "PART1 index raw"
+chunk_bytes = 2048
+max_parts = 512

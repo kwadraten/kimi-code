@@ -1,0 +1,109 @@
+schema = 1
+version = 6
+capabilities_per_actor = 19
+lane_variants = ["Building", "Defense", "Infantry", "Vehicle", "Aircraft", "Ship"]
+kinds = [
+  { name = "move", variant = "Move", scope = "Cell" },
+  { name = "attack_move", variant = "AttackMove", scope = "Cell" },
+  { name = "march", variant = "March", scope = "Cell" },
+  { name = "attack_march", variant = "AttackMarch", scope = "Cell" },
+  { name = "march_path", variant = "MarchPath", scope = "Cell" },
+  { name = "attack_march_path", variant = "AttackMarchPath", scope = "Cell" },
+  { name = "harvest", variant = "Harvest", scope = "Cell" },
+  { name = "force_attack", variant = "ForceCell", scope = "ForceCell" },
+  { name = "attack", variant = "Attack", scope = "Target" },
+  { name = "force_attack_target", variant = "ForceTarget", scope = "Target" },
+  { name = "capture", variant = "Capture", scope = "Target" },
+  { name = "infiltrate", variant = "Infiltrate", scope = "Target" },
+  { name = "engineer_repair", variant = "EngineerRepair", scope = "Target" },
+  { name = "disguise", variant = "Disguise", scope = "Target" },
+  { name = "board", variant = "Board", scope = "TransportTarget" },
+  { name = "repair_vehicle", variant = "RepairVehicle", scope = "TransportTarget" },
+  { name = "stop", variant = "Stop", scope = "Unit" },
+  { name = "scatter", variant = "Scatter", scope = "Unit" },
+  { name = "guard", variant = "Guard", scope = "Unit" },
+  { name = "guard_cell", variant = "GuardCell", scope = "Cell" },
+  { name = "guard_target", variant = "GuardTarget", scope = "Target" },
+  { name = "fire_ground", variant = "FireGround", scope = "Cell" },
+  { name = "turret_fire", variant = "TurretFire", scope = "Cell" },
+  { name = "set_rally", variant = "SetRally", scope = "Cell" },
+  { name = "primary_factory", variant = "PrimaryFactory", scope = "Building" },
+  { name = "enter", variant = "Enter", scope = "Target" },
+  { name = "garrison", variant = "Garrison", scope = "Target" },
+  { name = "plant_c4", variant = "PlantC4", scope = "Target" },
+  { name = "move_target", variant = "MoveTarget", scope = "Target" },
+  { name = "attack_move_target", variant = "AttackMoveTarget", scope = "Target" },
+  { name = "sell_wall", variant = "SellWall", scope = "WorldCell" },
+  { name = "detonate", variant = "Detonate", scope = "WorldTarget" },
+  { name = "recycle", variant = "Recycle", scope = "Target" },
+  { name = "superweapon", variant = "SuperWeapon", scope = "SuperWeapon" },
+  { name = "power_toggle", variant = "PowerToggle", scope = "Building" },
+  { name = "set_archive", variant = "SetArchive", scope = "Target" },
+  { name = "deploy", variant = "Deploy", scope = "Unit" },
+  { name = "unload", variant = "Unload", scope = "Unit" },
+  { name = "repair", variant = "Repair", scope = "Building" },
+  { name = "undeploy", variant = "Undeploy", scope = "Building" },
+  { name = "sell", variant = "Sell", scope = "Building" },
+  { name = "produce", variant = "Produce", scope = "Product" },
+  { name = "hold", variant = "Hold", scope = "Product" },
+  { name = "resume", variant = "Resume", scope = "Product" },
+  { name = "cancel", variant = "Cancel", scope = "Product" },
+  { name = "place", variant = "Place", scope = "Placement" },
+]
+
+# Tab-delimited rows terminated by LF. Tail fragments include their own tabs.
+[limits]
+bytes = 1048576
+own = 1024
+terrain = 4096
+contact = 512
+production = 1024
+order = 1800
+target = 384
+transport = 64
+place = 128
+force_cell = 256
+ally = 1024
+
+[rows]
+unit = ["u", "id", "x", "y"]
+own = ["o", "id", "x", "y", "category", "code", "hp", "max"]
+economy = ["p", "credits", "output", "drain"]
+terrain = ["t", "x", "y", "kind"]
+remove = ["r", "x", "y"]
+survey = ["D", "status"]
+sites = ["I", "row"]
+production = ["q", "category", "code", "progress", "state", "queued"]
+ally = ["L", "id", "x", "y", "category", "code", "health", "owner", "rank", "mode", "cargo", "occupants", "capacity"]
+explored = ["M"]
+span = ["m", "y", "x", "cells"]
+enemy = ["e", "id", "x", "y", "category", "code", "health"]
+neutral = ["n", "id", "x", "y", "category", "code", "health"]
+player = ["P", "name", "country", "kind", "state", "own"]
+action = ["a", "kind", "id", "a", "b"]
+capabilities = ["c", "id", "names"]
+request = ["w", "code", "shape"]
+projectile = ["J", "px", "py", "pz"]
+publicTimer = ["S", "house", "sw", "seconds"]
+timer = ["W", "code", "state", "frames"]
+
+[tails]
+own = ["mode", "cargo", "garrison", "transport", "state", "combat", "veterancy"]
+contact = ["garrison", "owner_field"]
+terrain = ["marks"]
+product = ["ty", "category"]
+
+[values]
+shape = ["cell", "none"]
+timer = ["charging", "paused", "ready", "idle", "draining"]
+
+# Controller replies use a tab before the first order and two between orders.
+[reply]
+input_bytes = 16384
+commands = ["WAIT", "ORDER", "BATCH"]
+fields = ["kind", "subject", "arg1", "arg2"]
+product_tail = ["type", "category"]
+special_tail = ["type"]
+# A path has the immediate click followed by bounded native planning nodes.
+max_path_points = 6
+separator = "\t\t"
