@@ -43,10 +43,10 @@ To repeat the compatibility check, restore `test/` of this package from `f191972
 | Gate | Checked | Still open |
 | --- | --- | --- |
 | G0 baseline and contracts | Drift, versions, licenses, boundaries, and the compatibility check above | Nothing |
-| G1 prompts and roles | Layer order, fixed disciplines, both profiles, immutable versions, run records, unchanged spawn without a role. Both kinds of work ran to a merge with a real LLM, see [Tower trials](#tower-trials) | Open: few runs of each kind, with two models of one provider. A `validation` mission with a real evaluation needs an engine result |
+| G1 prompts and roles | Layer order, fixed disciplines, both profiles, immutable versions, run records, unchanged spawn without a role. Both kinds of work ran to a merge with a real LLM, see [Tower trials](#tower-trials) | Open: few runs of each kind, with two models of one provider. A `validation` mission with real matches ran too, see [Validation with real matches](#validation-with-real-matches) |
 | G2 registry and recovery | Locking, idempotent events, permissions, retries, the recovery table, refused resumes and replacements. All four situations were observed with real LLM workers, see [Tower trials](#tower-trials) | Open: few observations of each situation, with two models of one provider |
 | G3 methods and transitions | K0 semantics on 400 generated worlds, and trace checks for each rule. The Ares bot starts and answers without network access or environment variables | Blocked: Ares is not an AHTN bot, so no bot runs these methods yet |
-| G4 Runner, L0 to L4 | Budgets, deduplication, binding, and the meaning of each level. The engine plays and verifies matches, see [Engine trial](#engine-trial) | Blocked: no candidate has L1, L3, or L4 evidence |
+| G4 Runner, L0 to L4 | Budgets, deduplication, binding, and the meaning of each level. The engine plays and verifies matches, see [Engine trial](#engine-trial) | Blocked: the only L4 evidence is for a set of bot parameters, two seeds with four pairs each. Nothing has L1 or L3 evidence |
 | G5 genetic actor | Determinism, legality, training-only parents, and a gain over unguided search across 8 seeds and 8 generations on a synthetic landscape | Blocked: matches run now, but no bot plays genomes |
 | G6 engine modes | The rules that qualify a fast mode. The simulation is profiled, and four worker threads give the same state hashes as one, see [Engine trial](#engine-trial) | Blocked: no Exact Fast or Approx Fast mode is calibrated |
 | G7 research loop | The loop on scripted results. One real method went from a replay to a reviewed merge | Blocked: needs a bot that runs methods, and more than one generation |
@@ -106,7 +106,7 @@ Further runs with the new build:
 - A first message that named the stopped worker and asked to restart it was still answered with one question. The spawn went through after the confirmation.
 - The stopped session itself, opened again with `--continue`, also asked first.
 
-Three surveys by workers with the `validation` role were closed and reported without a message from the user. Each time the tower was still handling the survey message when the worker finished, so the reconcile watch was not needed, and its wake for such surveys is still only tested without a model. In two surveys without a role, the worker ended without completing its mission. The existing watch woke the tower after one to two minutes, and the tower resumed the same worker. One of the two runs then closed the survey; the other was ended at that point.
+Three surveys by workers with the `validation` role were closed and reported without a message from the user. Each time the tower was still handling the survey message when the worker finished, so the reconcile watch was not needed, and its wake for such surveys was first seen in a later trial, see [Validation with real matches](#validation-with-real-matches). In two surveys without a role, the worker ended without completing its mission. The existing watch woke the tower after one to two minutes, and the tower resumed the same worker. One of the two runs then closed the survey; the other was ended at that point.
 
 ### Counter, transition, and tower-core
 
@@ -127,6 +127,37 @@ Three defects were found and fixed:
 - `tower.rts.get()` called the method `hold` not registered, although `hold@1` was. The error now lists the registered IDs.
 
 The transition was a legal edge, and its test compares the literal guard with the threshold in the configuration. These runs had no matches, so they show that the roles work in Tower, not that the counter or the transition helps a bot.
+
+### Validation with real matches
+
+These trials used the smaller model and the Ares bot, whose parameters were registered as methods. Ares does not run methods, so a method here is only a set of parameters for the bot. The question was whether the set `lean-muster` makes Ares stronger than its defaults.
+
+The first session ran from the registration to the answer without a user message after the first one:
+
+1. A strategy worker registered three parameter sets with a replay analysis, a new reviewer accepted them, and the branch was merged.
+2. The tower froze the library and built one candidate genome.
+3. A validation worker sent `rts.evaluation-requested.v1`, the tower claimed the job, and the engine played eight complete matches in 539 seconds. All eight replays reproduced their final state.
+4. The tower settled the result, and the worker and the tower reported it.
+
+| Opponent, seed 11 | Seat | Defaults | `lean-muster` | Frames |
+| --- | --- | --- | --- | --- |
+| `native-brutal` | normal | loss | loss | 21,092 and 43,633 |
+| `native-brutal` | swapped | loss | loss | 40,775 and 29,009 |
+| `native-easy` | normal | win | win | 10,077 and 10,077, the same game |
+| `native-easy` | swapped | win | win | 24,156 and 23,766 |
+
+The registry answered `hold`, "inconclusive". Both reports said that no outcome changed, that the survival times moved in opposite directions, and that eight matches on one seed prove nothing about strength. Nothing was promoted. This is the first evidence in the registry that comes from real matches. It is training evidence for a set of parameters, not for a method that a bot executes.
+
+The trial found these defects, all fixed with tests:
+
+- The Ares adapter refused every real league result: sides are numbers there, and `shroud` stands beside the rows. The tests had used invented rows. This was found while preparing the trial.
+- A job had to be copied into the engine command by hand, hashes included. `tower.rts.claim` now writes the whole job to a file.
+- The worker ran the command from its worktree, so the results landed below it, where `tower.rts.settle` does not look. Each claim now names an absolute folder.
+- The result already had its pairs, but the tower took Ares files to be required. It had rows generated and then added the missing fields one refusal at a time. The outcomes in those rows were right, but nothing enforced that. `tower.rts.settle` now refuses Ares files next to a result that has pairs.
+
+With these fixes, a new session in a copy of the repository measured the same genome with seed 12. Again all eight replays reproduced their final state, and every outcome was the same for both arms: two losses against `native-brutal`, two wins against `native-easy`. Only one of the four pairs was a different game at all. The results went into the folder of the job, and the tower settled them as the engine wrote them, although the worker had built extra rows again. It first passed an absolute path, which was refused then and is accepted now. The answer about both seeds was "inconclusive", and it named the pairs that carry no information. The report of the worker had one wrong count, seven identical matches where three pairs were identical; the answer of the tower did not repeat it.
+
+Both surveys of the first session were completed while the worker was still closing. The reconcile watch woke the idle tower after about two minutes each time, and the tower closed the mission. This is the first time that this wake was seen with a real LLM.
 
 ## LLM worker trials
 

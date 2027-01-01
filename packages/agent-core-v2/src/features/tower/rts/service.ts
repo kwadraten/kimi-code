@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
 import { z } from 'zod';
@@ -1079,7 +1079,7 @@ class RtsService {
     let base: string;
     try {
       base = await realpath(root);
-      file = await realpath(join(root, name));
+      file = await realpath(resolve(root, name));
     } catch {
       throw new TowerProtocolError(`result file "${name}" does not exist in ${root}; name it relative to that folder, and copy the whole run there if it was written elsewhere`);
     }

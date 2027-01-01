@@ -108,4 +108,4 @@ Apart from recognizing stops from `/tasks`, agents without a role keep the behav
 
 - Engine work: profiling, Exact Fast and Approx Fast modes, and engine checkpoints. `rts.qualify` only judges measurements of such modes. The release gate accepts official L4 results only, so a fast mode can never support a release.
 - A game bot. `kernel.ts` is a small reference. A bot implements the same semantics in its own runtime and proves it with traces.
-- Results. No candidate has been evaluated in a real match, and no prompt experiment or K1 release has been run with this module. [The audit](tower-rts-audit.md) lists what has been verified and what is blocked.
+- Results. The only evidence from real matches is for a set of bot parameters, and no prompt experiment or K1 release has been run with this module. [The audit](tower-rts-audit.md) lists what has been verified and what is blocked.
