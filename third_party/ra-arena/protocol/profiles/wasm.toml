@@ -1,0 +1,114 @@
+# The upstream tables own IDs. Names here are the experimental Arena allowlist.
+page_capacity = 32
+imports = ["frame", "get", "get_many", "find", "order", "random", "lookup", "name_of", "has_kind", "log"]
+properties = ["SeatHouse", "Frame", "IsHuman", "PlayerCount", "Name", "Country", "Index", "Relation", "Visible", "ProductionQueued", "Owner", "Category", "HealthPercent", "OnMap", "Cell", "LandType", "Revealed", "Cost", "Power", "Money", "PowerOutput", "PowerDrain", "IsDefeated", "Type", "GameMode", "Placeable", "Ready", "ChargePercent", "Rank", "Mission", "Moving", "Destination", "Ammo", "Storage", "PassengerCount", "TransportSpaceLeft", "TechLevel",
+    "WeaponReady", "TargetInRange", "CanFireAtTarget", "Online", "UnderConstruction", "Deployed", "Cloaked", "Parasite", "Facing", "TurretFacing", "Experience", "Target", "Height", "Ore", "Obstructed", "Passable.Foot", "Passable.Track", "Passable.Wheel", "Passable.Hover", "Passable.Winged", "Passable.Float", "Passable.Amphibious", "Passable.FloatBeach", "Zone.Normal", "Zone.Crusher", "Zone.Destroyer", "Zone.AmphibiousDestroyer", "Zone.AmphibiousCrusher", "Zone.Amphibious", "Zone.Subterrannean", "Zone.Infantry", "Zone.InfantryDestroyer", "Zone.Fly", "Zone.Water", "Zone.WaterBeach", "Zone.CrusherAll", "Speed", "Sight", "PrimaryWeapon", "SecondaryWeapon", "Damage", "Range", "ROF",
+    "Factory.Building.Type", "Factory.Building.Progress", "Factory.Building.Ready", "Factory.Building.Queued",
+    "Factory.Defense.Type", "Factory.Defense.Progress", "Factory.Defense.Ready", "Factory.Defense.Queued",
+    "Factory.Infantry.Type", "Factory.Infantry.Progress", "Factory.Infantry.Ready", "Factory.Infantry.Queued",
+    "Factory.Vehicle.Type", "Factory.Vehicle.Progress", "Factory.Vehicle.Ready", "Factory.Vehicle.Queued",
+    "Factory.Naval.Type", "Factory.Naval.Progress", "Factory.Naval.Ready", "Factory.Naval.Queued",
+    "Factory.Aircraft.Type", "Factory.Aircraft.Progress", "Factory.Aircraft.Ready", "Factory.Aircraft.Queued"]
+orders = ["Move", "AttackMove", "Attack", "Stop", "DeployMcv", "QueueProduction", "PlaceReadyBuilding", "TakeProduct", "MoveToObject", "Guard", "UndeployBuilding", "SetRally", "SuspendProduction", "CancelProductionByType", "SellBuilding", "ToggleRepair", "UnloadPassengers", "CaptureBuilding", "PlantC4", "LaunchSuperWeapon", "ToggleInfantryDeploy", "ForceAttackCell", "SellWallAtCell", "Scatter", "TogglePrimaryFactory", "Enter", "Harvest"]
+scopes = ["OBJECTS", "HOUSES", "CELLS", "SUPER_WEAPONS", "TYPES"]
+callbacks = ["vera_init", "on_scenario_start", "on_frame"]
+
+# Independent per-decision backstops. Only Arena also enforces process CPU and wall time.
+[worker_ops]
+standalone = 4_000_000_000
+arena = 4_398_046_511_104
+
+# Stable NAME_STRING slots for the seat's public room snapshot.
+[room_strings]
+competitorSeats = 4200
+revision = 4201
+effectiveFrame = 4202
+"map.width" = 4203
+"map.height" = 4204
+"map.theater" = 4205
+"map.coordinates" = 4206
+"map.name" = 4209
+"mode.originalRow" = 4207
+rulesState = 4208
+"mode.domain" = 4250
+"mode.id" = 4251
+"mode.modeClass" = 4252
+objectiveState = 4253
+"initialOptions.startingCredits" = 4210
+"initialOptions.unitCount" = 4211
+"initialOptions.bases" = 4212
+"initialOptions.techLevel" = 4213
+"initialOptions.shortGame" = 4214
+"initialOptions.superWeapons" = 4215
+"initialOptions.mcvRedeploy" = 4216
+"initialOptions.allyChangeAllowed" = 4217
+"initialOptions.buildOffAlly" = 4218
+"initialOptions.shroud" = 4219
+"initialOptions.fogOfWar" = 4220
+"currentOptions.startingCredits" = 4230
+"currentOptions.unitCount" = 4231
+"currentOptions.bases" = 4232
+"currentOptions.techLevel" = 4233
+"currentOptions.shortGame" = 4234
+"currentOptions.superWeapons" = 4235
+"currentOptions.mcvRedeploy" = 4236
+"currentOptions.allyChangeAllowed" = 4237
+"currentOptions.buildOffAlly" = 4238
+"currentOptions.shroud" = 4239
+"currentOptions.fogOfWar" = 4240
+
+# NAME_STRING slots relative to the seat-local technology handle.
+[type_strings]
+base = 1000000
+stride = 128
+buildFrames = 0
+buildLimit = 1
+techLevel = 2
+prerequisites = 3
+factories = 68
+capabilities = 77
+speedType = 94
+movementZone = 95
+adjacent = 96
+baseProvider = 97
+landCosts = 98
+foundation = 111
+
+# NAME_STRING: base + (y * side + x) * stride + field (sample, object, overlay).
+# Sample low nibble is 1 + live kind or 0 if absent. Other bits carry marks.
+[cell_strings]
+base = 100000
+side = 512
+stride = 3
+explored = 16
+visible = 32
+gems = 64
+
+# Entry 0 is the active objective, entries 1..8 are its current leaves.
+[objective_strings]
+base = 4400
+stride = 8
+entries = 9
+id = 0
+kind = 1
+stage = 2
+status = 3
+source = 4
+publicTarget = 5
+deadlineFrame = 6
+
+# NAME_STRING entries indexed by the low 16 bits of an own Super handle.
+[visual_strings]
+projectile = 1000200000
+timer = 1000210000
+receipt = 1000220000
+deck = 1000300000
+site = 1000600000
+deckZone = 1000900000
+survey = 1001200000
+obstacle = 1001200001
+foundation = 1100000000
+
+[super_strings]
+base = 1000000000
+stride = 2

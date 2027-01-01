@@ -1,0 +1,15 @@
+[package]
+build = "../build.rs"
+name = "ra-arena-vera"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+tempfile = "3"
+ra-arena-live-replay = { path = "../live-replay" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+vera20k-core.workspace = true

@@ -1,0 +1,291 @@
+schema = 1
+match_info_version = 1
+root = "BotView"
+default_scope = "model_construction"
+optional_absence = "unknown_unless_specified"
+
+optional_encoding = "omit_null"
+unknown_fields = "ignore"
+
+# Known values only. Readers preserve unfamiliar text for forward compatibility.
+[states]
+access = ["allowed", "banned", "unknown"]
+rules_state = ["unknown", "partial", "complete"]
+objective_state = ["none", "unknown", "unpublished", "available"]
+objective_status = ["active", "unknown"]
+
+[units]
+frame = "logic_frame"
+decision = "decision_index"
+cell = "rx_ry_cell"
+credit = "integer_credit"
+power = "integer_power"
+percent = "integer_0_to_100"
+unit = "item_count"
+bale = "harvester_bale"
+order = "order_count"
+
+[types.Economy]
+fields = [
+  { name = "credits", type = "i32", unit = "credit" },
+  { name = "powerOutput", type = "i32", unit = "power" },
+  { name = "powerDrain", type = "i32", unit = "power" },
+]
+
+[types.TerrainCell]
+fields = [
+  { name = "x", type = "i32", unit = "cell" },
+  { name = "y", type = "i32", unit = "cell" },
+  { name = "kind", type = "i32" },
+  { name = "gems", type = "bool", optional = true, default = "null" },
+  { name = "object", type = "string", optional = true, default = "null" },
+  { name = "overlay", type = "string", optional = true, default = "null" },
+  { name = "height", type = "i32", optional = true, default = "null" },
+  { name = "bridgeDeck", type = "i32", optional = true, default = "null" },
+  { name = "obstructed", type = "bool", optional = true, default = "null" },
+  { name = "passable", type = "i32", optional = true, default = "null" },
+  { name = "zones", type = "i32[]", optional = true, default = "null" },
+  { name = "ore", type = "i32", optional = true, default = "null" },
+  { name = "siteFlags", type = "i32", optional = true, default = "null" },
+  { name = "deckZone", type = "i32", optional = true, default = "null" },
+]
+
+[types.Production]
+fields = [
+  { name = "category", type = "string" },
+  { name = "type", type = "string" },
+  { name = "progress", type = "i32", unit = "percent" },
+  { name = "state", type = "string" },
+  { name = "queued", type = "i32", unit = "unit" },
+]
+
+[types.BotPlayer]
+fields = [
+  { name = "name", type = "string" },
+  { name = "country", type = "string", optional = true },
+  { name = "human", type = "bool" },
+  { name = "defeated", type = "bool" },
+  { name = "own", type = "bool" },
+]
+
+[types.BotUnit]
+fields = [
+  { name = "id", type = "string" },
+  { name = "x", type = "i32", unit = "cell" },
+  { name = "y", type = "i32", unit = "cell" },
+  { name = "category", type = "string", optional = true },
+  { name = "type", type = "string", optional = true },
+  { name = "health", type = "i32", optional = true, unit = "percent" },
+  { name = "mode", type = "string", optional = true, default = "null" },
+  { name = "capabilities", type = "string[]", optional = true, default = "null" },
+  { name = "cargo", type = "i32", optional = true, default = "null", unit = "bale" },
+  { name = "occupants", type = "i32", optional = true, default = "null", unit = "unit" },
+  { name = "capacity", type = "i32", optional = true, default = "null", unit = "unit" },
+  { name = "owner", type = "string", optional = true, default = "null" },
+  { name = "veterancy", type = "i32", optional = true, default = "null" },
+  { name = "passengerSizeUsed", type = "i32", optional = true, default = "null" },
+  { name = "mission", type = "string", optional = true, default = "null" },
+  { name = "moving", type = "bool", optional = true, default = "null" },
+  { name = "destinationX", type = "i32", optional = true, default = "null" },
+  { name = "destinationY", type = "i32", optional = true, default = "null" },
+  { name = "ammo", type = "i32", optional = true, default = "null" },
+  { name = "maxAmmo", type = "i32", optional = true, default = "null" },
+  { name = "reloading", type = "bool", optional = true, default = "null" },
+  { name = "passengers", type = "string[]", optional = true, default = "null" },
+  { name = "weaponReady", type = "bool", optional = true, default = "null" },
+  { name = "target", type = "string", optional = true, default = "null" },
+  { name = "targetX", type = "i32", optional = true, default = "null" },
+  { name = "targetY", type = "i32", optional = true, default = "null" },
+  { name = "targetInRange", type = "bool", optional = true, default = "null" },
+  { name = "canFireAtTarget", type = "bool", optional = true, default = "null" },
+  { name = "online", type = "bool", optional = true, default = "null" },
+  { name = "underConstruction", type = "bool", optional = true, default = "null" },
+  { name = "deployed", type = "bool", optional = true, default = "null" },
+  { name = "cloaked", type = "bool", optional = true, default = "null" },
+  { name = "parasite", type = "bool", optional = true, default = "null" },
+  { name = "facing", type = "i32", optional = true, default = "null" },
+  { name = "turretFacing", type = "i32", optional = true, default = "null" },
+  { name = "experience", type = "i32", optional = true, default = "null" },
+  { name = "experienceBits", type = "i32", optional = true, default = "null" },
+]
+
+[types.ExploredRow]
+fields = [
+  { name = "y", type = "i32", unit = "cell" },
+  { name = "x", type = "i32", unit = "cell" },
+  { name = "cells", type = "string" },
+]
+
+[types.BotAction]
+fields = [
+  { name = "id", type = "string" },
+  { name = "kind", type = "string" },
+  { name = "unit", type = "string", optional = true, default = "null" },
+  { name = "x", type = "i32", optional = true, default = "null", unit = "cell" },
+  { name = "y", type = "i32", optional = true, default = "null", unit = "cell" },
+  { name = "type", type = "string", optional = true, default = "null" },
+  { name = "category", type = "string", optional = true, default = "null" },
+  { name = "target", type = "string", optional = true, default = "null" },
+]
+
+[types.PlacementIndex]
+fields = [
+  { name = "type", type = "string" },
+  { name = "category", type = "string" },
+  { name = "keys", type = "i32[]" },
+]
+
+[types.OrderResult]
+fields = [
+  { name = "tick", type = "i32", unit = "decision" },
+  { name = "index", type = "i32" },
+  { name = "status", type = "string" },
+  { name = "reason", type = "string", optional = true, default = "null" },
+  { name = "event", type = "string", optional = true, default = "null" },
+  { name = "eventReason", type = "string", optional = true, default = "null" },
+]
+
+[types.BotView]
+fields = [
+  { name = "tick", type = "i32", unit = "decision" },
+  { name = "frame", type = "i32", unit = "frame" },
+  { name = "rally", type = "i32[]", unit = "cell", length = 2 },
+  { name = "units", type = "BotUnit[]" },
+  { name = "economy", type = "Economy", optional = true },
+  { name = "buildings", type = "BotUnit[]" },
+  { name = "terrain", type = "TerrainCell[]" },
+  { name = "enemies", type = "BotUnit[]" },
+  { name = "actions", type = "BotAction[]" },
+  { name = "production", type = "Production[]" },
+  { name = "neutralBuildings", type = "BotUnit[]" },
+  { name = "maxOrdersPerStep", type = "i32", default = 1, unit = "order" },
+  { name = "superweapons", type = "BotSuperWeapon[]", optional = true, default = "null" },
+  { name = "players", type = "BotPlayer[]", optional = true, default = "null" },
+  { name = "allies", type = "BotUnit[]", optional = true, default = "null" },
+  { name = "exploredTerrain", type = "ExploredRow[]", optional = true, default = "null" },
+  { name = "superweaponTimers", type = "BotSuperWeaponTimer[]", optional = true, default = "null" },
+  { name = "matchInfo", type = "MatchInfo", optional = true, default = "null" },
+  { name = "enemySuperweaponTimers", type = "PublicTimer[]", optional = true, default = "null" },
+  { name = "enemyProjectiles", type = "VisibleProjectile[]", optional = true, default = "null" },
+  { name = "orderResults", type = "OrderResult[]", optional = true, default = "null" },
+  { name = "placeable", type = "PlacementIndex[]", optional = true, default = "null" },
+  { name = "terrainStatus", type = "i32", optional = true, default = "null" },
+  { name = "obstacles", type = "i32[]", optional = true, default = "null" },
+]
+
+[types.PublicTimer]
+fields = [
+  { name = "player", type = "string" },
+  { name = "type", type = "string" },
+  { name = "displaySecondsRemaining", type = "i32" },
+]
+
+[types.VisibleProjectile]
+fields = [
+  { name = "x", type = "i32" },
+  { name = "y", type = "i32" },
+  { name = "z", type = "i32" },
+]
+
+[types.BotSuperWeapon]
+fields = [
+  { name = "type", type = "string" },
+  { name = "target", type = "string" },
+]
+
+[types.BotSuperWeaponTimer]
+fields = [
+  { name = "type", type = "string" },
+  { name = "state", type = "string" },
+  { name = "framesRemaining", type = "i32", unit = "frame" },
+]
+
+[types.MapInfo]
+fields = [
+  { name = "name", type = "string" },
+  { name = "width", type = "i32", unit = "cell" },
+  { name = "height", type = "i32", unit = "cell" },
+  { name = "coordinates", type = "string" },
+  { name = "theater", type = "string" },
+]
+
+[types.GameModeInfo]
+fields = [
+  { name = "domain", type = "string" },
+  { name = "id", type = "string" },
+  { name = "modeClass", type = "string" },
+  { name = "originalRow", type = "i32", optional = true, default = "null" },
+]
+
+[types.GameOptions]
+fields = [
+  { name = "startingCredits", type = "i32", unit = "credit" },
+  { name = "unitCount", type = "i32", unit = "unit" },
+  { name = "bases", type = "bool" },
+  { name = "techLevel", type = "i32" },
+  { name = "shortGame", type = "bool" },
+  { name = "superWeapons", type = "bool" },
+  { name = "mcvRedeploy", type = "bool" },
+  { name = "allyChangeAllowed", type = "bool" },
+  { name = "buildOffAlly", type = "bool" },
+  { name = "shroud", type = "bool" },
+  { name = "fogOfWar", type = "bool" },
+]
+
+[types.PublicTypeRule]
+fields = [
+  { name = "code", type = "string" },
+  { name = "access", type = "string", states = "access" },
+  { name = "price", type = "i32", optional = true, default = "null", unit = "credit" },
+  { name = "buildFrames", type = "i32", optional = true, default = "null", unit = "frame" },
+  { name = "prerequisites", type = "string[]", optional = true, default = "null" },
+  { name = "factories", type = "string[]", optional = true, default = "null" },
+  { name = "power", type = "i32", optional = true, default = "null", unit = "power" },
+  { name = "techLevel", type = "i32", optional = true, default = "null" },
+  { name = "startingUnit", type = "bool", optional = true, default = "null" },
+  { name = "buildLimit", type = "i32", optional = true, default = "null" },
+  { name = "capabilities", type = "string[]", optional = true, default = "null" },
+  { name = "speed", type = "i32", optional = true, default = "null" },
+  { name = "sight", type = "i32", optional = true, default = "null" },
+  { name = "primaryDamage", type = "i32", optional = true, default = "null" },
+  { name = "primaryRange", type = "i32", optional = true, default = "null" },
+  { name = "primaryRof", type = "i32", optional = true, default = "null" },
+  { name = "secondaryDamage", type = "i32", optional = true, default = "null" },
+  { name = "secondaryRange", type = "i32", optional = true, default = "null" },
+  { name = "secondaryRof", type = "i32", optional = true, default = "null" },
+  { name = "speedType", type = "i32", optional = true, default = "null" },
+  { name = "movementZone", type = "i32", optional = true, default = "null" },
+  { name = "adjacent", type = "i32", optional = true, default = "null" },
+  { name = "baseProvider", type = "bool", optional = true, default = "null" },
+  { name = "foundation", type = "i32[]", optional = true, default = "null" },
+  { name = "landCosts", type = "i32[]", optional = true, default = "null" },
+]
+
+[types.Objective]
+fields = [
+  { name = "id", type = "string" },
+  { name = "kind", type = "string" },
+  { name = "stage", type = "i32" },
+  { name = "status", type = "string", states = "objective_status" },
+  { name = "source", type = "string" },
+  { name = "publicTarget", type = "string", optional = true, default = "null" },
+  { name = "deadlineFrame", type = "i32", optional = true, default = "null", unit = "frame" },
+]
+
+[types.MatchInfo]
+fields = [
+  { name = "revision", type = "i32" },
+  { name = "effectiveFrame", type = "i32", unit = "frame" },
+  { name = "map", type = "MapInfo" },
+  { name = "mode", type = "GameModeInfo" },
+  { name = "competitorSeats", type = "i32" },
+  { name = "role", type = "string" },
+  { name = "initialOptions", type = "GameOptions" },
+  { name = "currentOptions", type = "GameOptions" },
+  { name = "rulesState", type = "string", states = "rules_state" },
+  { name = "typeRules", type = "PublicTypeRule[]" },
+  { name = "objectiveState", type = "string", states = "objective_state" },
+  { name = "objectives", type = "Objective[]" },
+  { name = "stockPrerequisitesMet", type = "string[]", optional = true, default = "null" },
+  { name = "baseRevision", type = "i32", optional = true, default = "null" },
+]
