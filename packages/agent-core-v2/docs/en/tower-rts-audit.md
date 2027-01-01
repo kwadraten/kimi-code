@@ -43,14 +43,14 @@ To repeat the compatibility check, restore `test/` of this package from `f191972
 | Gate | Checked | Still open |
 | --- | --- | --- |
 | G0 baseline and contracts | Drift, versions, licenses, boundaries, and the compatibility check above | Nothing |
-| G1 prompts and roles | Layer order, fixed disciplines, both profiles, immutable versions, run records, unchanged spawn without a role | Blocked: LLM workers have followed the prompts only outside the Kimi Code agent loop, see [LLM worker trials](#llm-worker-trials) |
-| G2 registry and recovery | Locking, idempotent events, permissions, retries, the recovery table, refused resumes and replacements | Blocked: the four situations have not been observed with real LLM workers |
+| G1 prompts and roles | Layer order, fixed disciplines, both profiles, immutable versions, run records, unchanged spawn without a role. Both kinds of work ran to a merge with a real LLM, see [Tower trials](#tower-trials) | Open: one model and one run of each kind. The roles `counter` and `transition`, and the profile `tower-core`, have not run in Tower |
+| G2 registry and recovery | Locking, idempotent events, permissions, retries, the recovery table, refused resumes and replacements. All four situations were observed with real LLM workers, see [Tower trials](#tower-trials) | Open: one observation of each situation |
 | G3 methods and transitions | K0 semantics on 400 generated worlds, and trace checks for each rule. The Ares bot starts and answers without network access or environment variables | Blocked: Ares is not an AHTN bot, so no bot runs these methods yet |
 | G4 Runner, L0 to L4 | Budgets, deduplication, binding, and the meaning of each level. The engine plays and verifies matches, see [Engine trial](#engine-trial) | Blocked: no candidate has L1, L3, or L4 evidence |
 | G5 genetic actor | Determinism, legality, training-only parents, and a gain over unguided search across 8 seeds and 8 generations on a synthetic landscape | Blocked: matches run now, but no bot plays genomes |
-| G6 engine modes | The rules that qualify a fast mode | Blocked: no profiling, Exact Fast, or Approx Fast |
-| G7 research loop | The loop on scripted results | Blocked: needs an agent loop with an LLM provider and a bot that runs methods |
-| G8 prompt A/B | Plan, budgets, pairing, and comparison | Blocked: the trials below are too few, have no match results, and did not run through Tower spawns |
+| G6 engine modes | The rules that qualify a fast mode. The simulation is profiled, and four worker threads give the same state hashes as one, see [Engine trial](#engine-trial) | Blocked: no Exact Fast or Approx Fast mode is calibrated |
+| G7 research loop | The loop on scripted results. One real method went from a replay to a reviewed merge | Blocked: needs a bot that runs methods, and more than one generation |
+| G8 prompt A/B | Plan, budgets, pairing, and comparison | Blocked: no A/B run has gone through Tower spawns, and no bot can supply match results |
 | G9 K1 release | Release gate, snapshot, and rollback on scripted results | Blocked: needs everything above |
 
 ## Engine trial
@@ -60,7 +60,34 @@ VERA20K was built and run with game data that the user supplied. The data belong
 - A match of 27,000 frames between a scripted controller and the built-in AI ran to the frame limit in 27.5 seconds. `verify` replayed it, and all 27,000 state hashes matched.
 - Two runs of one configuration with the same seed produced byte-identical replays.
 - The data had no `gamemd.exe`. The host only checks that the file exists, so an empty file stood in for it.
-- The engine tests that need game data have not been run. The matches say nothing about a method or a genome, so they are not evidence for G4 to G9.
+- Of the 56 host tests that need game data, 54 passed at once. `plot_spy_sat_controls_each_seats_terrain_contacts_and_target_orders` only lacked its map at the expected path and passed with it. `completed_victory_records_the_final_uncommitted_tail` expects the decision at frame 666 and got 662 three times. Its comment names VERA20K 0.4.9, and with 662 as the expected frame the rest of the test passes, so the expectation is probably out of date. RA Arena itself was not changed.
+- Two built-in AIs over 27,000 frames took 0.53 ms per frame on average (p95 1.54, p99 2.20) on one map and 0.48 ms on another. Unit AI, the state hash, effects, and pathfinding cost the most.
+- A state hash on every frame, which the match host needs, raised the average of a 9,000-frame run from 0.36 ms to 1.46 ms. It is the first candidate for an Exact Fast mode.
+- One and four worker threads gave the same state hash on all 9,000 frames (1.46 ms and 1.12 ms per frame). The switches `--serial-paths` and `--serial-scans` change the order of work and diverge from the first tick, so they are different behavior, not a faster equivalent.
+- Four matches side by side took 8.2 seconds on four cores, one match alone 7.5 seconds, and all five replays were byte-identical.
+- None of these matches says anything about a method or a genome, so they are not evidence for G4 to G9.
+
+## Tower trials
+
+A commercial LLM was connected to Kimi Code itself. The terminal app ran Tower in small bot repositories made for the purpose, and the results come from the mission state, the registry, the saved prompts, and the commits. Each row ran once.
+
+| Trial | Result |
+| --- | --- |
+| Ordinary development without a role | Plan, spawn, review, rework by the same agent, second review by a new reviewer, merge. No system prompt had an RTS layer, and `.tower/rts` was never created |
+| Strategy mission with role workers and reviewers | One method with replay analyses, a discipline report, and a declared gap for frames it could not render. The reviewer found a configured threshold that the method ignored. The worker fixed it as a new version of the method, and a new reviewer accepted it |
+| Same session: rework after a review | The worker continued under its agent ID |
+| Terminal killed while the worker ran | The new session retired the old worker, checked the worktree, and gave the mission to a new one |
+| `state.json` lost after completion, before the review | The tower assumed no completion. The commit was applied again on a new branch, verified, reviewed, and merged |
+| Worker stopped by the user from `/tasks` | It stayed stopped through two questions that did not ask for it, and resumed under its agent ID when the user asked for it |
+
+The trials found four defects, all fixed with tests:
+
+- A stop from `/tasks` was not recognized as the user's. Tower woke up for a crashed agent, and the refusals in `continuity.ts` did not apply. Only the judgment of the model kept the worker stopped. The unit tests had used an invented reason.
+- After `tower.init()` had created a lost state again, the recovery table was empty, and a stop by the user was forgotten with the activity log.
+- The tower never called `tower.rts.status()` after an interruption, so it never saw the recovery table.
+- A kernel that was already committed needed a survey mission before it could be frozen. That survey then stalled: its message arrived while the worker was still closing, the gate said `worker-busy`, and nothing woke the tower afterwards. `kernelFile` removes the need for the mission, and the reconcile watch now covers surveys by workers with a role. Surveys without a role can still stall this way, as before.
+
+The trials in the table ran before these fixes. With the fixes, a tower froze the committed kernel in one call, and a stop from `/tasks` left it asleep for the 150 seconds that were watched, where it had woken after 11 seconds before. On a copy of that session's records with `state.json` removed, the recovery steps named the stopped worker and told the tower to ask the user. The usage limit of the LLM plan then ended the trials. No model has therefore acted on the new recovery steps yet, and the wake for surveys has only been tested without one.
 
 ## LLM worker trials
 

@@ -1,4 +1,4 @@
-import { userCancellationReason } from '#/_base/utils/abort';
+import { isUserStopReason } from '#/_base/utils/abort';
 import { IAgentToolExecutorService } from '#/agent/toolExecutor/toolExecutor';
 import type { TowerAutoWakeState } from '#/features/tower/tower';
 import {
@@ -14,6 +14,7 @@ import {
   type TowerRosterEntry,
   type TowerState,
 } from '#/features/tower/protocol/index';
+import { pendingRecovery, type RecoveryStep } from '#/features/tower/rts/recovery';
 
 import { callerName, runningTowerAgentIds } from './support';
 
@@ -115,6 +116,7 @@ export interface InitializedTowerStatus extends TowerStateView {
   readonly concurrency: TowerStatusConcurrency;
   readonly recentActivity: readonly string[];
   readonly autoWakes?: TowerAutoWakeState;
+  readonly rtsRecovery?: readonly RecoveryStep[];
 }
 
 export type TowerStatus =
@@ -172,8 +174,11 @@ export async function readTowerStatus(input: ReadTowerStatusInput): Promise<Towe
   const inbox = await store.inboxCounts(caller);
   const concurrency = input.concurrency();
   const recentActivity = await store.recentLog(RECENT_LOG_LINES);
+  const rtsRecovery =
+    input.agentId === 'main' ? await pendingRecovery(store, runningTowerAgentIds(input.toolExecutor)) : [];
   return {
     ...towerStateView(state, input.includeClosed),
+    ...(rtsRecovery.length === 0 ? {} : { rtsRecovery }),
     active: input.active,
     initialized: true,
     caller,
@@ -261,7 +266,7 @@ export function towerDeathWarnings(
     for (const entry of dead) {
       if (entry.diedAt === undefined) continue;
       const deathStatus = entry.deathStatus ?? 'unknown';
-      const stoppedByUser = entry.deathReason?.trim() === userCancellationReason().message;
+      const stoppedByUser = isUserStopReason(entry.deathReason);
       if (stoppedByUser) {
         warnings.push({
           missionId: mission.id,

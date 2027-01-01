@@ -10,14 +10,14 @@ Tower refuses three things for agents with a role: resuming a reviewer, starting
 
 ## Read
 
-- `await tower.rts.status()` — registered packages, evidence, jobs, budget, open issues, the three graphs, the current snapshot, and `recovery`: what to do with each agent after an interruption. Follow `recovery`; `ask-human` always means the user decides.
+- `await tower.rts.status()` — registered packages, evidence, jobs, budget, open issues, the three graphs, the current snapshot, and `recovery`: what to do with each agent after an interruption. Follow `recovery`; `ask-human` always means the user decides. `tower.init()` and `tower.status()` show the same open steps, the latter as `rtsRecovery`.
 - `await tower.rts.get({ kind, id })` — one full record. Kinds: method, transition, counter, library, transitionSet, genome, job, evidence, issue, snapshot, event, run, conformance, experiment.
 - `await tower.rts.help({ event })` — a valid example, the rules, and the payload schema of one RTS message.
 - `await tower.rts.gate({ genomeHash, candidateCommit, botBuild, baseline, engineVersion, policy? })` — release blocks, without changing anything.
 
 ## Search
 
-- `tower.rts.freeze({ kernel?, kernelMission? })` — build an immutable method library and transition set from the registered packages. Pass the kernel once per interface version, with the architecture mission that delivered it.
+- `tower.rts.freeze({ kernelFile?, kernel?, kernelMission? })` — build an immutable method library and transition set from the registered packages. Pass the kernel once per interface version. For a kernel already committed on the base branch, pass only `kernelFile`, its path from the repository root; no mission is needed. Otherwise pass the `kernel` object with `kernelMission`, the architecture mission that delivered it.
 - `tower.rts.evolve({ seed, size, parents?, candidate?, evaluate?, wallClockMsPerJob? })` — the deterministic genetic actor. The same registry content and seed give the same genomes. It repairs or rejects illegal combinations at L0. `candidate` is the build under study: `{ baseline, botBuild, candidateCommit, engineVersion }`. Parents are chosen only from training evidence for that exact build, library, transition set, and interface; holdout and regression results never influence the search. `evaluate` is a panel (`baseline`, `botBuild`, `candidateCommit`, `engineVersion`, `engineMode`, `panel`, `maps`, `opponents`, `seeds`, `pairing`, `fidelity`); it requests only evidence that does not exist yet, and also serves as `candidate` when you leave that out.
 - `tower.rts.assess({ fidelity, candidate, eta? })` — asynchronous halving over the training evidence of that build at one level. Inconclusive candidates and candidates with a unique capability are held, not dropped. A scenario counts as unique only when every other measured genome was measured there and did not gain.
 - `tower.rts.decide({ genomeHash, candidate, level, decision, reason, evidence? })` — record a decision for one exact candidate, including `skip` for a level you leave out. The release gate needs evidence or a recorded skip for L1, L2, and L3, and accepts either only for the candidate it checks.

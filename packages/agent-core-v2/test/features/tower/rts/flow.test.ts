@@ -486,6 +486,10 @@ describe('first slice: from a registered method to a release snapshot', () => {
   }
 
   it('walks the protocol with scripted results: L0, Runner reuse, review, merge, release gate, and rollback', async () => {
+    await mkdir(join(repo, 'data'), { recursive: true });
+    await writeFile(join(repo, 'data/kernel.json'), JSON.stringify(KERNEL));
+    await git('add', 'data/kernel.json');
+    await git('commit', '-m', 'kernel data');
     const kernelMission = await deliver('architecture', 'Kernel', 'src/kernel/**', { 'src/kernel/k0.rs': 'k0' }, async () => {});
     const methods = [ROOT, FAST_OPEN, RUSH, SIEGE];
     await deliver(
@@ -593,6 +597,16 @@ describe('first slice: from a registered method to a release snapshot', () => {
     expect(second.snapshot.previous).toBe(promoted.snapshot.snapshotId);
     expect(await rts('rts.rollback', { reason: 'test' })).toMatchObject({ currentSnapshot: promoted.snapshot.snapshotId });
 
+    await rts('rts.freeze', { kernelFile: 'data/kernel.json' });
+    expect(await rts('rts.gate', gateFor(tip))).toMatchObject({ ready: true, blocks: [] });
+    await new RtsRegistry(store).update((registry) => {
+      registry.kernelFile!.commit = 'b'.repeat(40);
+    });
+    expect(await rts('rts.gate', gateFor(tip))).toMatchObject({
+      blocks: [{ reason: 'code-not-on-base', message: expect.stringContaining('the kernel') }],
+    });
+    await rts('rts.freeze', { kernel: KERNEL, kernelMission: kernelMission.id });
+
     expect(await checkTrace(replay.trace.filter((event) => !('task' in event) || event.task !== 'regroup'))).toMatchObject({ conforms: false });
     const deviating = await rts<{ blocks: { reason: string; message: string }[] }>('rts.gate', gateFor(tip));
     expect(deviating.blocks).toEqual([{ reason: 'runtime-unverified', message: expect.stringContaining('(bridge)') }]);
@@ -627,6 +641,32 @@ describe('first slice: from a registered method to a release snapshot', () => {
     const changed = { ...KERNEL, atomicTasks: KERNEL.atomicTasks.slice(1) };
     await expect(rts('rts.freeze', { kernel: changed, kernelMission: mission.id })).rejects.toThrow(/already published with different content/);
     await rts('rts.freeze', { kernel: { ...changed, interfaceVersion: 'k0.2' }, kernelMission: mission.id });
+  });
+
+  it('freezes a kernel file that is committed on the base branch without a mission', async () => {
+    await writeFile(join(repo, 'kernel.json'), JSON.stringify(KERNEL));
+    await expect(rts('rts.freeze', { kernelFile: 'kernel.json' })).rejects.toThrow(/is not committed on main/);
+    await git('add', 'kernel.json');
+    await git('commit', '-m', 'kernel');
+    const commit = await git('rev-parse', 'HEAD');
+    await writeFile(join(repo, 'kernel.json'), JSON.stringify({ ...KERNEL, interfaceVersion: 'k9.9' }));
+    await git('add', 'kernel.json');
+    await rts('rts.freeze', { kernelFile: 'kernel.json' });
+    const registry = await new RtsRegistry(store).load();
+    expect(registry.kernel).toEqual(KERNEL);
+    expect(registry.kernelFile).toEqual({ path: 'kernel.json', commit });
+    expect(registry.kernelMission).toBeUndefined();
+  });
+
+  it('refuses a kernel file that is not a kernel, and a second source for the kernel', async () => {
+    await writeFile(join(repo, 'broken.json'), '{');
+    await writeFile(join(repo, 'other.json'), JSON.stringify({ ...KERNEL, rootTask: 7 }));
+    await git('add', 'broken.json', 'other.json');
+    await git('commit', '-m', 'files');
+    await expect(rts('rts.freeze', { kernelFile: 'broken.json' })).rejects.toThrow(/broken\.json is not JSON/);
+    await expect(rts('rts.freeze', { kernelFile: 'other.json' })).rejects.toThrow(/other\.json" is not a valid kernel: rootTask/);
+    await expect(rts('rts.freeze', { kernelFile: 'other.json', kernel: KERNEL })).rejects.toThrow(/pass either kernelFile/);
+    await expect(rts('rts.freeze', { kernel: KERNEL })).rejects.toThrow(/pass only kernelFile/);
   });
 
   it('reads results only from the results directory', async () => {

@@ -80,7 +80,6 @@ import { ISessionSubagentService } from '#/features/subagent/session/subagent';
 import type { SubagentHandle } from '#/features/subagent/tools/agent/agentTool';
 
 import { newTowerStore, runningTowerAgentIds, TOWER_MAIN_AGENT_ONLY, TOWER_MODE_USER_ENABLED_ONLY } from './support';
-import { userCancellationReason } from '#/_base/utils/abort';
 import { TowerSpawnInputSchema, type TowerSpawnInput } from '../schemas';
 import { IProviderCatalogService } from '#/features/providerCatalog/catalog/providerCatalogService';
 
@@ -290,7 +289,6 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
       };
       const stopped = assignmentProblem(target, {
         state,
-        userStopReason: userCancellationReason().message,
         lastUserPromptAt: this.tower.lastUserPromptAt,
       });
       if (stopped !== undefined) return timedToolReturn(ctx, failedToolReturn(stopped));
@@ -679,6 +677,7 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
       role: config.role,
       tower: state.createdAt,
       missionId: run.missionId,
+      branch: state.missions.find((mission) => mission.id === run.missionId)?.branch,
       promptProfile: config.profile,
       promptVersion: config.version,
       promptConfigHash: promptConfigHash(config),

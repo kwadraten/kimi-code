@@ -6,10 +6,9 @@ import { pipeline } from 'node:stream/promises';
 
 import { z } from 'zod';
 
-import { userCancellationReason } from '#/_base/utils/abort';
 import { toInputJsonSchema } from '#/tool/input-schema';
 
-import { branchTip, GitError, isAncestor } from '../protocol/git';
+import { branchTip, GitError, isAncestor, tryGit } from '../protocol/git';
 import { rebaseWaiversOf } from '../protocol/missionGate';
 import { RTS_RESULTS_DIR, TOWER_NAME } from '../protocol/paths';
 import { TowerProtocolError, type TowerStore } from '../protocol/store';
@@ -31,6 +30,7 @@ import {
   RtsHashSchema,
   RtsIdSchema,
   staleFields,
+  type AhtnKernel,
   type ArtifactRef,
   type BuildBinding,
   type EvidenceBody,
@@ -55,7 +55,7 @@ import { rtsHash, textHash } from './hash';
 import { deriveGraphs, methodKey, recordEvent, transitionKey } from './intake';
 import { l0Evidence, validateGenome } from './l0';
 import BRIEFING_GUIDE from './prompts/briefing-guide.md?raw';
-import { planRecovery, userStoppedAgents } from './recovery';
+import { readRecovery } from './recovery';
 import { recordRunUsage, RtsRegistry } from './registry';
 import type { RtsRegistryState, RtsRunUsage } from './registryState';
 import {
@@ -148,7 +148,16 @@ export const RTS_METHOD_INPUTS = {
       id: z.string().min(1),
     })
     .strict(),
-  'rts.freeze': z.object({ kernel: AhtnKernelSchema.optional(), kernelMission: z.string().optional() }).strict(),
+  'rts.freeze': z
+    .object({
+      kernel: AhtnKernelSchema.optional(),
+      kernelMission: z.string().optional(),
+      kernelFile: z.string().min(1).optional(),
+    })
+    .strict()
+    .refine((value) => value.kernelFile === undefined || (value.kernel === undefined && value.kernelMission === undefined), {
+      error: 'pass either kernelFile, or kernel with kernelMission',
+    }),
   'rts.budget': z.object({ matches: z.number().int().min(0), wallClockMs: z.number().min(0) }).strict(),
   'rts.qualify': z
     .object({ resultsFile: z.string().min(1), policy: EngineQualificationPolicySchema.partial().default({}) })
@@ -308,9 +317,8 @@ class RtsService {
   }
 
   private async status(): Promise<unknown> {
-    const state = await this.context.store.load();
+    await this.context.store.load();
     const registry = await this.registry.load();
-    const userStopReason = userCancellationReason().message;
     const jobs = Object.values(registry.jobs);
     const count = (status: string): number => jobs.filter((job) => job.status === status).length;
     const common = {
@@ -372,16 +380,7 @@ class RtsService {
       graphs: deriveGraphs(registry),
       budget: { ...registry.budget, ledger: registry.budget.ledger.length, remaining: remainingBudget(registry) },
       runner: registry.runner,
-      recovery: planRecovery({
-        state,
-        registry,
-        runningAgentIds: this.context.runningAgentIds,
-        userStopReason,
-        userStoppedAgents: userStoppedAgents(
-          await this.context.store.recentLog(Number.MAX_SAFE_INTEGER),
-          userStopReason,
-        ),
-      }),
+      recovery: (await readRecovery(this.context.store, this.context.runningAgentIds)) ?? { scenario: 'same-session', steps: [] },
     };
   }
 
@@ -411,23 +410,31 @@ class RtsService {
   private async freeze(input: Input<'rts.freeze'>): Promise<unknown> {
     const state = await this.context.store.load();
     if (input.kernel !== undefined && !state.missions.some((mission) => mission.id === input.kernelMission)) {
-      throw new TowerProtocolError('a new kernel needs kernelMission: the architecture mission that delivered it');
+      throw new TowerProtocolError(
+        'a new kernel needs kernelMission: the architecture mission that delivered it. For a kernel file already committed on the base branch, pass only kernelFile: its path from the repository root',
+      );
     }
+    const committed = input.kernelFile === undefined ? undefined : await this.readKernelFile(input.kernelFile, state.base);
+    const incoming = committed?.kernel ?? input.kernel;
     return this.registry.update((registry) => {
-      if (input.kernel !== undefined) {
+      if (incoming !== undefined) {
         const published = [registry.kernel, ...Object.values(registry.libraries).map((item) => item.kernel)].find(
-          (item) => item?.interfaceVersion === input.kernel!.interfaceVersion,
+          (item) => item?.interfaceVersion === incoming.interfaceVersion,
         );
-        if (published !== undefined && rtsHash(published) !== rtsHash(input.kernel)) {
+        if (published !== undefined && rtsHash(published) !== rtsHash(incoming)) {
           throw new TowerProtocolError(
-            `kernel interface ${input.kernel.interfaceVersion} is already published with different content — publish a new interfaceVersion`,
+            `kernel interface ${incoming.interfaceVersion} is already published with different content — publish a new interfaceVersion`,
           );
         }
-        registry.kernel = input.kernel;
-        registry.kernelMission = { missionId: input.kernelMission!, tower: state.createdAt };
+        registry.kernel = incoming;
+        registry.kernelMission =
+          committed === undefined ? { missionId: input.kernelMission!, tower: state.createdAt } : undefined;
+        registry.kernelFile = committed?.source;
       }
       const { kernel } = registry;
-      if (kernel === undefined) throw new TowerProtocolError('no kernel is registered — pass kernel and kernelMission');
+      if (kernel === undefined) {
+        throw new TowerProtocolError('no kernel is registered — pass kernelFile, or kernel and kernelMission');
+      }
       const latest = new Map<string, { method: MethodPackage; at: string }>();
       const skipped: string[] = [];
       for (const [key, { method, origin }] of Object.entries(registry.methods)) {
@@ -915,8 +922,12 @@ class RtsService {
       const status = known === undefined ? 'unknown' : known.status === 'merged' ? 'merged' : 'not-merged';
       if (missions.get(missionId)?.status !== 'unknown') missions.set(missionId, { missionId, status });
     };
-    addMission(registry.kernelMission, 'the kernel');
     const commitsOffBase: string[] = [];
+    if (registry.kernelFile === undefined) {
+      addMission(registry.kernelMission, 'the kernel');
+    } else if (!(await this.isOnBase(registry.kernelFile.commit, baseCommit, state))) {
+      commitsOffBase.push('the kernel');
+    }
     for (const item of packages) {
       addMission(item.origin, item.label);
       if (!(await this.isOnBase(item.commit, baseCommit, state))) commitsOffBase.push(item.label);
@@ -998,6 +1009,24 @@ class RtsService {
         throw new TowerProtocolError(`artifact "${ref.path}" does not match its sha256 — nothing was recorded and the lease is still open`);
       }
     }
+  }
+
+  private async readKernelFile(
+    path: string,
+    base: string,
+  ): Promise<{ kernel: AhtnKernel; source: { path: string; commit: string } }> {
+    const { repoRoot } = this.context.store;
+    const commit = await branchTip(repoRoot, base);
+    const text = await tryGit(repoRoot, ['show', `${commit}:${path}`], { trimEnd: false });
+    if (text === null) {
+      throw new TowerProtocolError(`kernel file "${path}" is not committed on ${base} — use its path from the repository root`);
+    }
+    const parsed = AhtnKernelSchema.safeParse(parseJson(path, text));
+    if (!parsed.success) {
+      const [issue] = parsed.error.issues;
+      throw new TowerProtocolError(`kernel file "${path}" is not a valid kernel: ${issue!.path.join('.') || '(root)'}: ${issue!.message}`);
+    }
+    return { kernel: parsed.data, source: { path, commit } };
   }
 
   private async readResults(name: string): Promise<{ path: string; sha256: string; text: string }> {

@@ -22,7 +22,7 @@ import {
   TowerStore,
 } from '#/features/tower/protocol/index';
 import type { TowerRosterEntry, TowerState } from '#/features/tower/protocol/index';
-import { userCancellationReason } from '#/_base/utils/abort';
+import { USER_STOP_REASON, userCancellationReason } from '#/_base/utils/abort';
 import { IAgentTowerService } from '#/features/tower/tower';
 import { ITowerRateLimitService } from '#/features/tower/towerRateLimit';
 import type { ProfileUpdateData } from '#/agent/profile/profile';
@@ -617,10 +617,10 @@ describe('TowerSpawnOp', () => {
       expect(state.roster.agents.map((agent) => agent.name)).toEqual(['w-rival']);
     });
 
-    it('does not replace a worker the user stopped until the user writes again', async () => {
+    it.each([userCancellationReason().message, USER_STOP_REASON])('does not replace a worker the user stopped ("%s") until the user writes again', async (reason) => {
       await store.registerSpawnedAgent(rival(), { id: 'M1', owner: 'w-rival' });
       lastUserPromptAt = new Date(Date.now() - 1000).toISOString();
-      await store.markAgentDied('agent-9', 'killed', userCancellationReason().message);
+      await store.markAgentDied('agent-9', 'killed', reason);
       const refused = await execute({ ...WORKER_ARGS, role: 'strategy' });
       expect(refused.output).toContain('the user stopped worker "w-rival"');
       expect(createAgent).not.toHaveBeenCalled();

@@ -1,8 +1,8 @@
+import { isTowerAgentStoppedByUser } from '../reconcileWatch';
 import type { TowerRosterEntry, TowerState } from '../protocol/types';
 
 export interface ContinuityInput {
   readonly state: TowerState;
-  readonly userStopReason: string;
   readonly lastUserPromptAt?: string | undefined;
 }
 
@@ -21,7 +21,7 @@ function sharesWork(entry: TowerRosterEntry, target: AssignmentTarget): boolean 
 }
 
 function awaitsUser(entry: TowerRosterEntry, input: ContinuityInput): boolean {
-  if (entry.diedAt === undefined || entry.deathReason?.trim() !== input.userStopReason) return false;
+  if (entry.diedAt === undefined || !isTowerAgentStoppedByUser(entry)) return false;
   return input.lastUserPromptAt === undefined || input.lastUserPromptAt <= entry.diedAt;
 }
 

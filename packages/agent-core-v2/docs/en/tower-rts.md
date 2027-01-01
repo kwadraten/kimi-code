@@ -79,6 +79,13 @@ Agent IDs are only unique within a session, so runs are identified by session an
 | Another session ran the mission | Spawn a new worker; the role is picked up from the registry |
 | Tower state was lost | Reconcile Git, the log, and the registry; invent no completion |
 | The user stopped the agent | Ask the user, also in later sessions |
+| A survey is completed and its worker has finished | Close it with `tower.merge`; the reconcile watch wakes an idle tower for this |
+
+`tower.init()` and `tower.status()` show the open steps whenever `.tower/rts/registry.json` exists. A tower that calls only those two therefore still sees them. Without that file both are unchanged.
+
+`tower.init()` empties the activity log when it creates a lost state again. Before that, the runs that the log shows as merged or stopped by the user are marked in the registry. Runs of a lost state stay in the steps until their branch is merged or the new state has a run of its own. A run that the user stopped stays until a new run has the same role.
+
+A stop counts as the user's when its reason is one of the two in `isUserStopReason`: the cancellation text of the core, or `USER_STOP_REASON`, which `/tasks` in the terminal sends. This applies to all Tower agents, with or without a role.
 
 For agents with a role, three of these rules are enforced in code, not only in the prompt:
 
@@ -86,7 +93,7 @@ For agents with a role, three of these rules are enforced in code, not only in t
 - A user-stopped agent is neither resumed nor replaced before the user has written another message. Code cannot tell whether that message asks for it, so the prompt still says to ask.
 - A mission never gets a second live worker. This covers resuming a worker beside a live one, and two spawns that prepare at the same time.
 
-Agents without a role keep the behavior they had before.
+Apart from recognizing stops from `/tasks`, agents without a role keep the behavior they had before.
 
 ## Baselines
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { USER_STOP_REASON } from '#/_base/utils/abort';
 import type { TowerMission, TowerRosterEntry, TowerState } from '#/features/tower/protocol/index';
 import {
   createEvidence,
@@ -8,7 +9,7 @@ import {
   type Evidence,
   type EvaluationKey,
 } from '#/features/tower/rts/contracts';
-import { planRecovery, userStoppedAgents } from '#/features/tower/rts/recovery';
+import { mergedBranches, planRecovery, userStoppedAgents } from '#/features/tower/rts/recovery';
 import { emptyRegistryState, type RtsRunRecord } from '#/features/tower/rts/registryState';
 import {
   createReleaseSnapshot,
@@ -175,7 +176,7 @@ describe('RTS release gate', () => {
 
 describe('recovery matrix', () => {
   const CREATED = '2026-12-30T00:00:00.000Z';
-  const USER_STOP = 'Stopped by user';
+  const USER_STOP = USER_STOP_REASON;
   const mission = (id: string, status: TowerMission['status'] = 'active') =>
     ({ id, status, branch: `feat/${id}`, owner: 'w' }) as TowerMission;
   const agent = (override: Partial<TowerRosterEntry>): TowerRosterEntry => ({
@@ -200,7 +201,6 @@ describe('recovery matrix', () => {
       } as TowerState,
       registry: { ...emptyRegistryState(), runs: input.runs ?? [] },
       runningAgentIds: new Set(input.running),
-      userStopReason: USER_STOP,
       userStoppedAgents: new Set(input.stopped),
     });
   }
@@ -244,7 +244,7 @@ describe('recovery matrix', () => {
       `${CREATED} tower died name=c agent=agent-2 kind=worker status=killed reason=${USER_STOP} mission=M3 session=s0 pid=1`,
       `${CREATED} tower revived name=c agent=agent-2 kind=worker session=s0 pid=1`,
     ];
-    expect([...userStoppedAgents(log, USER_STOP)]).toEqual(['s0/agent-1']);
+    expect([...userStoppedAgents(log)]).toEqual(['s0/agent-1']);
   });
 
   it('across sessions: keeps an old run apart from a new agent that got the same id', () => {
@@ -265,5 +265,32 @@ describe('recovery matrix', () => {
     const result = plan({ recoveredAt: CREATED, createdAt: '2026-12-31T00:00:00.000Z', missions: [], runs: [run()] });
     expect(result.scenario).toBe('state-lost');
     expect(result.steps.map((step) => step.action)).toEqual(['reconcile', 'ask-human']);
+  });
+
+  it('after a state loss followed by a fresh init: still reports the earlier runs', () => {
+    const fresh = { createdAt: '2026-12-31T00:00:00.000Z', missions: [] };
+    const result = plan({ ...fresh, runs: [run({ branch: 'feat/a' }), run({ agentId: 'agent-2', role: 'reviewer' })], stopped: ['s0/agent-1'] });
+    expect(result.scenario).toBe('state-lost');
+    expect(result.steps.map((step) => step.action)).toEqual(['reconcile', 'ask-human']);
+    expect(result.steps[1]!.reason).toMatch(/the user stopped this strategy agent.*feat\/a/);
+    expect(plan({ ...fresh, runs: [run({ branch: 'feat/a', outcome: 'merged' })] })).toEqual({ scenario: 'same-session', steps: [] });
+  });
+
+  it('after a state loss: drops earlier runs once new work starts, except what the user stopped', () => {
+    const fresh = { createdAt: '2026-12-31T00:00:00.000Z', missions: [] };
+    const next = (role: RtsRunRecord['role']) => run({ sessionId: 's1', tower: fresh.createdAt, role, missionId: 'M9' });
+    expect(plan({ ...fresh, runs: [run(), next('counter')] }).steps).toEqual([]);
+    expect(plan({ ...fresh, recoveredAt: fresh.createdAt, runs: [run(), next('counter')] }).steps).toEqual([]);
+    const stoppedRun = run({ outcome: 'user-stopped' });
+    expect(plan({ ...fresh, runs: [stoppedRun, next('counter')] }).steps.map((step) => step.action)).toEqual(['reconcile', 'ask-human']);
+    expect(plan({ ...fresh, runs: [stoppedRun, next('strategy')] }).steps).toEqual([]);
+  });
+
+  it('reads merged branches from the activity log', () => {
+    expect(mergedBranches([
+      '2027-01-01T00:00:00.000Z tower merge branch=feat/a base=main merge_commit=1234567',
+      '2027-01-01T00:00:00.000Z tower merge.noop branch=feat/b kind=survey',
+      '2027-01-01T00:00:00.000Z tower merge.blocked branch=feat/c reason=dirty',
+    ])).toEqual(new Set(['feat/a', 'feat/b']));
   });
 });

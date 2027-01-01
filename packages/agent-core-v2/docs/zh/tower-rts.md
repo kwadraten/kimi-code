@@ -79,6 +79,13 @@ agent ID 只在一个会话内唯一，因此用会话加 agent ID 来标识一�
 | mission 由另一个会话运行过 | 派生新的 worker，角色从 registry 继承 |
 | Tower 状态丢失 | 核对 Git、日志和 registry，不虚构完成记录 |
 | 用户停止了 agent | 询问用户，之后的会话也一样 |
+| survey 已完成，worker 也已结束 | 用 `tower.merge` 关闭；reconcile 监视会为此唤醒空闲的 tower |
+
+只要存在 `.tower/rts/registry.json`，`tower.init()` 和 `tower.status()` 就会显示待处理的步骤，因此只调用这两个方法的 tower 也能看到。没有该文件时，两者的行为不变。
+
+重新创建丢失的状态时，`tower.init()` 会清空活动日志。在此之前，日志中显示已合并或被用户停止的运行会先在 registry 中标记。丢失状态中的运行会一直列在步骤中，直到其分支已合并，或新状态有了自己的运行。被用户停止的运行则保留到出现相同角色的新运行为止。
+
+停止原因是 `isUserStopReason` 认可的两种之一时，视为用户停止：核心的取消文本，或终端中 `/tasks` 发送的 `USER_STOP_REASON`。这适用于所有 Tower agent，无论是否带角色。
 
 对于带角色的 agent，其中三条规则由代码强制执行，不只写在提示词里：
 
@@ -86,7 +93,7 @@ agent ID 只在一个会话内唯一，因此用会话加 agent ID 来标识一�
 - 用户停止的 agent，在用户再次发送消息之前，既不能恢复，也不能由别的 agent 替代。代码无法判断那条消息是否同意恢复，因此提示词仍要求先询问用户。
 - 一个 mission 不会有两个同时存活的 worker。这包括在已有 worker 运行时恢复另一个，以及两次派生同时准备的情况。
 
-不带角色的 agent 行为与以前相同。
+除了能识别来自 `/tasks` 的停止之外，不带角色的 agent 行为与以前相同。
 
 ## 基线
 

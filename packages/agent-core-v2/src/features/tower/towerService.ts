@@ -382,7 +382,6 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
               const problem = resumeProblem(entry, {
                 state,
                 runningAgentIds: () => runningTowerAgentIds(this.toolExecutor),
-                userStopReason: userCancellationReason().message,
                 lastUserPromptAt: this.lastUserPromptAt,
               });
               return { entry, branch, problem };

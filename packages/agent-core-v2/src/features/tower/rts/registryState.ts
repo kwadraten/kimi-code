@@ -187,6 +187,7 @@ const RunRecordSchema = z
     role: z.enum(RTS_ROLES),
     tower: z.string(),
     missionId: z.string().optional(),
+    branch: z.string().optional(),
     promptProfile: z.string(),
     promptVersion: z.string(),
     promptConfigHash: RtsHashSchema,
@@ -201,6 +202,7 @@ const RunRecordSchema = z
     systemPromptHash: RtsHashSchema,
     spawnedAt: z.string(),
     usage: z.array(RunUsageSchema).optional(),
+    outcome: z.enum(['user-stopped', 'merged']).optional(),
   })
   .strict();
 export type RtsRunRecord = z.infer<typeof RunRecordSchema>;
@@ -212,6 +214,7 @@ export const RtsRegistryStateSchema = z
     events: z.record(z.string(), EventRecordSchema),
     kernel: AhtnKernelSchema.optional(),
     kernelMission: z.object({ missionId: z.string(), tower: z.string() }).strict().optional(),
+    kernelFile: z.object({ path: z.string(), commit: z.string() }).strict().optional(),
     methods: z.record(z.string(), z.object({ method: MethodPackageSchema, origin: OriginSchema }).strict()),
     transitions: z.record(z.string(), z.object({ transition: TransitionSchema, origin: OriginSchema }).strict()),
     counters: z.record(z.string(), CounterRecordSchema),

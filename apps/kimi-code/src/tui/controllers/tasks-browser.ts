@@ -1,4 +1,5 @@
 import type { AgentBackgroundTaskInfo, BackgroundTaskInfo, Session } from '@moonshot-ai/kimi-code-sdk';
+import { USER_STOP_REASON } from '@moonshot-ai/kimi-code-sdk/lite';
 import type { ProcessTerminal, TUI } from '@moonshot-ai/pi-tui';
 
 import {
@@ -15,7 +16,6 @@ import { t } from '#/tui/i18n';
 import type { Theme } from '#/tui/theme';
 import type { PromptInput } from '../components/editor/prompt-input';
 import type { AppState } from '../types';
-import { USER_STOP_REASON } from '../utils/background-task-status';
 import {
   beginScreenTakeover,
   endScreenTakeover,
