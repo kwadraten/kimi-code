@@ -547,10 +547,11 @@ describe('first slice: from a registered method to a release snapshot', () => {
     expect(genome.transitions).toEqual(['rush-to-siege']);
 
     const settleNext = async (body: (key: EvaluationKey) => Partial<EvidenceBody>) => {
-      const { claimed } = await rts<{ claimed: (ClaimResult['claimed'][number] & { jobFile: string })[] }>('rts.claim');
+      const { claimed } = await rts<{ claimed: (ClaimResult['claimed'][number] & { jobFile: string; resultsDir: string })[] }>('rts.claim');
       const [job] = claimed;
       const handed = JSON.parse(await readFile(store.abs(job!.jobFile), 'utf8')) as Record<string, unknown>;
-      expect(handed).toMatchObject({ jobId: job!.jobId, key: job!.request.key, genome: { genomeHash }, reservation: { matches: plannedMatches(job!.request.key) } });
+      expect(handed).toMatchObject({ jobId: job!.jobId, key: job!.request.key, genome: { genomeHash }, reservation: { matches: plannedMatches(job!.request.key) }, resultsDir: job!.resultsDir });
+      expect(job!.resultsDir).toBe(store.abs(`.tower/rts/results/${job!.jobId.slice(0, 12)}-1`));
       expect((handed['methods'] as { methodId: string; code: object }[]).map((item) => item.methodId)).toEqual(expect.arrayContaining(['rush', 'siege']));
       await writeResult(`${job!.jobId}.json`, job!.request.key, body(job!.request.key));
       return rts<{ nextLevel: string }>('rts.settle', { jobId: job!.jobId, leaseId: job!.leaseId, resultsFile: `${job!.jobId}.json` });
