@@ -1009,6 +1009,9 @@ class RtsService {
       given = { ...(parseJson(path, text) as object), source: { path, sha256 } };
     }
     if (input.ares === undefined) return parseBody(given);
+    if ('pairs' in given) {
+      throw new TowerProtocolError('the results already have pairs; settle them without ares. Ares files are only for a league run that left no pairs');
+    }
     const baseline = await this.readResults(input.ares.baselineFile);
     const candidate = await this.readResults(input.ares.candidateFile);
     try {
@@ -1078,11 +1081,11 @@ class RtsService {
       base = await realpath(root);
       file = await realpath(join(root, name));
     } catch {
-      throw new TowerProtocolError(`result file "${name}" does not exist in ${RTS_RESULTS_DIR}`);
+      throw new TowerProtocolError(`result file "${name}" does not exist in ${root}; name it relative to that folder, and copy the whole run there if it was written elsewhere`);
     }
     const inside = relative(base, file);
     if (inside.length === 0 || inside.startsWith(`..${sep}`) || inside === '..' || !file.startsWith(base + sep)) {
-      throw new TowerProtocolError(`result file "${name}" is outside ${RTS_RESULTS_DIR}`);
+      throw new TowerProtocolError(`result file "${name}" is outside ${root}; name it relative to that folder, and copy the whole run there if it was written elsewhere`);
     }
     if (!(await stat(file)).isFile()) throw new TowerProtocolError(`result file "${name}" is not a regular file`);
     return file;

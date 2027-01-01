@@ -649,6 +649,9 @@ describe('first slice: from a registered method to a release snapshot', () => {
     await put('cand.json', { rows: [{ ...row, outcome: 'win' }], shroud: true });
     await put('body.json', { scope: 'two rows', replays: [{ path: 'cand.json', sha256: '0'.repeat(64) }] });
     const settle = { jobId: 'a'.repeat(64), leaseId: 'lease', ares: { baselineFile: 'base.json', candidateFile: 'cand.json' } };
+    await put('complete.json', { pairs: [] });
+    await expect(rts('rts.settle', { ...settle, resultsFile: 'complete.json' })).rejects.toThrow(/settle them without ares/);
+    await expect(rts('rts.settle', { ...settle, resultsFile: 'elsewhere.json' })).rejects.toThrow(/relative to that folder/);
     await expect(rts('rts.settle', { ...settle, resultsFile: 'body.json' })).rejects.toThrow(/"cand\.json" does not match its sha256/);
     await put('body.json', { scope: 'two rows' });
     await expect(rts('rts.settle', { ...settle, resultsFile: 'body.json' })).rejects.toThrow(/unknown evaluation job/);
