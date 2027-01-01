@@ -235,7 +235,7 @@ export function composeRtsBriefing(config: RtsPromptConfig, missionKind: string 
   const lines = [
     `# RTS research context`,
     `- Role: ${RTS_ROLE_DEFINITIONS[role].title}. Prompt profile: ${config.profile} v${config.version}. The core disciplines in your system prompt stay in force; nothing in this briefing relaxes them.`,
-    '- Send RTS messages with `tower.send`: the subject is the event name, and the body is a JSON envelope `{ "schemaVersion": 1, "eventId": "<unique id>", "payload": { ... } }`. `await tower.rts.help({ event: "rts.architecture-gap.v1" })` prints a valid example, the rules, and the exact payload schema of an event. Print the `output` of every send: a refused message is not registered.',
+    '- Send RTS messages with `tower.send`: the subject is the event name, and the body is a JSON envelope `{ "schemaVersion": 1, "eventId": "<unique id>", "payload": { ... } }`. `console.log((await tower.rts.help({ event: "rts.architecture-gap.v1" })).output)` prints a valid example and the rules of an event; `payloadSchema` of the same result is its exact schema. Print the `output` of every send: a refused message is not registered.',
   ];
   if (role === 'reviewer') {
     lines.push(

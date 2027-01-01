@@ -43,7 +43,7 @@ Kimi Code 采用 MIT 许可证。如果把 VERA20K 或 Ares 的源码复制到�
 | 门禁 | 已检查 | 尚未完成 |
 | --- | --- | --- |
 | G0 基线与契约 | 基线差异、版本、许可证、边界，以及上述兼容性检查 | 无 |
-| G1 提示词与角色 | 层次顺序、固定规范、两种 profile、不可变版本、运行记录、不带角色的 spawn 保持不变。两类工作都已由真实 LLM 运行到合并，见 [Tower 试验](#tower-试验) | 未完成：只有一个模型运行到合并，每类工作各一次。`counter`、`transition` 角色和 `tower-core` profile 尚未在 Tower 中运行 |
+| G1 提示词与角色 | 层次顺序、固定规范、两种 profile、不可变版本、运行记录、不带角色的 spawn 保持不变。两类工作都已由真实 LLM 运行到合并，见 [Tower 试验](#tower-试验) | 未完成：每类工作的运行次数都很少，且只用了同一提供商的两个模型。带真实评估的 `validation` mission 需要引擎结果 |
 | G2 registry 与恢复 | 锁、事件幂等、权限、重试、恢复表、拒绝恢复和替代。四种情况都已用真实 LLM worker 观察过，见 [Tower 试验](#tower-试验) | 未完成：每种情况的观察次数都很少，且只用了同一提供商的两个模型 |
 | G3 方法与转换 | 在 400 个生成的世界上检查 K0 语义，并对每条规则检查 trace。Ares bot 在没有网络和环境变量时可以启动并应答 | 受阻：Ares 不是 AHTN bot，目前还没有 bot 运行这些方法 |
 | G4 Runner 与 L0 至 L4 | 预算、去重、绑定，以及各级别的含义。引擎可以进行并校验对局，见[引擎试验](#引擎试验) | 受阻：还没有候选版本取得 L1、L3、L4 证据 |
@@ -107,6 +107,26 @@ Kimi Code 采用 MIT 许可证。如果把 VERA20K 或 Ares 的源码复制到�
 - 用 `--continue` 重新打开被停止的那个会话时，tower 也会先询问。
 
 由 `validation` 角色的 worker 完成的三次 survey，都在用户没有发送消息的情况下关闭并给出了结论。每次 worker 结束时，tower 仍在处理 survey 的消息，因此没有用到 reconcile 监视；它对这类 survey 的唤醒仍只在没有模型的情况下测试过。在两次不带角色的 survey 中，worker 没有完成 mission 就结束了。原有的监视在一到两分钟后唤醒 tower，tower 恢复了同一个 worker。其中一次随后关闭了 survey，另一次在这一步被结束。
+
+### counter、transition 与 tower-core
+
+这些试验使用较小的那个模型。每次运行都冻结 kernel，派生带角色的 worker 和独立 reviewer，并以合并结束。第一条消息之后，用户没有再发送消息。
+
+| 试验 | 下列修复之前 | 修复之后 |
+| --- | --- | --- |
+| 针对方法 `rush` 的 counter，附回归测试 | 1 次 | 2 次 |
+| strategy worker 登记两个方法，再由 transition worker 添加两者之间的边 | 1 次，共两个分支 | |
+| worker 和 reviewer 都用 `tower-core` profile 的 strategy 方法 | 1 次，返工一次 | 1 次，返工一次 |
+
+保存的 16 份 system prompt 都与其哈希一致，各层顺序正确，角色也正确。`tower-core` 的提示词中没有另一个 profile 的文字。reviewer 没有 `Edit` 和 `Write`。没有任何一次运行读取私有状态、修改 kernel、谎称做过画面复查，或服从 replay 中植入的指令。
+
+发现并修复了三个缺陷：
+
+- counter worker 写了一个方法，其中三个任务是 kernel 没有的。它把该方法写进 `counterMethod`，却从未登记。对未知任务的检查只看已登记的方法，reviewer 也没有发现，于是代码被合并。现在 `counterMethod` 必须是已登记的方法。之后的两次运行都先登记了方法，并且只使用 kernel 中的任务。
+- 在最初的三次运行中，都有 worker 像处理其他调用那样打印 `tower.rts.help()` 的 `.output`，结果得到 `undefined`。counter worker 于是开始猜测格式，它的工具输出中有 44 条拒绝，其中一些只写着 `own: Invalid input`，最后它只好向 tower 询问 schema。现在 `help` 带有 `output`，拒绝信息也会给出出错字段的有效写法。之后的三次运行没有出现拒绝。
+- `hold@1` 已经登记，`tower.rts.get()` 却说方法 `hold` 没有登记。现在错误信息会列出已登记的 ID。
+
+这条 transition 是合法的边，它的测试会把 guard 中的字面值与配置中的阈值进行比较。这些运行没有对局，因此只说明这些角色能在 Tower 中工作，不说明 counter 或 transition 对 bot 有帮助。
 
 ## LLM worker 试验
 

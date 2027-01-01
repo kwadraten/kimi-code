@@ -12,7 +12,7 @@ Run an async JavaScript script in the Tower worker sandbox (`tower.*` is the onl
 - `await tower.missions(options?: { include_closed?: boolean })` → `{ base, mode, recoveredAt?, missions, roster, missionCounts, rosterCounts, caller }`.
 - `await tower.inbox.list(options?: { limit?: number, include_read?: boolean })` → `Array<{ messageId, file, from, to, subject, body, sentAt, scope?, action? }>`. Unread by default; peeks without marking read.
 - `await tower.inbox.ack(input: { message_ids: string[] })` → `{ remaining: number }`.
-- RTS research workers only: `await tower.rts.status()`, `await tower.rts.get({ kind: string, id: string })`, and `await tower.rts.help({ event?: string })` read the research registry and the schema of each `rts.*` message.
+- RTS research workers only: `await tower.rts.status()`, `await tower.rts.get({ kind: string, id: string })`, and `await tower.rts.help({ event?: string })` read the research registry and the form of each `rts.*` message. Print `.output` of `help`; `status` and `get` return plain data.
 
 ## Action API
 

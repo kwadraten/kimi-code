@@ -15,6 +15,19 @@ describe('RTS message help', () => {
     expect(parseRtsEvent(type, body)).toMatchObject({ ok: true });
   });
 
+  it.each([
+    [
+      'rts.replay-analysis.v1',
+      { analysisId: 'a', own: { available: true, timeline: ['f300 refinery placed'] }, enemy: {} },
+      'own.timeline.0: Invalid input: expected object, received string; enemy: matches none of its 2 forms. Valid form, with values from another match: {"own":{"available":true,"timeline":[{"frame":1900,"fact":"first tank started"}],"production":"one factory"},"enemy":',
+    ],
+    ['rts.architecture-gap.v1', { action: 'report', gapId: 'g' }, 'capability: Invalid input: expected string, received undefined; '],
+    ['rts.method-ready.v1', { methodId: 'hold' }, 'method: Invalid input: expected object, received undefined; (root): Unrecognized key: "methodId". Valid form'],
+  ] as const)('names the field and shows its valid form when %s is refused', (type, payload, reason) => {
+    const result = parseRtsEvent(type, JSON.stringify({ schemaVersion: 1, eventId: 'e', payload }));
+    expect(result.ok ? '' : result.reason).toContain(reason);
+  });
+
   it('budgets exactly the matches its example panel plays', () => {
     const { key, budget } = RTS_EVENT_HELP['rts.evaluation-requested.v1']!.example as EvaluationRequest;
     expect(budget.matches).toBe(plannedMatches(key));

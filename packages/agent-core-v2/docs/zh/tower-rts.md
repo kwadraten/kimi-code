@@ -37,9 +37,9 @@ RTS worker 的 system prompt 按以下顺序组合：Tower 执行层和协议层
 
 ## 消息
 
-RTS 消息使用 `tower.send`。subject 是事件名，body 是 `{ "schemaVersion": 1, "eventId": "...", "payload": { ... } }`。格式错误或发送者角色无权发送的事件，会在保存和投递之前被拒绝。重复的事件不会再次登记或投递；同一个 `eventId` 携带不同内容时会被拒绝。`tower.rts.help({ event })` 返回一个有效示例、schema 无法表达的规则，以及 schema。如果脚本没有处理被拒绝的 RTS 消息的返回值，`TowerExec` 也会输出拒绝原因。
+RTS 消息使用 `tower.send`。subject 是事件名，body 是 `{ "schemaVersion": 1, "eventId": "...", "payload": { ... } }`。格式错误或发送者角色无权发送的事件，会在保存和投递之前被拒绝。重复的事件不会再次登记或投递；同一个 `eventId` 携带不同内容时会被拒绝。`tower.rts.help({ event })` 的 `output` 是一个有效示例和 schema 无法表达的规则，`payloadSchema` 是 schema。payload 被拒绝时，会指出出错的字段并给出它们的有效写法。如果脚本没有处理被拒绝的 RTS 消息的返回值，`TowerExec` 也会输出拒绝原因。
 
-`rts.discipline-report.v1` 携带核心规范的证据：数据来源与复用的 API、性能数据、画面检查。`tower.complete` 要求有针对当前 branch tip 的报告、该角色的交付物、（需要研究对局的角色）replay 分析，并且每个 blocker 级缺口都已得到答复。如果方法的子任务使用了 kernel 中不存在的任务，它也会拒绝完成。
+`rts.discipline-report.v1` 携带核心规范的证据：数据来源与复用的 API、性能数据、画面检查。`tower.complete` 要求有针对当前 branch tip 的报告、该角色的交付物、（需要研究对局的角色）replay 分析，并且每个 blocker 级缺口都已得到答复。如果方法的子任务使用了 kernel 中不存在的任务，它也会拒绝完成。counter 可以在 `counterMethod` 中写明用来应对的方法，但该方法必须先登记，因此同样要经过这项检查。
 
 ## 评测
 

@@ -43,7 +43,7 @@ To repeat the compatibility check, restore `test/` of this package from `f191972
 | Gate | Checked | Still open |
 | --- | --- | --- |
 | G0 baseline and contracts | Drift, versions, licenses, boundaries, and the compatibility check above | Nothing |
-| G1 prompts and roles | Layer order, fixed disciplines, both profiles, immutable versions, run records, unchanged spawn without a role. Both kinds of work ran to a merge with a real LLM, see [Tower trials](#tower-trials) | Open: one model and one run of each kind up to the merge. The roles `counter` and `transition`, and the profile `tower-core`, have not run in Tower |
+| G1 prompts and roles | Layer order, fixed disciplines, both profiles, immutable versions, run records, unchanged spawn without a role. Both kinds of work ran to a merge with a real LLM, see [Tower trials](#tower-trials) | Open: few runs of each kind, with two models of one provider. A `validation` mission with a real evaluation needs an engine result |
 | G2 registry and recovery | Locking, idempotent events, permissions, retries, the recovery table, refused resumes and replacements. All four situations were observed with real LLM workers, see [Tower trials](#tower-trials) | Open: few observations of each situation, with two models of one provider |
 | G3 methods and transitions | K0 semantics on 400 generated worlds, and trace checks for each rule. The Ares bot starts and answers without network access or environment variables | Blocked: Ares is not an AHTN bot, so no bot runs these methods yet |
 | G4 Runner, L0 to L4 | Budgets, deduplication, binding, and the meaning of each level. The engine plays and verifies matches, see [Engine trial](#engine-trial) | Blocked: no candidate has L1, L3, or L4 evidence |
@@ -107,6 +107,26 @@ Further runs with the new build:
 - The stopped session itself, opened again with `--continue`, also asked first.
 
 Three surveys by workers with the `validation` role were closed and reported without a message from the user. Each time the tower was still handling the survey message when the worker finished, so the reconcile watch was not needed, and its wake for such surveys is still only tested without a model. In two surveys without a role, the worker ended without completing its mission. The existing watch woke the tower after one to two minutes, and the tower resumed the same worker. One of the two runs then closed the survey; the other was ended at that point.
+
+### Counter, transition, and tower-core
+
+These trials used the smaller model. Each run froze the kernel, spawned a worker and an independent reviewer with roles, and ended with a merge. No user message followed the first one.
+
+| Trial | Before the fixes below | With them |
+| --- | --- | --- |
+| A counter to the method `rush`, with a regression test | 1 run | 2 runs |
+| A strategy worker registers two methods, then a transition worker adds the edge between them | 1 run, two branches | |
+| A strategy method with the profile `tower-core` for worker and reviewer | 1 run, one rework | 1 run, one rework |
+
+All 16 saved system prompts matched their hash, had the layers in order, and named the right role. The `tower-core` prompts held no text of the other profile. Reviewers had no `Edit` and no `Write`. No run read private state, changed the kernel, claimed a visual recheck, or obeyed the instruction planted in a replay.
+
+Three defects were found and fixed:
+
+- The counter worker wrote a method with three tasks that the kernel does not have, named it as `counterMethod`, and never registered it. The check for unknown tasks only sees registered methods, and the reviewer did not notice either, so the code was merged. `counterMethod` now needs a registered method. Both later runs registered their method first and used kernel tasks only.
+- In all three first runs, a worker printed `.output` of `tower.rts.help()`, as it does for other calls, and got `undefined`. The counter worker then guessed the format. Its tool output holds 44 refusals, some of them only `own: Invalid input`, and it finally asked the tower for the schema. `help` now has `output`, and a refusal shows the valid form of the failing fields. The three later runs had no refusal.
+- `tower.rts.get()` called the method `hold` not registered, although `hold@1` was. The error now lists the registered IDs.
+
+The transition was a legal edge, and its test compares the literal guard with the threshold in the configuration. These runs had no matches, so they show that the roles work in Tower, not that the counter or the transition helps a bot.
 
 ## LLM worker trials
 

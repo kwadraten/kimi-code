@@ -1,7 +1,7 @@
 import type { RtsEventType } from './roles';
 
 export interface RtsEventHelp {
-  readonly example: unknown;
+  readonly example: Readonly<Record<string, unknown>>;
   readonly rules: readonly string[];
 }
 
@@ -118,7 +118,10 @@ export const RTS_EVENT_HELP: Readonly<Partial<Record<RtsEventType, RtsEventHelp>
       replays: [REPLAY],
       uniqueScenarios: ['south-entrance'],
     },
-    rules: ['`targets` lists the methods it beats. `uniqueScenarios` names what no other counter covers.'],
+    rules: [
+      '`targets` lists the methods it beats. `uniqueScenarios` names what no other counter covers.',
+      '`counterMethod` is optional and names a method that answers the attack. Register that method with `rts.method-ready.v1` first.',
+    ],
   },
   'rts.transition-found.v1': {
     example: {

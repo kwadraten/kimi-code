@@ -37,9 +37,9 @@ To change prompt text, add a version in `prompts/index.ts` instead of editing a 
 
 ## Messages
 
-RTS messages use `tower.send`. The subject is the event name, and the body is `{ "schemaVersion": 1, "eventId": "...", "payload": { ... } }`. A malformed event, or one that the sender's role may not send, is refused before anything is stored or delivered. A repeated event is neither registered nor delivered twice; the same `eventId` with other content is refused. `tower.rts.help({ event })` returns a valid example, the rules that the schema cannot express, and the schema. When a script ignores the result of a refused RTS message, `TowerExec` prints the refusal anyway.
+RTS messages use `tower.send`. The subject is the event name, and the body is `{ "schemaVersion": 1, "eventId": "...", "payload": { ... } }`. A malformed event, or one that the sender's role may not send, is refused before anything is stored or delivered. A repeated event is neither registered nor delivered twice; the same `eventId` with other content is refused. In `tower.rts.help({ event })`, `output` is a valid example with the rules that the schema cannot express, and `payloadSchema` is the schema. A refused payload names the failing fields and shows their valid form. When a script ignores the result of a refused RTS message, `TowerExec` prints the refusal anyway.
 
-`rts.discipline-report.v1` carries the evidence for the disciplines: data sources and reused APIs, performance figures, and the visual check. `tower.complete` requires a report for the current branch tip, plus the deliverable of the role, a replay analysis for roles that study matches, and an answer to every blocker gap. It also refuses a method whose subtasks use a task that the kernel does not have.
+`rts.discipline-report.v1` carries the evidence for the disciplines: data sources and reused APIs, performance figures, and the visual check. `tower.complete` requires a report for the current branch tip, plus the deliverable of the role, a replay analysis for roles that study matches, and an answer to every blocker gap. It also refuses a method whose subtasks use a task that the kernel does not have. A counter may name the method that answers it in `counterMethod`, but only once that method is registered, so the same check applies to it.
 
 ## Evaluation
 

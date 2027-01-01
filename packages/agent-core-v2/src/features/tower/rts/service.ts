@@ -304,17 +304,28 @@ class RtsService {
 
   private help(input: Input<'rts.help'>): unknown {
     if (input.event !== undefined) {
+      const help = RTS_EVENT_HELP[input.event];
+      const body = { schemaVersion: RTS_SCHEMA_VERSION, eventId: '<unique id>', payload: '<payload>' };
       return {
+        output: [
+          `${input.event}: send it with tower.send, subject "${input.event}", body JSON.stringify(${JSON.stringify(body)}).`,
+          ...(help === undefined
+            ? []
+            : [`Example payload, with values from another match:\n${JSON.stringify(help.example, null, 1)}`, ...help.rules.map((rule) => `- ${rule}`)]),
+          'The field `payloadSchema` of this result has the full JSON schema.',
+        ].join('\n'),
         subject: input.event,
-        body: { schemaVersion: RTS_SCHEMA_VERSION, eventId: '<unique id>', payload: '<payload>' },
-        ...RTS_EVENT_HELP[input.event],
+        body,
+        ...help,
         payloadSchema: toInputJsonSchema(RTS_EVENT_PAYLOADS[input.event]),
         roles: Object.entries(RTS_ROLE_DEFINITIONS)
           .filter(([, role]) => role.events.includes(input.event!))
           .map(([name]) => name),
       };
     }
-    return this.isMain ? `${RTS_API_GUIDE.trim()}\n\n# Briefing\n\n${BRIEFING_GUIDE.trim()}` : { events: RTS_EVENT_TYPES };
+    return this.isMain
+      ? { output: `${RTS_API_GUIDE.trim()}\n\n# Briefing\n\n${BRIEFING_GUIDE.trim()}` }
+      : { output: `Pass one of these events: ${RTS_EVENT_TYPES.join(', ')}`, events: RTS_EVENT_TYPES };
   }
 
   private async status(): Promise<unknown> {
@@ -406,7 +417,13 @@ class RtsService {
       experiment: registry.experiments,
     };
     const table = tables[input.kind];
-    if (table[input.id] === undefined) throw new TowerProtocolError(`no ${input.kind} "${input.id}" is registered`);
+    if (table[input.id] === undefined) {
+      const ids = Object.keys(table);
+      const more = ids.length > 20 ? ` and ${String(ids.length - 20)} more` : '';
+      throw new TowerProtocolError(
+        `no ${input.kind} has the id "${input.id}" — ${ids.length === 0 ? 'none is registered' : `registered: ${ids.slice(-20).join(', ')}${more}`}`,
+      );
+    }
     return table[input.id];
   }
 

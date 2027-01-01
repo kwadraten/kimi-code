@@ -221,6 +221,24 @@ describe('RTS messages', () => {
     expect(await store.readInbox('tower', 10)).toEqual([]);
   });
 
+  it('accepts a counter without a method, and only a registered counterMethod', async () => {
+    await enlist('spotter', 'counter', await plan('Counter', 'src/methods/**'));
+    const counter = {
+      counterId: 'early-infantry', targets: ['rush'], failure: 'no defence before the first attack',
+      reproduction: { map: 'two-rivers', seed: 11, opponent: 'baseline', engineVersion: 'e1', steps: 'attack at frame 2900' },
+      replays: [{ path: 'replays/1.bin' }],
+    };
+    const named = { ...counter, counterId: 'answered', counterMethod: 'rush' };
+    const refused = await send('spotter', 'rts.counter-found.v1', named);
+    expect(refused).toMatchObject({ ok: false, output: expect.stringContaining('names the unregistered counterMethod "rush"') });
+    expect((await send('spotter', 'rts.counter-found.v1', counter)).ok).toBe(true);
+    expect((await send('spotter', 'rts.method-ready.v1', { method: RUSH })).ok).toBe(true);
+    expect((await send('spotter', 'rts.counter-found.v1', named)).ok).toBe(true);
+    await expect(rts('rts.get', { kind: 'method', id: 'rush' }, 'spotter')).rejects.toThrow('no method has the id "rush" — registered: rush@1');
+    await expect(rts('rts.get', { kind: 'job', id: 'x' }, 'spotter')).rejects.toThrow('none is registered');
+    expect(Object.keys((await new RtsRegistry(store).load()).counters)).toEqual(['early-infantry', 'answered']);
+  });
+
   it('delivers an ordinary message unchanged', async () => {
     const mission = await plan('Rush method', 'src/methods/**');
     await enlist('strategist', 'strategy', mission);
@@ -399,14 +417,16 @@ describe('RTS registry', () => {
   it('gives workers read methods only', async () => {
     await expect(rts('rts.budget', { matches: 1, wallClockMs: 1 }, 'strategist')).rejects.toThrow(/only available to the main agent/);
     await expect(rts('rts.status', {}, 'strategist')).resolves.toMatchObject({ revision: 0 });
+    await expect(rts('rts.help', {}, 'strategist')).resolves.toMatchObject({ output: expect.stringContaining('rts.method-ready.v1') });
     await expect(rts('rts.help', { event: 'rts.architecture-gap.v1' }, 'strategist')).resolves.toMatchObject({
+      output: expect.stringMatching(/"gapId": "rendered-frames"[^]*- `blocker`: the mission cannot be completed/),
       payloadSchema: expect.any(Object),
       roles: expect.arrayContaining(['strategy', 'reviewer']),
     });
   });
 
   it('documents every method and every input field in the guide', async () => {
-    const guide = await rts<string>('rts.help');
+    const { output: guide } = await rts<{ output: string }>('rts.help');
     for (const method of RTS_MAIN_METHODS) expect(guide).toContain(`tower.${method}(`);
     for (const field of Object.keys(RTS_METHOD_INPUTS['rts.evolve'].shape)) expect(guide).toContain(field);
   });

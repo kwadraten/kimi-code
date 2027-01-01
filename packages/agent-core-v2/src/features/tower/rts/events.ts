@@ -10,6 +10,7 @@ import {
   RtsIdSchema,
   TransitionSchema,
 } from './contracts';
+import { RTS_EVENT_HELP } from './eventHelp';
 import { rtsHash } from './hash';
 import {
   RTS_EVENT_TYPES,
@@ -280,11 +281,36 @@ export type RtsParseResult =
   | { readonly ok: true; readonly event: RtsEvent }
   | { readonly ok: false; readonly reason: string };
 
-function issueText(error: z.ZodError): string {
-  return error.issues
+interface FieldIssue {
+  readonly path: readonly PropertyKey[];
+  readonly message: string;
+}
+
+function fieldIssues(issues: readonly z.core.$ZodIssue[], parent: readonly PropertyKey[] = []): FieldIssue[] {
+  return issues.flatMap((issue): FieldIssue[] => {
+    const path = [...parent, ...issue.path];
+    if (issue.code !== 'invalid_union') return [{ path, message: issue.message }];
+    const intended = issue.errors.filter((form) => form.every((nested) => nested.code !== 'invalid_value'));
+    return intended.length === 1
+      ? fieldIssues(intended[0]!, path)
+      : [{ path, message: `matches none of its ${String(issue.errors.length)} forms` }];
+  });
+}
+
+function issueText(issues: readonly FieldIssue[]): string {
+  return issues
     .slice(0, 8)
-    .map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`)
+    .map((issue) => `${issue.path.map(String).join('.') || '(root)'}: ${issue.message}`)
     .join('; ');
+}
+
+function exampleText(type: RtsEventType, issues: readonly FieldIssue[]): string {
+  const example = RTS_EVENT_HELP[type]?.example;
+  if (example === undefined) return '';
+  const fields = new Set(issues.map((issue) => String(issue.path[0])));
+  const named = Object.entries(example).filter(([key]) => fields.has(key));
+  const shown = named.length === 0 ? example : Object.fromEntries(named);
+  return `. Valid form, with values from another match: ${JSON.stringify(shown)}`;
 }
 
 export function parseRtsEvent(subject: string, body: string): RtsParseResult {
@@ -303,12 +329,13 @@ export function parseRtsEvent(subject: string, body: string): RtsParseResult {
   }
   const envelope = EnvelopeSchema.safeParse(raw);
   if (!envelope.success) {
-    return { ok: false, reason: `${type} envelope is invalid: ${issueText(envelope.error)}` };
+    return { ok: false, reason: `${type} envelope is invalid: ${issueText(fieldIssues(envelope.error.issues))}` };
   }
   const known = type as RtsEventType;
   const payload = RTS_EVENT_PAYLOADS[known].safeParse(envelope.data.payload);
   if (!payload.success) {
-    return { ok: false, reason: `${type} payload is invalid: ${issueText(payload.error)}` };
+    const issues = fieldIssues(payload.error.issues);
+    return { ok: false, reason: `${type} payload is invalid: ${issueText(issues)}${exampleText(known, issues)}` };
   }
   return { ok: true, event: createRtsEvent(known, envelope.data.eventId, payload.data as never) };
 }

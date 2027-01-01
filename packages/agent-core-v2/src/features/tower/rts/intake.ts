@@ -94,6 +94,11 @@ export function recordEvent(
   return { duplicate: false, delivered: {}, ...(submitted === undefined ? {} : { submitted }) };
 }
 
+function unregistered(state: RtsRegistryState, methodIds: readonly string[]): string[] {
+  const known = new Set(Object.values(state.methods).map((entry) => entry.method.methodId));
+  return methodIds.filter((id) => !known.has(id));
+}
+
 function applyEvent(
   state: RtsRegistryState,
   event: RtsEvent,
@@ -117,8 +122,7 @@ function applyEvent(
     }
     case 'rts.transition-found.v1': {
       const { transition } = event.payload;
-      const known = new Set(Object.values(state.methods).map((entry) => entry.method.methodId));
-      const missing = [transition.fromMethod, transition.toMethod].filter((id) => !known.has(id));
+      const missing = unregistered(state, [transition.fromMethod, transition.toMethod]);
       if (missing.length > 0) {
         throw new TowerProtocolError(
           `transition "${transition.transitionId}" refers to unregistered method(s): ${missing.join(', ')}`,
@@ -130,6 +134,11 @@ function applyEvent(
     }
     case 'rts.counter-found.v1': {
       const { reproduction: _reproduction, ...counter } = event.payload;
+      if (counter.counterMethod !== undefined && unregistered(state, [counter.counterMethod]).length > 0) {
+        throw new TowerProtocolError(
+          `counter "${counter.counterId}" names the unregistered counterMethod "${counter.counterMethod}" — register it with rts.method-ready.v1 first, or leave counterMethod out: the reproducible defect is a complete counter`,
+        );
+      }
       recordUnique(state.counters, counter.counterId, { ...counter, origin }, `counter "${counter.counterId}"`);
       return undefined;
     }
