@@ -47,7 +47,6 @@ function makeHost() {
     state: {
       appState: {
         sessionId: 'ses-1',
-        environment: undefined,
         streamingPhase: 'idle' as 'idle' | 'waiting' | 'thinking' | 'composing' | 'shell',
         isCompacting: false,
         worktree: { root: WORKTREE, name: 'fix-login', repoRoot: '/repo' } as

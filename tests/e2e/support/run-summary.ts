@@ -32,7 +32,6 @@ interface ReportedAttachment {
   readonly body?: Buffer;
 }
 
-
 interface ReportedResult {
   readonly retry: number;
   readonly status: TestStatus;
@@ -149,8 +148,6 @@ const CLOSING_HEADING = new RegExp(`^(?:Error: )?(?:${[
   'The scenario body passed, but the closing checks failed',
   String.raw`Checks failed before \w+\(\)`,
   String.raw`The product did not shut down cleanly(?: before \w+\(\))?`,
-  String.raw`Web page checks failed after kimi web exited with code \d+`,
-  'The second tab did not close cleanly',
   'The fake (?:model|Kimi services) reported problems',
 ].join('|')}):$`);
 const DIFF_START = /^- Expected\s+-\s/;
@@ -173,28 +170,20 @@ const RUN_WORDS: Readonly<Record<RunStatus, string>> = {
   interrupted: '被中断',
 };
 
-const SURFACE_NAMES: Readonly<Record<Surface, string>> = { tui: 'TUI', acp: 'ACP', desktop: 'Desktop', web: 'Web', print: 'kimi -p' };
+const SURFACE_NAMES: Readonly<Record<Surface, string>> = { tui: 'TUI', print: 'kimi -p' };
 
 const VARIANT_TITLES: Readonly<Record<Variant, string>> = {
   'kitty-keyboard': '终端支持 Kitty 键盘协议',
   regular: 'TUI 按普通模式运行',
   dom: 'TUI 全屏模式用新渲染引擎',
-  'bare-editor': '编辑器不声明 fs 和终端',
-  'insecure-origin': '经局域网主机名的 HTTP 打开，页面不是安全上下文',
-  webkit: '浏览器换成 WebKit，和 Safari 同一个内核',
 };
 
 const FRAME_PLACES: Readonly<Record<Surface, string>> = {
   tui: '每一步之后的终端屏幕在「Attachments」里',
-  acp: 'ACP 没有界面，每一步之后编辑器收到的内容在「Attachments」里',
-  desktop: '每一步之后的截图在「Screenshots」里',
-  web: '每一步之后的截图在「Screenshots」里',
   print: '每一步之后的终端内容在「Attachments」里',
 };
 
 const ARTIFACT_PLATFORMS: Readonly<Partial<Record<NodeJS.Platform, string>>> = { win32: 'windows-', darwin: 'macos-' };
-
-const HAS_TRACE: Readonly<Record<Surface, boolean>> = { tui: false, acp: false, desktop: true, web: true, print: false };
 
 function isSurface(name: unknown): name is Surface {
   return (ALL_SURFACES as readonly unknown[]).includes(name);
@@ -317,9 +306,6 @@ function viewingHints(name: string, surface: Surface | undefined, shard: Shard |
   const hints = [
     `看画面：下载本次运行的 artifact \`${report}\`，解压后双击 \`index.html\`，点进场景。${surface === undefined ? '每一步之后的画面在用例的附件里' : FRAME_PLACES[surface]}，按步骤编号排列。`,
   ];
-  if (surface !== undefined && HAS_TRACE[surface]) {
-    hints.push(`失败的用例另有 Playwright trace：在仓库里运行 \`pnpm --filter @moonshot-ai/e2e exec playwright show-report <解压的目录>\` 打开报告，点用例里的「View Trace」；双击打开的 \`index.html\` 看不了 trace。`);
-  }
   return hints;
 }
 

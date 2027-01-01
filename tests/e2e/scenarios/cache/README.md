@@ -15,12 +15,12 @@
 
 每次压缩检查上一条主请求、压缩请求、重建后的第一条主请求及后续接续。正常压缩时只允许重建历史，摘要必须恰好一份。A7 的 HTTP 拒绝与 A15 的截断响应分别检查。A10 还逐项比较换键时的请求前缀，A11 的服务端跨键命中仍未知。
 
-[进程崩溃恢复](../../../scenarios/compaction-cache-recovery.test.ts) 单独覆盖 A14。进程在提问落盘后崩溃，新窗口从 262144 缩到 131072。摘要只能覆盖已完成的部分，压缩请求必须保留提问前的前缀。被中断的问题和修正都要原样交给后续主请求，再重开时仍应逐条延续。
+[进程崩溃恢复](../../../scenarios/compaction.test.ts) 单独覆盖 A14。进程在提问落盘后崩溃，新窗口从 262144 缩到 131072。摘要只能覆盖已完成的部分，压缩请求必须保留提问前的前缀。被中断的问题和修正都要原样交给后续主请求，再重开时仍应逐条延续。
 
 ## 如何登记有意断开的请求
 
 - 在 `break.reason` 写明原因，在 `break.at` 标出 `header` 或 `history`。原因用字符串字面量或同一文件中的字符串常量，位置在调用的选项对象里直接写出。
-- 缓存专项目录里的显式场景各自声明断点。只有下层测试时，至少列出一个实际声明断点的 `engine` 或 `kap` 用例，`case` 写完整标题，参数化标题写首个插值前的固定部分。可同时登记验证其他结果的辅助用例。
+- 缓存专项目录里的显式场景各自声明断点。只有下层测试时，至少列出一个实际声明断点的 `engine` 或 `integration` 用例，`case` 写完整标题，参数化标题写首个插值前的固定部分。可同时登记验证其他结果的辅助用例。
 - lint 静态检查声明，不能证明运行时一定经过该调用。测试还要核对操作确实生效、允许改变的部分和仍须保留的内容。比如新增工具时，检查旧工具定义与顺序、对话历史和本轮提问。
 
 ## 改动须知
@@ -63,8 +63,6 @@
 | `mcp-tool-change-with-on-demand-loading-keeps-the-prefix` | C1 | 按需加载工具时，延迟加载的 MCP 服务中途加工具，前缀不变 | #5526 |
 | `mcp-reconnect-keeps-the-prefix` | C2 | MCP 服务断开重连，工具列表和前缀不变 | #5545 |
 | `skill-keeps-the-prefix` | C4 | 用技能开一个回合，系统提示词、工具列表、前缀不变 | #5578 |
-| `turning-the-browser-control-off-and-on-keeps-the-prefix` | C5 | 关掉再打开内置浏览器控制，工具列表和前缀不变 | #5578 |
-| `editor-mcp-server-on-session-load-keeps-the-prefix` | C6 | ACP 编辑器重开会话时再传一次同样的 MCP 服务，工具列表和前缀不变 | #5545 |
 | `stopped-turns-keep-the-prefix-across-a-restart` | D5 | 模型写到一半停一次、命令跑到一半停一次，之后重启，前缀不变；「上一回合被中断」的提醒和被停掉的命令结果在重启之后也被比较 | 补 #5838 的重建覆盖率摘要列出的缺口 |
 | `retry-after-a-finished-turn-keeps-the-prefix` | D6 | 回合结束后模型服务失败一次、产品重试，前缀不变 | #5526 |
 | `subagent-requests-extend-each-other` | D7 | 子 agent 的每一步延续它自己的上一次请求，主 agent 前后也延续 | #5553 |
@@ -74,17 +72,16 @@
 | `agents-md-written-mid-session-keeps-the-prefix` | E1 | 关闭监听后新增项目 `AGENTS.md`，下一轮请求把全文交给模型；再改它，重启后的首次请求提醒一次，后续不重复，四轮仍延续原前缀 | #6616（补 #5573 的恢复检查） |
 | `files-changed-outside-the-product-keep-the-prefix` | E2 | 两个回合之间用户在产品外改、加文件，前缀不变 | #5526 |
 | `git-branch-switch-keeps-the-prefix` | E3 | 两个回合之间在终端里切 git 分支，前缀不变 | #5578 |
-| `trusting-a-new-folder-keeps-the-prefix` | E4 | 信任新文件夹后，项目指令只交给模型一次，多个回合和重启都在一个前缀上（TUI、Desktop、Web） | #5526 |
+| `trusting-a-new-folder-keeps-the-prefix` | E4 | 信任新文件夹后，项目指令只交给模型一次，多个回合和重启都在一个前缀上 | #5526 |
 | `date-change-keeps-the-prefix` | E5 | 会话中途本地日期变了（含重启），前缀不变 | #5570（加入测试时钟时） |
 | `init-keeps-the-prefix` | E6 | `/init` 生成 `AGENTS.md` 之后，系统提示词、工具列表、前缀不变 | #5578 |
-| `page-refresh-keeps-the-prefix` | F3 | 刷新 Web 页面之后再发一条，前缀延续，刷新前选的思考强度和权限模式没有被页面改回默认 | 补 #5838 把刷新页面算作重建、但还没有场景用过的缺口 |
 
 其他场景对缓存的覆盖（清单里的 `implicit`）只在操作前后都发了主请求时才算数。
 
 ## 不在这里
 
 - 清单里写明「缺口」的操作：没有测试，看 `catalog.yaml` 的 `gap`。
-- 清单里标 `kap` 的操作：由 KAP 层的 `tests/scenarios/prompt-cache.test.ts` 覆盖，主要是实验功能和插件。
+- 清单里标 `integration` 的操作：由[集成场景](../../../scenarios/AGENTS.md)覆盖，主要是 `prompt-cache.test.ts` 里的实验功能和插件。
 - 账本保证不了没有 miss：它只比较场景里实际发出的请求。场景都没有设假模型服务的类型（`provider.type`），跑的都是同一种协议，各家供应商在缓存断点规则上的差异测不到。
 
 ## 红了先看

@@ -6,9 +6,8 @@ import { REFRESH_ENV, stableJson } from '@moonshot-ai/testkit/fixtures';
 import { agent, read, requestCost, say, type FakeModel, type FakeProviderType, type RequestCost } from '@moonshot-ai/testkit/model';
 import { afterAll, expect, test as base } from 'vitest';
 
-import { scenarioFixtures, type ScenarioFixtures } from './support/scenario';
+import { engineFixtures, type EngineFixtures, type EngineHost } from './support/engine';
 
-type Harness = ScenarioFixtures['kap'];
 type Baseline = Record<string, Record<string, readonly RequestCost[]>>;
 
 const BASELINE = fileURLToPath(new URL('./request-cost.json', import.meta.url));
@@ -23,7 +22,7 @@ const NOTES = 'Notes from the release meeting.\nShip on Friday.\n';
 
 interface Journey {
   readonly providers: readonly FakeProviderType[];
-  run(kap: Harness, model: FakeModel): Promise<void>;
+  run(engine: EngineHost, model: FakeModel): Promise<void>;
 }
 
 const ALL_PROVIDERS: readonly FakeProviderType[] = ['kimi', 'openai', 'openai_responses', 'anthropic', 'google-genai'];
@@ -31,39 +30,36 @@ const ALL_PROVIDERS: readonly FakeProviderType[] = ['kimi', 'openai', 'openai_re
 const JOURNEYS: Readonly<Record<string, Journey>> = {
   'a first turn': {
     providers: ALL_PROVIDERS,
-    async run(kap, model) {
+    async run(engine, model) {
       model.script(say('Hello.'));
-      await turn(kap, 'hi');
+      await turn(engine, 'hi');
     },
   },
   'a turn that reads a file': {
     providers: ['kimi'],
-    async run(kap, model) {
-      await writeFile(join(kap.home.workspace, 'notes.md'), NOTES);
+    async run(engine, model) {
+      await writeFile(join(engine.home.workspace, 'notes.md'), NOTES);
       model.script(read('notes.md'), say('The notes say to ship on Friday.'));
-      await turn(kap, 'What do my notes say?');
+      await turn(engine, 'What do my notes say?');
     },
   },
   'a turn with a subagent': {
     providers: ['kimi'],
-    async run(kap, model) {
+    async run(engine, model) {
       model.script(agent({ prompt: 'Look around the workspace.', description: 'scout' }), say('The scout found nothing unusual.'));
       model.lane('subagent').script(say('Nothing unusual.'));
-      await turn(kap, 'Send a scout.');
+      await turn(engine, 'Send a scout.');
     },
   },
   'a compaction and the turn after it': {
     providers: ['kimi'],
-    async run(kap, model) {
+    async run(engine, model) {
       model.script(say('First answer.'), say('Second answer.'));
       model.lane('compaction').script(say('Summary: the user asked a question and got the first answer.'));
-      const { id } = await kap.createSession();
-      await kap.prompt(id, 'First question.');
-      await kap.waitIdle(id);
-      await kap.compact(id);
-      await kap.waitIdle(id);
-      await kap.prompt(id, 'Second question.');
-      await kap.waitIdle(id);
+      const id = await engine.create();
+      await engine.run(id, 'First question.');
+      await engine.compact(id);
+      await engine.run(id, 'Second question.');
     },
   },
 };
@@ -81,10 +77,8 @@ async function readBaseline(): Promise<Baseline> {
   }
 }
 
-async function turn(kap: Harness, text: string): Promise<void> {
-  const { id } = await kap.createSession();
-  await kap.prompt(id, text);
-  await kap.waitIdle(id);
+async function turn(engine: EngineHost, text: string): Promise<void> {
+  await engine.run(await engine.create(), text);
 }
 
 function costProblems(expected: readonly RequestCost[] | undefined, actual: readonly RequestCost[]): string[] {
@@ -119,11 +113,11 @@ afterAll(async () => {
 });
 
 for (const provider of ALL_PROVIDERS) {
-  const test = base.extend<ScenarioFixtures>(scenarioFixtures({ provider }));
+  const test = base.extend<EngineFixtures>(engineFixtures({ provider: { type: provider } }));
   for (const [journey, { providers, run }] of Object.entries(JOURNEYS)) {
     if (!providers.includes(provider)) continue;
-    test(`${journey} on ${provider} sends requests of the size the baseline records`, async ({ kap, model }) => {
-      await run(kap, model);
+    test(`${journey} on ${provider} sends requests of the size the baseline records`, async ({ engine, model }) => {
+      await run(engine, model);
       const costs = model.requests().map(requestCost);
       if (refreshing) {
         measured[provider] = { ...measured[provider], [journey]: costs };

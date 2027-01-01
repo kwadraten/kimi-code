@@ -7,7 +7,7 @@ const config = { ignore: ['@moonshot-ai/app-components', '@moonshot-ai/app-ui'] 
 
 await test('changesetProblems accepts product, library and empty frontmatter changesets', () => {
   const files = [
-    { file: '.changeset/product.md', text: '---\n"@moonshot-ai/kimi-code": patch\n"kimi-code-app": minor\n---\n\nFix a bug.\n' },
+    { file: '.changeset/product.md', text: '---\n"@moonshot-ai/kimi-code": minor\n---\n\nFix a bug.\n' },
     { file: '.changeset/crlf.md', text: '---\r\n"kimi-code": major\r\n---\r\nWindows fix.\r\n' },
     { file: '.changeset/empty.md', text: '---\n---\n' },
     { file: '.changeset/no-trailing-newline.md', text: '---\n"@moonshot-ai/agent-core-v2": patch\n---' },
@@ -42,11 +42,11 @@ await test('changesetProblems rejects malformed frontmatter and bump levels', ()
 
 await test('longProductEntries reports product entries over the limit, and skips library entries and listed older ones', () => {
   const entry = (file, name, words) => ({ file, text: `---\n"${name}": patch\n---\n\n${Array(words).fill('word').join(' ')}\n` });
-  for (const name of ['@moonshot-ai/kimi-code', 'kimi-code-app', 'kimi-code']) {
+  for (const name of ['@moonshot-ai/kimi-code']) {
     assert.deepEqual(longProductEntries([entry('a.md', name, MAX_PRODUCT_WORDS)]), [], name);
     assert.deepEqual(longProductEntries([entry('a.md', name, MAX_PRODUCT_WORDS + 1)]), ['a.md: 41 words'], name);
   }
-  assert.deepEqual(longProductEntries([entry('library.md', '@moonshot-ai/agent-core-v2', 50), entry('older.md', 'kimi-code-app', 50)], ['older.md']), []);
+  assert.deepEqual(longProductEntries([entry('library.md', '@moonshot-ai/agent-core-v2', 50), entry('older.md', '@moonshot-ai/kimi-code', 50)], ['older.md']), []);
 });
 
 await test('changesetProblems rejects entries written in Chinese', () => {
@@ -60,7 +60,7 @@ await test('changesetProblems rejects entries written in Chinese', () => {
 
 await test('changesetProblems accepts Chinese interface names in an English entry', () => {
   for (const body of ['Add a Chinese interface. Pick 简体中文 under `Language` in `/settings` to switch.', 'Rename "必要时询问" and `完全自动` in the menu.']) {
-    assert.deepEqual(changesetProblems(config, [{ file: '.changeset/names.md', text: `---\n"kimi-code-app": patch\n---\n\n${body}\n` }]), [], body);
+    assert.deepEqual(changesetProblems(config, [{ file: '.changeset/names.md', text: `---\n"@moonshot-ai/kimi-code": patch\n---\n\n${body}\n` }]), [], body);
   }
 });
 

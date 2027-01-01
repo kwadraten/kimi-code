@@ -3,8 +3,6 @@ import type { FakeModel, ModelRequest, ScriptedStep } from '@moonshot-ai/testkit
 import { fileURLToPath } from 'node:url';
 
 import { firstSendOf, type FirstSend } from './first-send';
-import type { DesktopShutdown } from './desktop-shutdown';
-import type { DesktopCleanup } from './windows-desktop';
 import type { RecordingStart } from './replay';
 import type { Verb } from './verbs';
 
@@ -48,8 +46,8 @@ export interface SelfTestTarget {
 }
 
 export interface DriverEvidence {
-  input?: 'queue-key' | 'interrupt-click' | 'escape' | 'cancel-notification';
-  observed?: 'queued' | 'stopped' | 'reply-found' | 'reply-missing' | 'reply-hidden' | 'reply-repeated';
+  input?: 'queue-key' | 'escape';
+  observed?: 'queued' | 'stopped' | 'reply-found' | 'reply-missing' | 'reply-repeated';
 }
 
 export interface ActionCall extends DriverEvidence {
@@ -60,7 +58,7 @@ export interface ActionCall extends DriverEvidence {
   outcome?: 'returned' | 'threw';
 }
 
-export type CheckSource = 'model' | 'service' | 'network' | 'image' | 'workspace' | 'cache' | 'process' | 'web-page';
+export type CheckSource = 'model' | 'service' | 'network' | 'image' | 'workspace' | 'cache' | 'process';
 
 export interface ReplySummary {
   readonly kind: ScriptedStep['kind'];
@@ -103,10 +101,6 @@ export interface RecordData {
   readonly firstSend?: FirstSend | null;
   readonly calls?: readonly ActionCall[];
   readonly checks?: readonly CheckSource[];
-  readonly desktopCommands?: number;
-  readonly desktopShutdown?: readonly DesktopShutdown[];
-  readonly desktopCleanup?: DesktopCleanup;
-  readonly expectsDesktopCleanup?: true;
   readonly timeOrigin: number;
   readonly launches: number;
   readonly steps: readonly StepRequests[];

@@ -65,7 +65,6 @@ import {
 } from '#/_base/utils/fileMeta';
 import { ErrorCodes, Error2, unwrapErrorCause } from '#/errors';
 import { EnvironmentError } from '#/environment/environmentRegistry';
-import { HandshakeError } from '#/remote/client/connection';
 import { ITelemetryService } from '#/app/telemetry/telemetry';
 import { IHostFileSystem, type HostDirEntry, type HostFileStat } from '#/os/interface/hostFileSystem';
 import { isHostFsNotDirectory, isHostFsNotFound } from '#/os/interface/hostFsErrors';
@@ -1844,7 +1843,7 @@ export class ProjectFsService implements IProjectFsService {
     try {
       this.fdResolution = await ensureFdPath({
         exec: (args) => runCommand(lease.environment.process!, args, { cwd: this.workDir, signal }),
-      }, { environment: lease.environment, signal });
+      }, { signal });
       return this.fdResolution;
     } catch (error) {
       if (signal.aborted) throw error;
@@ -1865,7 +1864,7 @@ export class ProjectFsService implements IProjectFsService {
       try {
         return await ensureFdPath({
           exec: (args) => runCommand(lease.environment.process!, args, { cwd: this.workDir }),
-        }, { environment: lease.environment, allowDownload: true });
+        }, { allowDownload: true });
       } finally {
         lease.dispose();
       }
@@ -1910,7 +1909,6 @@ export class ProjectFsService implements IProjectFsService {
     try {
       this.rgResolution = await ensureRgPath(probe, {
         allowCachedFallback: true,
-        environment: lease.environment,
       });
     } catch {
       this.rgResolution = null;
@@ -2254,9 +2252,6 @@ function toGitBatchError(err: unknown): FsBatchError {
       case 'environment.capability_unavailable':
         return { code: FsWireErrorCode.ENVIRONMENT_UNAVAILABLE, msg: err.message };
     }
-  }
-  if (err instanceof HandshakeError) {
-    return { code: FsWireErrorCode.ENVIRONMENT_UNAVAILABLE, msg: err.message };
   }
   if (err instanceof Error2) {
     if (err.code === ErrorCodes.FS_GIT_UNAVAILABLE) return { code: 40908, msg: err.message };

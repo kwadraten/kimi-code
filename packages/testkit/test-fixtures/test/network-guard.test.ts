@@ -3,8 +3,7 @@ import { request } from 'node:http';
 import { expect, it } from 'vitest';
 
 import { installNetworkGuard } from '#/fixtures/network';
-import type { KapLaunchOptions, KapRunningServer } from '#/kap/harness';
-import { kapFixtures, type KapFixtures } from '#/vitest/index';
+import { modelFixtures, type ModelFixtures } from '#/vitest/index';
 
 function requestError(host = 'blocked.example.test'): Promise<Error> {
   return new Promise<Error>((resolve) => {
@@ -43,16 +42,10 @@ fixtureTest('uses a fixture that handles connection errors while starting and st
   expect(label).toContain('uses a fixture');
 });
 
-const kapTest = it.extend<KapFixtures<KapRunningServer>>(kapFixtures({
-  createServerLogger: ({ stream }) => stream,
-  startServer: (options: KapLaunchOptions & { logger?: { write(line: string): void } }) => {
-    options.logger?.write(JSON.stringify({ msg: 'network diagnostic server started' }));
-    return Promise.resolve({ host: '127.0.0.1', port: 9, close: () => Promise.resolve() });
-  },
-}));
+const modelTest = it.extend<ModelFixtures>(modelFixtures());
 
-kapTest('reports KAP diagnostics for a network failure', async ({ kap }) => {
-  expect(kap.server.host).toBe('127.0.0.1');
+modelTest('reports the fake model state for a network failure', async ({ model }) => {
+  expect(model.requests()).toEqual([]);
   await requestError();
 });
 

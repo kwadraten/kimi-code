@@ -47,8 +47,6 @@ import type {
   SessionPlan,
   SessionStatus,
   SessionSummary,
-  SessionEnvironmentsInfo,
-  SessionEnvironmentState,
   SessionTodoItem,
   SessionUsage,
   SkillSummary,
@@ -350,25 +348,6 @@ export class Session {
   async getEnvironment(): Promise<AgentEnvironmentBinding> {
     this.ensureOpen();
     return this.rpc.getEnvironment({ sessionId: this.id });
-  }
-
-  /**
-   * List the environments available to this session: `local` plus every
-   * declared environment, with its type and connection status.
-   */
-  async listEnvironments(): Promise<SessionEnvironmentsInfo> {
-    this.ensureOpen();
-    return this.rpc.listEnvironments({ sessionId: this.id });
-  }
-
-  /**
-   * The main agent's environment binding together with that environment's type
-   * and connection status. An environment that is no longer registered reports
-   * `disposed`.
-   */
-  async getEnvironmentState(): Promise<SessionEnvironmentState> {
-    this.ensureOpen();
-    return this.rpc.getEnvironmentState({ sessionId: this.id });
   }
 
   async setThinking(effort: ThinkingEffort): Promise<void> {

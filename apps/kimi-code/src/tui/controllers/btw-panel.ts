@@ -34,7 +34,6 @@ import {
   pendingMediaIngestions,
   type ExtractionResult,
 } from '../utils/image-placeholder';
-import { sessionWorkDir } from '../utils/session-work-dir';
 import type { StagingLease, StagingLeaseTracker } from './staging-leases';
 
 const BTW_BUSY_NOTICE: LocalizedText = {
@@ -513,8 +512,7 @@ export class BtwPanelController {
 
   private workspaceDir(): string | undefined {
     const appState = this.host.state.appState as Partial<TUIState['appState']> | undefined;
-    if (appState === undefined || typeof appState.workDir !== 'string') return undefined;
-    return sessionWorkDir({ workDir: appState.workDir, environment: appState.environment });
+    return typeof appState?.workDir === 'string' ? appState.workDir : undefined;
   }
 }
 

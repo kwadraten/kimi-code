@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { IFileEditService } from '#/app/edit/fileEdit';
-import { REMOTE_SHELL_PATH_BRIDGE } from '#/_base/execEnv/shellPathBridge';
+import type { ShellPathBridge } from '#/_base/execEnv/shellPathBridge';
 import { noopTelemetryService } from '#/app/telemetry/telemetry';
 import type { Environment, EnvironmentBinding, EnvironmentCapability } from '#/environment/environment';
 import { FakeEnvironment } from '#/environment/fakeEnvironment';
@@ -436,9 +436,15 @@ describe('Bash environment generation guard', () => {
     expect(outputText(result)).not.toContain(ENVIRONMENT_CHANGED_OUTPUT);
   });
 
-  it('fails the call and releases the lease when the cwd cannot be resolved on the target', async () => {
+  it('fails the call and releases the lease when the shell path of the cwd cannot be resolved', async () => {
     const harness = readyHarness(createFakeHostFs());
-    Object.assign(harness.registry.inspect(BINDING), { shellPathBridge: REMOTE_SHELL_PATH_BRIDGE });
+    const shellPathBridge: ShellPathBridge = {
+      toShellPath: (path) => path,
+      fromShellPath: () => {
+        throw new Error('path cannot be resolved');
+      },
+    };
+    Object.assign(harness.registry.inspect(BINDING), { shellPathBridge });
     const release = vi.fn();
     const service: IAgentEnvironmentService = {
       ...harness.service,
@@ -459,7 +465,7 @@ describe('Bash environment generation guard', () => {
     const result = await prepared.run();
 
     expect(result.isError).toBe(true);
-    expect(outputText(result)).toContain('cannot be resolved on the target');
+    expect(outputText(result)).toContain('path cannot be resolved');
     expect(release).toHaveBeenCalledOnce();
   });
 });

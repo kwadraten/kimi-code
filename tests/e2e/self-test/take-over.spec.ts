@@ -1,32 +1,12 @@
 import { bash, say } from '@moonshot-ai/testkit/model';
 
-import { busyTerminal, expect, occupyImportedSession, selfTest, selfTestCase, TERMINAL_AND_WEB } from '../support/scenario';
+import { busyTerminal, expect, selfTest } from '../support/scenario';
 
 const REPLYING = 'is running a turn right now';
 
 selfTest('takeOver', {
   positive: {
-    'gets an imported session from the terminal, after a first refusal, and sends the message once': selfTestCase(
-      { onlyOn: ['desktop'], reason: 'Desktop imports sessions created by another client.' },
-      async (context) => {
-        const { product, model, idleSessionsReleased } = context;
-        const terminal = await occupyImportedSession(context, 'Check the crates.', 'Check the road.', 'Clear.', 'Here now.');
-        await product.sendWhileInUse('Are you there?', 'Kimi Code CLI');
-        await product.retryStillInUse();
-        await product.takeOver({ refusedBecause: REPLYING });
-        await product.sendWhileInUse('Are you there?', 'Kimi Code CLI');
-        await product.retryStillInUse();
-        model.hold('route').release();
-        await terminal.waitIdle();
-        await idleSessionsReleased();
-        await product.takeOver();
-        await product.waitIdle();
-        await product.expectReply('Here now.');
-        expect(model.requests('main').at(-1)?.userTextsSinceReply).toEqual(['Are you there?']);
-      },
-    ),
     'sends the message once the other terminal is idle and hands the session over': {
-      ...TERMINAL_AND_WEB,
       run: async (context) => {
         const { product, model, idleSessionsReleased } = context;
         const terminal = await busyTerminal(context);
@@ -43,7 +23,6 @@ selfTest('takeOver', {
       },
     },
     'reads why the other terminal refuses, and finds the message back in the input': {
-      ...TERMINAL_AND_WEB,
       run: async (context) => {
         const { product, model } = context;
         const terminal = await busyTerminal(context);
@@ -65,7 +44,6 @@ selfTest('takeOver', {
       },
     },
     'fails when the other terminal refuses although the scenario expects the session': {
-      ...TERMINAL_AND_WEB,
       run: async (context) => {
         const { product, model } = context;
         const terminal = await busyTerminal(context);
@@ -77,7 +55,6 @@ selfTest('takeOver', {
       },
     },
     'fails when the refusal names another reason': {
-      ...TERMINAL_AND_WEB,
       run: async (context) => {
         const { product, model } = context;
         const terminal = await busyTerminal(context);
@@ -89,7 +66,6 @@ selfTest('takeOver', {
       },
     },
     'fails when the other terminal hands over without asking about the command the scenario names': {
-      ...TERMINAL_AND_WEB,
       run: async (context) => {
         const { product, model, idleSessionsReleased } = context;
         const terminal = await busyTerminal(context);
@@ -105,7 +81,6 @@ selfTest('takeOver', {
       },
     },
     'fails when the product lists another command than the scenario names': {
-      ...TERMINAL_AND_WEB,
       run: async ({ product, model, workspace, secondTerminal, idleSessionsReleased }) => {
         model.script(
           say('Ready.'),

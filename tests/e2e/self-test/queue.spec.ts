@@ -1,12 +1,10 @@
 import { bash, held, say } from '@moonshot-ai/testkit/model';
 
-import { expect, selfTest, selfTestCase } from '../support/scenario';
+import { expect, selfTest } from '../support/scenario';
 
 const PROMPT = 'Start the first answer.';
 const QUEUED = 'Then answer this.';
 const LONG_ANSWER = Array.from({ length: 40 }, (_, index) => `Paragraph number ${index + 1}.`).join('\n\n');
-const LONG_QUEUED = Array.from({ length: 30 }, (_, index) => `Point ${index + 1} of a long request that wraps.`).join(' ');
-const LONG_ONLY_IN_APPS = 'The terminal UI keeps a queued message to one line and the editor has no queue on screen; the case before it queues on every surface.';
 const MARKER = "printf 'x\\n' > marker.txt";
 
 selfTest('queue', {
@@ -26,17 +24,6 @@ selfTest('queue', {
         await product.expectReply('Queued message answered.');
       },
     },
-    'counts a long queued message that the queue folds once, next to a short one': selfTestCase({ onlyOn: ['web', 'desktop'], reason: LONG_ONLY_IN_APPS }, async ({ product, model }) => {
-      model.script(held('first', say(['Working on the ', 'first answer.']), 1), say('Long one answered.'), say('Both answered.'));
-      await product.send(PROMPT);
-      await model.hold('first').reached();
-      await product.queue(LONG_QUEUED);
-      await product.queue(QUEUED);
-      model.hold('first').release();
-      await product.waitIdle();
-      expect(model.requests('main').map((request) => request.userTextsSinceReply)).toEqual([[PROMPT], [LONG_QUEUED], [QUEUED]]);
-      await product.expectReply('Both answered.');
-    }),
     'sends a queued message whose own answer runs past the screen': {
       run: async ({ product, model }) => {
         model.script(held('first', say(['Working on the ', 'first answer.']), 1), say(LONG_ANSWER));
@@ -97,8 +84,6 @@ selfTest('queue', {
       },
     },
     'fails on the terminal UI when the queue cuts the message short': {
-      onlyOn: ['tui'],
-      reason: 'Only the terminal UI cuts a queued message down to one line; Desktop and Web show it whole.',
       run: async ({ product, model }) => {
         const long = `Then answer this, ${'and keep going '.repeat(8)}until the end.`;
         model.script(held('first', say(['Working on the ', 'first answer.']), 1), say('Queued message answered.'));

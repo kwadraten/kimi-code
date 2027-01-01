@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { create } from 'tar';
-import { inspectArchive, integrityOf, stageArchive, verifyInstalled, webReferences } from './cli-archive.mjs';
+import { inspectArchive, integrityOf, stageArchive, verifyInstalled } from './cli-archive.mjs';
 import { globalBinDir, installTools, withPathFirst } from './cli.mjs';
 import { onePass } from './cli-exercise.mjs';
 
@@ -27,8 +27,6 @@ await test('the global hook cannot discover the caller’s launchers or login sh
 
 const version = '2.10.1';
 const name = '@moonshot-ai/kimi-code';
-const html = '<script src="/boot.js"></script><script type="module" src="./assets/main.js?rev=5#x"></script>' +
-  '<link rel="stylesheet" href="/assets/main.css"><link rel="icon" href="/favicon.ico">';
 
 function fixture(t, changes = {}) {
   const work = mkdtempSync(join(tmpdir(), 'cli archive 测-'));
@@ -38,10 +36,7 @@ function fixture(t, changes = {}) {
     'package.json': JSON.stringify({ name, version, bin: { kimi: 'dist/main.mjs' }, scripts: { postinstall: 'node scripts/postinstall.mjs' } }),
     'dist/main.mjs': '#!/usr/bin/env node\n',
     'scripts/postinstall.mjs': 'export {}',
-    'web-dist/index.html': html,
-    'web-dist/boot.js': 'boot()',
-    'web-dist/assets/main.js': 'start()',
-    'web-dist/assets/main.css': 'body {}',
+    'dist/app.mjs': 'start()',
     ...changes,
   };
   for (const [file, value] of Object.entries(files)) {
@@ -64,27 +59,24 @@ await test('the expected digest selects one archive even if both versions match'
   assert.equal(integrityOf(readFileSync(staged)), a.integrity);
   assert.throws(() => inspectArchive(staged, name, '2.10'), /Expected/);
   assert.throws(() => inspectArchive(staged, 'other', version), /Expected/);
-  const { required, missingIcons } = inspectArchive(staged, name, version);
-  assert.deepEqual(missingIcons, ['favicon.ico']);
+  const { required } = inspectArchive(staged, name, version);
   verifyInstalled(a.root, required);
-  writeFileSync(join(a.root, 'web-dist/assets/main.css'), 'changed');
-  assert.throws(() => verifyInstalled(a.root, required), /web-dist\/assets\/main.css/);
+  writeFileSync(join(a.root, 'dist/app.mjs'), 'changed');
+  assert.throws(() => verifyInstalled(a.root, required), /dist\/app.mjs/);
 });
 
-await test('finds missing and empty local assets even when index.html exists', t => {
-  for (const [file, value] of [['assets/main.js', null], ['boot.js', ''], ['assets/main.css', null]]) {
-    const pack = fixture(t, { [`web-dist/${file}`]: value });
+await test('finds missing and empty files the CLI needs', t => {
+  for (const [file, value] of [['dist/main.mjs', ''], ['dist/app.mjs', ''], ['scripts/postinstall.mjs', null]]) {
+    const pack = fixture(t, { [file]: value });
     assert.throws(() => inspectArchive(pack.file, name, version), error => error.message.endsWith(file));
   }
-  const old = fixture(t, { 'web-dist/index.html': null, 'dist-web/index.html': html });
-  assert.throws(() => inspectArchive(old.file, name, version), /web-dist\/index.html/);
 });
 
-await test('HTML comments, remote URLs, and icons cannot satisfy a local module requirement', () => {
-  assert.throws(() => webReferences('<!--' + html + '--><script type=module src="https://outside.invalid/a.js"></script>'), /no local module/);
-  assert.throws(() => webReferences('<base href="/sub/">' + html), /base/);
-  const page = webReferences(html + '<link rel="modulepreload" href="/foo%20bar.js"><script src="data:text/javascript,foo"></script>');
-  assert.deepEqual([...page.required], ['boot.js', 'assets/main.js', 'assets/main.css', 'foo bar.js']);
+await test('rejects an archive that still carries the Web interface', t => {
+  for (const file of ['web-dist/index.html', 'dist-web/index.html']) {
+    const pack = fixture(t, { [file]: '<!doctype html>' });
+    assert.throws(() => inspectArchive(pack.file, name, version), error => error.message.endsWith(file));
+  }
 });
 
 await test('repacking can reorder development dependencies but not conditional exports or runtime assets', t => {
@@ -96,7 +88,7 @@ await test('repacking can reorder development dependencies but not conditional e
     const { file } = fixture(t, {
       'package.json': JSON.stringify(manifest),
       'README.md': 'If you prefer npm, use Node.js 22.19.0 or later:',
-      'web-dist/assets/main.js': script,
+      'dist/app.mjs': script,
     });
     return inspectArchive(file, name, version);
   };
@@ -110,8 +102,8 @@ await test('repacking can reorder development dependencies but not conditional e
   assert.notEqual(a.contentDigest, check({ foo: '1', bar: '2' }, first, 'changed()').contentDigest);
 });
 
-await test('a missing module stops explicit verification before installation or entry export', t => {
-  const { work, file, integrity } = fixture(t, { 'web-dist/assets/main.js': null });
+await test('an empty module stops explicit verification before installation or entry export', t => {
+  const { work, file, integrity } = fixture(t, { 'dist/app.mjs': '' });
   const envFile = join(work, 'env');
   const results = join(work, 'results.json');
   writeFileSync(envFile, '');
@@ -121,21 +113,21 @@ await test('a missing module stops explicit verification before installation or 
     encoding: 'utf8',
   });
   assert.equal(result.status, 1, result.stderr);
-  assert.match(readFileSync(results, 'utf8'), /assets\/main.js/);
+  assert.match(readFileSync(results, 'utf8'), /dist\/app.mjs/);
   assert.equal(readFileSync(envFile, 'utf8'), '');
 });
 
 await test('empty, failed, retried and skipped reports are not a passing product exercise', () => {
-  const web = {
+  const tui = {
     stats: { expected: 1, unexpected: 0, flaky: 0, skipped: 0 },
     errors: [],
     suites: [{ file: 'scenarios/conversation/chinese-prompt-and-reply.spec.ts',
-      specs: [{ tests: [{ projectName: 'web', results: [{ status: 'passed' }] }] }] }],
+      specs: [{ tests: [{ projectName: 'tui', results: [{ status: 'passed' }] }] }] }],
   };
-  assert.ok(!onePass('web', { ...web, suites: [] }));
-  assert.ok(onePass('web', web));
+  assert.ok(!onePass('tui', { ...tui, suites: [] }));
+  assert.ok(onePass('tui', tui));
   for (const bad of [{ expected: 0 }, { unexpected: 1 }, { flaky: 1 }, { skipped: 1 }]) {
-    assert.ok(!onePass('web', { ...web, stats: { ...web.stats, ...bad } }));
+    assert.ok(!onePass('tui', { ...tui, stats: { ...tui.stats, ...bad } }));
   }
   const print = { success: true, numPassedTests: 1, numTotalTests: 1, numFailedTests: 0,
     testResults: [{ assertionResults: [{ status: 'passed', title: 'kimi -p frames text replies and exits' }] }] };

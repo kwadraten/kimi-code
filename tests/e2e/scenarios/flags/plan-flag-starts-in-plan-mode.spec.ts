@@ -5,8 +5,6 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'starts in plan mode when the user passes --plan',
   {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI is started from a shell with command-line arguments.',
     args: ['--plan'],
   },
   async ({ product, model }) => {

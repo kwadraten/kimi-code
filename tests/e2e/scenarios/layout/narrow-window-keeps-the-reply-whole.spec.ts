@@ -4,10 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'keeps a reply whole and shown once when the user narrows the window while it streams, and after widening it again',
-  {
-    onlyOn: ['tui', 'web'],
-    reason: 'Only the terminal UI and the Web interface can be resized by a user operation the tests can perform; ACP has no window and Desktop needs code in Electron.',
-  },
+  {},
   async ({ product, model }) => {
     const prompt = 'Explain how the release pipeline works.';
     const opening = 'The release pipeline builds every package, runs the unit tests on Linux and Windows, ';

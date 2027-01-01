@@ -15,7 +15,6 @@ import { PromptPredictionConfigSchema as CorePromptPredictionConfigSchema } from
 import { HookDefSchema } from '@moonshot-ai/agent-core-v2/features/externalHooks/hookConfig';
 import { ProtocolSchema } from '@moonshot-ai/agent-core-v2/features/providerCatalog/catalog/protocol/protocol';
 import { ProviderRegistryConfigSchema } from '@moonshot-ai/agent-core-v2/features/providerCatalog/config/providerRegistryConfig';
-import { EnvironmentsSectionSchema } from '@moonshot-ai/agent-core-v2/remote/declaration/remoteEnvironmentDeclaration';
 import {
   SecondaryModelConfigPatchSchema,
   SecondaryModelConfigSchema,
@@ -203,10 +202,6 @@ export const ExperimentalConfigSchema = CoreExperimentalConfigSchema;
 
 export type ExperimentalConfig = z.infer<typeof ExperimentalConfigSchema>;
 
-export const EnvironmentsConfigSchema = EnvironmentsSectionSchema;
-
-export type EnvironmentsConfig = z.infer<typeof EnvironmentsConfigSchema>;
-
 export { HookDefSchema };
 
 export type HookDefConfig = z.infer<typeof HookDefSchema>;
@@ -319,7 +314,6 @@ export const KimiConfigSchema = z.object({
   image: ImageConfigSchema.optional(),
   modelCatalog: ModelCatalogConfigSchema.optional(),
   experimental: ExperimentalConfigSchema.optional(),
-  environments: EnvironmentsConfigSchema.optional(),
   telemetry: z.boolean().optional(),
   disableFeedbackSurvey: z.boolean().optional(),
   updateChannel: z.enum(['latest', 'canary', 'stable']).optional(),
@@ -372,7 +366,6 @@ export const KimiConfigPatchSchema = z
     image: ImageConfigPatchSchema.optional(),
     modelCatalog: ModelCatalogConfigPatchSchema.optional(),
     experimental: ExperimentalConfigPatchSchema.optional(),
-    environments: EnvironmentsConfigSchema.optional(),
     telemetry: z.boolean().optional(),
     disableFeedbackSurvey: z.boolean().optional(),
     updateChannel: z.enum(['latest', 'canary', 'stable']).optional(),

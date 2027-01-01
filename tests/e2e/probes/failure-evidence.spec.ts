@@ -4,10 +4,9 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 import { evidenceText, failureEvidence } from '../support/failure-evidence';
-import { RECORD_DATA, SELF_TEST, type ActionCall, type DriverEvidence, type RecordData } from '../support/record-data';
+import { RECORD_DATA, SELF_TEST, type ActionCall, type RecordData } from '../support/record-data';
 import { renderMarkdown, type RecordStep, type RunRecord } from '../support/run-record';
 import RunRecords from '../support/run-records';
-import { RendererSurface } from '../surfaces/renderer';
 
 const file = 'self-test/expect-reply.spec.ts';
 const title = 'expectReply negative: does not take an earlier reply';
@@ -21,7 +20,7 @@ function step(index: number, action: string, failure?: string): RecordStep {
 
 function sample(): RunRecord {
   return {
-    schema: 1, case: { file, title, id: title, line: 5, intent: null, source: null, notes: null, project: 'web', platform: 'linux', surface: 'web', variant: null },
+    schema: 1, case: { file, title, id: title, line: 5, intent: null, source: null, notes: null, project: 'tui', platform: 'linux', surface: 'tui', variant: null },
     run: { commit: null, runId: null, runAttempt: null, event: 'local', pr: null, job: null, shard: null, rerun: false },
     attempt: { status: 'failed', durationMs: 99, retry: 0, repeat: 0, startedAt: '2026-12-15T00:00:00Z', worker: 0 },
     steps: [step(1, 'launch'), step(2, 'send'), step(3, 'queue'), step(4, 'queue', error)],
@@ -63,8 +62,6 @@ test('two expected failures followed by a cleanup error do not implicate the las
   const record = sample();
   const steps = [step(1, 'launch'), step(2, 'expectReply', 'expected rejection'), step(3, 'expect'), step(4, 'expectReply', 'another rejection'), step(5, 'closing')];
   expect(failureEvidence({ ...record, steps })).toMatchObject({ phase: 'unknown', calls: [2, 4] });
-  const cleanup = { home: 'failed' as const, pending: [], samples: [] };
-  expect(failureEvidence({ ...record, steps, closing: { ran: true, problems: [] }, desktopCleanup: cleanup })?.phase).toBe('cleanup');
   const late = { ...record, steps, closing: { ran: true, problems: [] }, cleanupError: 'home' as const };
   const markdown = renderMarkdown(late);
   expect(markdown).toContain('- 失败阶段：收尾之后的清理');
@@ -97,30 +94,6 @@ test('a main request received during stop remains visible even if the request en
   expect(show('main', 1)).not.toContain('主通道请求');
 });
 
-test('the driver records submitting a shortcut separately from seeing its effect', async ({ page }) => {
-  const surface = new RendererSurface(page, '/project', async () => page, undefined, undefined);
-  const blank = '<input role="combobox" aria-label="Message input">';
-  await page.setContent(blank);
-  const refused: DriverEvidence = {};
-  await expect(surface.queue('Next', refused)).rejects.toThrow('needs a running turn');
-  expect(refused).toEqual({});
-  for (const queued of [false, true]) {
-    await page.setContent(`${blank}<button id="interrupt">Interrupt</button>
-      <script>
-        document.querySelector('input').onkeydown = event => {
-          if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
-          document.querySelector('#interrupt').remove();
-          if (${queued}) document.body.insertAdjacentHTML('beforeend',
-            '<section><span>1 waiting to send</span><button>Next</button><button>Remove</button></section>');
-        };
-      </script>`);
-    const evidence: DriverEvidence = {};
-    if (queued) await surface.queue('Next', evidence);
-    else await expect(surface.queue('Next', evidence)).rejects.toThrow('did not see');
-    expect(evidence).toEqual(queued ? { input: 'queue-key', observed: 'queued' } : { input: 'queue-key' });
-  }
-});
-
 test('a recorded target with no matching report step cannot be declared absent', () => {
   const record = sample();
   const declared = { ...record.case, selfTest: { verb: 'expectReply', kind: 'negative' } as const };
@@ -150,7 +123,7 @@ test('the reporter shows the same safe diagnosis locally, in Markdown and in the
   const summary = join(directory, 'summary.md');
   const lines: string[] = [];
   const writer = new RunRecords({ directory, summary, diagnostic: line => lines.push(line) });
-  writer.onBegin({ rootDir: directory, projects: [{ name: 'web', use: { surface: 'web' } }], shard: null });
+  writer.onBegin({ rootDir: directory, projects: [{ name: 'tui', use: { surface: 'tui' } }], shard: null });
   const data: RecordData = {
     steps: [], requests: [], recordings: [], setup: {}, disk: [], closing: { ran: false, problems: [] }, timeOrigin: 0, launches: 1,
     calls: [{ step: '03', action: 'queue', client: 0, phase: 'driver', outcome: 'threw', input: 'queue-key' }],
@@ -159,7 +132,7 @@ test('the reporter shows the same safe diagnosis locally, in Markdown and in the
   const startTime = new Date(record.attempt.startedAt);
   const original = error + secret;
   writer.onTestEnd(
-    { title, titlePath: () => ['', 'web', file, title], annotations: [{ type: SELF_TEST, description: 'expectReply negative' }], location: { file, line: 5 }, repeatEachIndex: 0 },
+    { title, titlePath: () => ['', 'tui', file, title], annotations: [{ type: SELF_TEST, description: 'expectReply negative' }], location: { file, line: 5 }, repeatEachIndex: 0 },
     {
       ...record.attempt, startTime, duration: 99, workerIndex: 0, errors: [{ message: original }],
       attachments: [{ name: RECORD_DATA, body: Buffer.from(JSON.stringify(data)), contentType: 'application/json' }],
@@ -170,7 +143,7 @@ test('the reporter shows the same safe diagnosis locally, in Markdown and in the
     },
   );
   expect(writer.onEnd()).toBeUndefined();
-  const folder = join(directory, 'records/web');
+  const folder = join(directory, 'records/tui');
   const name = readdirSync(folder).find(f => f.endsWith('.json'))!;
   const result = JSON.parse(readFileSync(join(folder, name), 'utf8')) as RunRecord;
   expect(result.attempt.status).toBe('failed');
@@ -188,22 +161,4 @@ test('the reporter shows the same safe diagnosis locally, in Markdown and in the
     expect(output).toContain(name);
     expect(output).not.toContain(secret);
   }
-});
-
-test('the source of a Web page failure is independent of an exit problem or its message', () => {
-  const record = sample();
-  const steps = [...record.steps.slice(0, 3), step(4, 'restart', error)];
-  const restarting = { ...record, steps };
-  const page = failureEvidence({ ...restarting, checks: ['web-page'] })!;
-  expect(page.signals).toEqual(['Web 页面检查失败，服务退出码 0']);
-  const closing = {
-    ...record,
-    steps: [...steps.slice(0, 3), step(4, 'closing', error)],
-    closing: { ran: true, problems: ['The picture went wrong (flash)', secret] },
-  };
-  expect(failureEvidence(closing)?.signals).toEqual([]);
-  const both = failureEvidence({ ...closing, checks: ['web-page', 'process'] })!;
-  expect(both.phase).toBe('closing');
-  expect(both.signals).toEqual(['Web 页面检查失败，服务退出码 0', '进程退出检查']);
-  expect(evidenceText(both)).not.toContain(secret);
 });

@@ -9,7 +9,6 @@ scenario(
   'predicts the next prompt from the cached request of the turn that just ended, also after a restart, on another model and after compaction',
   {
     promptPrediction: 'product default',
-    except: { acp: 'An editor draws its own input box and has no place for the suggestion.' },
     workspace: { 'poster.png': solidPng(16, 12, [200, 30, 30, 255]) },
     config: {
       models: {

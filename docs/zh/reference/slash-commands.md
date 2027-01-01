@@ -18,7 +18,7 @@
 | `/provider` | — | 打开交互式供应商管理器，查看、添加和删除已配置的供应商。详见[平台与模型 — `/provider` 与供应商管理](../configuration/providers.md#provider-—-交互式供应商管理) | 是 |
 | `/provider refresh [providerId]` | — | 运行时重新拉取供应商的模型列表：不带参数时刷新全部供应商，带参数时只刷新指定供应商。输出会按供应商汇报新增和下架的模型 | 是 |
 | `/model` | — | 切换当前会话使用的 LLM 模型 | 是 |
-| `/secondary-model [follow\|<alias>]` | `/subagent-model` | 让 subagent 只用一个模型：不带参数或传入别名时打开选择器，选中的模型替换现有候选，`follow` 清空配置并恢复跟随主模型；多模型混选、按供应商全选、单模型描述与选择规则在桌面端 / Web 设置页或配置文件中维护（详见 [subagent 模型池](../configuration/config-files.md#subagent-模型池)） | 是 |
+| `/secondary-model [follow\|<alias>]` | `/subagent-model` | 让 subagent 只用一个模型：不带参数或传入别名时打开选择器，选中的模型替换现有候选，`follow` 清空配置并恢复跟随主模型；多模型混选、按供应商全选、单模型描述与选择规则在配置文件中维护（详见 [subagent 模型池](../configuration/config-files.md#subagent-模型池)） | 是 |
 | `/settings` | `/config` | 打开 TUI 内的设置面板 | 是 |
 | `/lab` | `/experiments`, `/experimental` | 打开实验室功能面板 | 否 |
 | `/permission` | — | 选择权限模式 | 是 |
@@ -42,12 +42,9 @@
 | `/init` | — | 分析当前代码库并生成 `AGENTS.md` | 否 |
 | `/export-md [<path>]` | `/export` | 将当前会话导出为 Markdown 文件 | 否 |
 | `/export-debug-zip` | — | 将当前会话导出为调试用 ZIP 压缩包（与 [`kimi export`](./kimi-command.md#kimi-export) 行为一致） | 否 |
-| `/import-sessions` | — | 将最近 15 天或 30 天的 Claude Code 和 Codex 会话导入为普通会话（与 [`kimi import-sessions`](./kimi-command.md#kimi-import-sessions) 行为一致） | 否 |
 | `/copy` | — | 将最后一条 AI 回复复制到剪贴板 | 否 |
 | `/find [<query>]` | — | 在全屏模式下搜索当前对话内容 | 是 |
 | `/add-dir [<path>]` | — | 为当前会话添加额外的工作目录。不带路径（或传入 `list`）运行时列出已配置的目录。添加时可选择仅用于当前会话，或记入工作区注册表，供该项目的所有会话使用。仅用于当前会话的目录在恢复会话时自动加载，`/new` 和 `/fork` 会把它们复制到新会话 | 否 |
-| `/web` | — | 在 web UI 中打开当前会话：选择一个运行中的实例进行连接，或在 TUI 退出后新开一个前台服务器。参见 [`kimi web`](./kimi-command.md#kimi-web) | 是 |
-| `/desktop` | `/install-desktop` | 在浏览器中打开 Kimi Code 桌面端页面（地址随当前区域而定：`https://www.kimi.com/code` 或 `https://www.kimi.ai/code`）。参见 [`kimi install-desktop`](./kimi-command.md#kimi-install-desktop) | 是 |
 
 ## 模式与运行控制
 

@@ -8,8 +8,6 @@ const HOOK = `node -e "console.log(JSON.stringify({hookSpecificOutput:{permissio
 scenario(
   'answers a different question after a hook blocks the first terminal prompt',
   {
-    onlyOn: ['tui'],
-    reason: 'The terminal withdraws the blocked message and controls when the next Enter leaves its local queue.',
     config: { hooks: [{ event: 'UserPromptSubmit', matcher: 'Delete the logs', command: HOOK }] },
   },
   async ({ product, model }) => {

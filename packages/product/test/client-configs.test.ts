@@ -731,7 +731,7 @@ describe('client config registry', () => {
     }
   });
 
-  it('keeps every registered schema idempotent across kap-server and desktop reparsing', () => {
+  it('keeps every registered schema idempotent when parsed twice', () => {
     const samples: Record<RegisteredClientConfigName, unknown> = {
       model_switch_confirm: {
         enable: true,

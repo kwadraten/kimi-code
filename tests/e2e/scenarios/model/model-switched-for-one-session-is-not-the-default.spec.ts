@@ -7,8 +7,6 @@ const SPARE = 'Spare Model';
 scenario(
   'keeps a model the user switched to for one session when that session is reopened, while another terminal still starts with the default',
   {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI has a key that switches the model without saving it as the default.',
     config: { models: { spare: { provider: 'testkit', model: 'testkit-spare', maxContextSize: 262_144, displayName: SPARE } } },
   },
   async ({ product, model, secondTerminal }) => {

@@ -29,9 +29,8 @@ import { t, type LocalizedText } from '#/tui/i18n';
 import { currentTheme, type ColorToken } from '#/tui/theme';
 import type { ColorPalette } from '#/tui/theme/colors';
 import type { PointerLook } from '#/tui/theme/theme';
-import type { AppState, EnvironmentSlotState } from '#/tui/types';
+import type { AppState } from '#/tui/types';
 import { PERMISSION_MODE_DISPLAY_NAMES } from '#/tui/utils/permission-mode';
-import { sessionWorkDir, sessionWorktree } from '#/tui/utils/session-work-dir';
 import { SpinnerTicker } from '#/tui/utils/spinner-ticker';
 import {
   StatusLineCommandRunner,
@@ -101,10 +100,9 @@ interface FooterDom {
   line2Key: string;
 }
 
-const DEFAULT_STATUS_LINE_ITEMS = ['mode', 'goal', 'model', 'tasks', 'environment', 'cwd', 'git'] as const;
+const DEFAULT_STATUS_LINE_ITEMS = ['mode', 'goal', 'model', 'tasks', 'cwd', 'git'] as const;
 
 const MAX_CWD_SEGMENTS = 3;
-const MAX_ENVIRONMENT_REASON_WIDTH = 40;
 const GOAL_TIMER_INTERVAL_MS = 1_000;
 
 const TIP_ROTATE_INTERVAL_MS = 10_000;
@@ -217,10 +215,6 @@ function modelDisplayName(state: AppState): string {
   const model = state.availableModels[state.model];
   const effective = model === undefined ? undefined : effectiveModelAlias(model);
   return effective?.displayName ?? effective?.model ?? state.model;
-}
-
-function isRemoteEnvironment(environment: AppState['environment']): environment is EnvironmentSlotState {
-  return environment !== undefined && environment.environmentId !== 'local';
 }
 
 function shortenCwd(path: string, home: string | undefined): string {
@@ -503,7 +497,6 @@ export class FooterComponent implements Component, DomComponent {
   private goalSnapshotKey: string | null = null;
   private goalObservedAtMs = Date.now();
   private goalTimer: ReturnType<typeof setInterval> | null = null;
-  private readonly environmentSpinner = new SpinnerTicker(this.handleRefresh);
   private statusLineRunner: StatusLineCommandRunner | null = null;
   private backgroundBashTaskCount = 0;
   private backgroundAgentCount = 0;
@@ -521,18 +514,13 @@ export class FooterComponent implements Component, DomComponent {
     this.copy = copy;
     this.syncGoalClock(state.goal);
     this.syncGoalTimer(state.goal);
-    this.syncEnvironmentSpinner(state.environment);
     this.syncStatusLineRunner(state);
   }
 
   setState(state: AppState): void {
     this.syncGitCache(state);
-    if (state.environment?.status === 'ready' && this.state.environment?.status !== 'ready') {
-      this.gitCache?.refresh();
-    }
     this.syncGoalClock(state.goal);
     this.syncGoalTimer(state.goal);
-    this.syncEnvironmentSpinner(state.environment);
     this.syncStatusLineRunner(state);
     this.state = state;
     this.syncDomIfMounted();
@@ -953,7 +941,6 @@ export class FooterComponent implements Component, DomComponent {
       goal: [],
       model: [],
       tasks: [],
-      environment: [],
       cwd: [],
       git: [],
       tips: [],
@@ -1023,36 +1010,9 @@ export class FooterComponent implements Component, DomComponent {
     }
     slots['tasks'] = taskBadges;
 
-    const environment = state.environment;
-    const remote = isRemoteEnvironment(environment);
-    if (remote) {
-      const tone: ColorToken =
-        environment.status === 'disconnected'
-          ? 'error'
-          : environment.status === 'ready' || environment.status === 'pending'
-            ? 'textDim'
-            : 'warning';
-      const label = environment.environmentId;
-      const reason =
-        environment.status === 'disconnected' && environment.connectError !== undefined
-          ? environment.connectError.split('\n', 1)[0]
-          : undefined;
-      const spinner =
-        environment.status === 'connecting' ? `${this.environmentSpinner.current} ` : '';
-      const text =
-        reason === undefined
-          ? `${spinner}${label}`
-          : `${spinner}${label} (${truncateToWidth(reason, MAX_ENVIRONMENT_REASON_WIDTH, '…')})`;
-      slots['environment'] = [[{ kind: 'styled', text, color: tone }]];
-    }
-
-    const worktree = sessionWorktree(state);
-    const workDir = sessionWorkDir(state);
-    const cwd = shortenCwd(
-      workDir,
-      remote && environment.cwd !== undefined ? undefined : process.env['HOME'],
-    );
-    if (worktree !== undefined) slots['cwd'] = [worktreeCwdSegments(worktree, state.workDir)];
+    const { workDir, worktree } = state;
+    const cwd = shortenCwd(workDir, process.env['HOME']);
+    if (worktree !== undefined) slots['cwd'] = [worktreeCwdSegments(worktree, workDir)];
     else if (cwd) slots['cwd'] = [[{ kind: 'styled', text: cwd, color: 'textDim', copy: workDir }]];
 
     const git = this.gitCache?.getStatus() ?? null;
@@ -1068,7 +1028,7 @@ export class FooterComponent implements Component, DomComponent {
     const gitBranch = this.gitCache?.getStatus()?.branch;
     return {
       model: modelDisplayName(state),
-      cwd: sessionWorkDir(state),
+      cwd: state.workDir,
       gitBranch: gitBranch === undefined || gitBranch === '' ? null : gitBranch,
       permissionMode: state.permissionMode,
       planMode: state.planMode,
@@ -1101,25 +1061,12 @@ export class FooterComponent implements Component, DomComponent {
     }
   }
 
-  private syncEnvironmentSpinner(environment: AppState['environment']): void {
-    const connecting =
-      environment !== undefined &&
-      environment.environmentId !== 'local' &&
-      environment.status === 'connecting';
-    if (connecting) {
-      this.environmentSpinner.start();
-    } else {
-      this.environmentSpinner.stop();
-    }
-  }
-
   dispose(): void {
     this.gitCache?.dispose();
     if (this.goalTimer !== null) {
       clearInterval(this.goalTimer);
       this.goalTimer = null;
     }
-    this.environmentSpinner.dispose();
     this.transientSpinner.dispose();
   }
 

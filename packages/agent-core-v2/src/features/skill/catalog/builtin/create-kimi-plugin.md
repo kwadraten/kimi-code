@@ -119,7 +119,7 @@ Place `kimi.plugin.json` at the root of the plugin directory. All UI slots and p
 
 ### Background & Local Node.js Execution Model (3 Tiers)
 
-Kimi Code never executes plugin JavaScript directly inside the host `kap-server` main Node.js process. Choose the exact boundary that matches who calls the capability:
+Kimi Code never executes plugin JavaScript directly inside the main Node.js process of the host. Choose the exact boundary that matches who calls the capability:
 - **Expose external tools to the AI Agent**: Declare standard `mcpServers` (`command`/`args`/`env` or `url`) or register runtime sandbox tools with `ctx.tools.register`.
 - **Call local Node.js / CLI / SQLite / host files privately from the plugin UI (zero LLM tool schema overhead)**: Declare top-level `"backend": "./backend/index.mjs"` (or `{ "entry": "./backend/index.mjs", "env": { ... } }`) and invoke `await ctx.backend.call(method, args, { signal?, timeoutMs? })`.
 

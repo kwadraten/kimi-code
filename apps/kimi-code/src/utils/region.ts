@@ -77,10 +77,6 @@ export function currentKimiRegionResolution(): KimiRegionResolution {
   return regionResolver().current();
 }
 
-export function resolveKimiRegionFresh(): KimiRegionResolution {
-  return regionResolver().refresh();
-}
-
 export function currentKimiRegion(): KimiRegion {
   return currentKimiRegionResolution().region;
 }
@@ -89,12 +85,8 @@ export function currentKimiProfile(): KimiRegionProfile {
   return KIMI_REGION_PROFILES[currentKimiRegion()];
 }
 
-export function freshKimiProfile(): KimiRegionProfile {
-  return KIMI_REGION_PROFILES[resolveKimiRegionFresh().region];
-}
-
 export function refreshKimiRegion(): KimiRegion {
-  return resolveKimiRegionFresh().region;
+  return regionResolver().refresh().region;
 }
 
 export function resetKimiRegionCache(): void {

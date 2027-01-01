@@ -6,10 +6,6 @@ scenario(
   'stops a sign-in the user cancelled, so approving it later in the browser does not sign them in, and signs in on the next try',
   {
     kimiAccount: true,
-    except: {
-      web: 'The browser that shows kimi web opens the verification page itself and the fake account approves it on load, so the user cannot cancel before the browser step.',
-      acp: 'With a model configured, kimi acp never answers session/new with authRequired, so the editor offers no sign-in to cancel.',
-    },
   },
   async ({ product, model, kimi }) => {
     model.script(say('Still on the configured model.'), say('Signed in after cancelling.'));

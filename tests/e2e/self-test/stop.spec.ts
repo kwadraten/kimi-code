@@ -2,7 +2,6 @@ import { askUserQuestion, bash, edit, held, say } from '@moonshot-ai/testkit/mod
 
 import { expect, selfTest } from '../support/scenario';
 
-const ANSWER_FIRST_ON_TUI = 'The terminal UI has no way to stop a turn without answering its approval: Esc, Ctrl+C and Ctrl+D on the approval panel reject it.';
 const QUESTION = 'Which database should we use?';
 const ASK = askUserQuestion({ questions: [{ question: QUESTION, header: 'Database', options: [{ label: 'Postgres' }, { label: 'SQLite' }], multi_select: false }] });
 const MARKER = "printf 'x\\n' > marker.txt";
@@ -49,23 +48,6 @@ selfTest('stop', {
         expect(model.requests('main').map((request) => request.state)).toEqual(['aborted']);
       },
     },
-    'stops a turn while a command waits for approval, so the command never runs': {
-      except: { tui: ANSWER_FIRST_ON_TUI },
-      run: async ({ product, model, workspace }) => {
-        model.script(bash(MARKER));
-        await product.send('Write the marker.');
-        await product.expectApproval({ name: 'Bash', target: MARKER });
-        await product.stop();
-        await product.waitIdle();
-        expect(model.requests('main')).toHaveLength(1);
-        await product.expectTool({ name: 'Bash', target: MARKER, status: 'failed' });
-        await workspace.expectMissing('marker.txt');
-        model.script(say('Ready again.'));
-        await product.send('Are you there?');
-        await product.waitIdle();
-        await product.expectReply('Ready again.');
-      },
-    },
   },
   negative: {
     'fails while a question is pending, since no surface stops a turn without answering it': {
@@ -90,8 +72,6 @@ selfTest('stop', {
       },
     },
     'fails on the terminal UI while an approval is pending': {
-      onlyOn: ['tui'],
-      reason: 'Only the terminal UI has no way to stop a turn without answering its approval; on the other surfaces stop() stops it.',
       run: async ({ product, model, workspace }) => {
         model.script(bash(MARKER), say('I did not write it.'));
         await product.send('Write the marker.');

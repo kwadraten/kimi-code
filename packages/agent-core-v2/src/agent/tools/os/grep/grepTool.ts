@@ -166,7 +166,6 @@ export class GrepTool implements IGrepTool {
       const resolution = await ensureRgPath(createRgProbe(processService, workspace.workspaceDir), {
         signal,
         allowCachedFallback: true,
-        environment,
         resolveRegion: () => this.auth?.getRegion(),
       });
       rgPath = resolution.path;

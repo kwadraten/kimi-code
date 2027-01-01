@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'clears a half-typed message with the first Ctrl+C while the turn goes on, and stops the turn with the next one',
-  { except: { desktop: 'Ctrl+C is the terminal key; the desktop app stops a turn with Esc or its button.', web: 'Ctrl+C is the terminal key; the page stops a turn with Esc or its button.', acp: 'The editor owns the input box and its keys.' } },
+  {},
   async ({ product, model }) => {
     const prompt = 'Compare the two designs.';
     const draft = 'Actually forget the second one.';

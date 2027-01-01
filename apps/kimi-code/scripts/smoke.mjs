@@ -12,7 +12,6 @@ const appPath = resolve(dirname(bundlePath), 'app.mjs');
 const appRoot = resolve(dirname(bundlePath), '..');
 const loadRecorderPath = fileURLToPath(new URL('record-module-loads.mjs', import.meta.url));
 const CLIPBOARD_LOADED_WHEN_A_DISPLAY_IS_PRESENT = /\/node_modules\/@mariozechner\/clipboard(-[^/]+)?\//;
-const webIndexPath = resolve(appRoot, 'web-dist', 'index.html');
 const packageJson = JSON.parse(await readFile(resolve(appRoot, 'package.json'), 'utf-8'));
 const expectedVersion = packageJson.version;
 
@@ -27,14 +26,6 @@ async function ensureBundleExists() {
     if (values.entry === undefined) await stat(appPath);
   } catch {
     fail(`Bundle not found at ${bundlePath}. Run \`pnpm build\` first.`);
-  }
-}
-
-async function ensureRuntimeAssetsExist() {
-  try {
-    await stat(webIndexPath);
-  } catch {
-    fail(`Environment asset not found at ${webIndexPath}. Run \`pnpm build\` first.`);
   }
 }
 
@@ -116,7 +107,6 @@ function assertIncludes(output, expected, command) {
 }
 
 await ensureBundleExists();
-await ensureRuntimeAssetsExist();
 
 const versionOutput = await runBundle(['--version']);
 assertIncludes(versionOutput, expectedVersion, '--version');
@@ -129,7 +119,7 @@ assertIncludes(helpOutput, 'Usage: kimi', '--help');
 const exportHelpOutput = await runBundle(['export', '--help']);
 assertIncludes(exportHelpOutput, 'Usage: kimi export', 'export --help');
 
-const webHelpOutput = await runBundle(['web', '--help']);
-assertIncludes(webHelpOutput, 'Usage: kimi web', 'web --help');
+const sessionHelpOutput = await runBundle(['session', '--help']);
+assertIncludes(sessionHelpOutput, 'Usage: kimi session', 'session --help');
 
 console.log(`Bundle smoke passed: ${bundlePath}`);

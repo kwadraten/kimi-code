@@ -7,7 +7,6 @@ const UNDO = 'the user withdrew the last prompt, so the history ends before it';
 scenario(
   'breaks the prompt cache only in the history, and continues from there, when the user withdraws the last prompt with undo and sends it again',
   {
-    except: { acp: 'ACP has no request to withdraw a message, and an editor keeps its own input.' },
     workspace: { 'notes.txt': 'alpha\n' },
   },
   async ({ product, model }) => {

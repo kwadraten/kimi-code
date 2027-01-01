@@ -9,11 +9,7 @@ const NEXT = 'How long does it take?';
 
 scenario(
   'takes a session over from another terminal once its reply is done, sends the waiting message once after that reply, and carries on',
-  {
-    onlyOn: ['tui', 'web'],
-    reason:
-      'kimi acp has no "Session in use" prompt to take a session over from. Desktop hides sessions that kimi in a terminal creates until the user imports them, and it shares these dialogs with Web.',
-  },
+  {},
   async ({ product, model, secondTerminal, idleSessionsReleased }) => {
     model.script(say('Ready to sail.'), held('sail', say('The sails are set.')), say('To the island.'), say('Two hours.'));
     const terminal = await secondTerminal();

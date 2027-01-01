@@ -461,6 +461,22 @@ max_retries_per_step = 3
     expect(out).toContain("rename it to 'max_attempts_per_step'");
   });
 
+  it('says that declared remote environments are ignored, without failing or calling them unknown', async () => {
+    await writeFile(
+      join(dir, 'config.toml'),
+      '[environments]\ndefault = "my-box"\n\n[environments.my-box]\ntype = "ssh"\nhost = "my-box"\n',
+      'utf-8',
+    );
+    const { deps, stdout, stderr } = makeDeps();
+
+    expect(await handleDoctor(deps, { target: 'config' })).toBe(0);
+
+    expect(stderr.join('')).toBe('');
+    const out = stdout.join('');
+    expect(out).toContain('[environments] is no longer supported and is ignored: every session runs on this machine.');
+    expect(out).not.toContain('Unknown');
+  });
+
   it('warns about a deprecated env var that supplies a value', async () => {
     await writeFile(join(dir, 'config.toml'), '[loop_control]\n', 'utf-8');
     vi.stubEnv('KIMI_LOOP_MAX_RETRIES_PER_STEP', '5');

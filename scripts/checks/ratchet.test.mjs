@@ -47,10 +47,10 @@ await test('countFindings counts the warnings of frozen rules per file and keeps
   const NO_CODE = { severity: 'warning', message: 'Expected a semicolon.', filename: 'packages/core/src/c.ts' };
   const { counts, unused, enforced, unmatched } = countFindings(
     [
-      frozen('eslint(no-empty)', 'apps/desktop/src/a.ts'),
-      frozen('eslint(no-empty)', 'apps/desktop/src/a.ts'),
-      frozen('eslint(no-empty)', 'apps/desktop/src/b.ts'),
-      frozen('react-hooks(exhaustive-deps)', 'apps/vis/web/src/a.tsx'),
+      frozen('eslint(no-empty)', 'apps/kimi-code/src/a.ts'),
+      frozen('eslint(no-empty)', 'apps/kimi-code/src/a.ts'),
+      frozen('eslint(no-empty)', 'apps/kimi-code/src/b.ts'),
+      frozen('react-hooks(exhaustive-deps)', 'packages/pi-tui/src/a.tsx'),
       ENFORCED,
       ENFORCED_WHERE_NOT_FROZEN,
       PARSE_ERROR,
@@ -61,8 +61,8 @@ await test('countFindings counts the warnings of frozen rules per file and keeps
     new Set(['eslint/no-empty', 'react/exhaustive-deps']),
   );
   assert.deepEqual(counts, {
-    'eslint/no-empty': { 'apps/desktop/src/a.ts': 2, 'apps/desktop/src/b.ts': 1 },
-    'react/exhaustive-deps': { 'apps/vis/web/src/a.tsx': 1 },
+    'eslint/no-empty': { 'apps/kimi-code/src/a.ts': 2, 'apps/kimi-code/src/b.ts': 1 },
+    'react/exhaustive-deps': { 'packages/pi-tui/src/a.tsx': 1 },
   });
   assert.deepEqual(unused, [UNUSED]);
   assert.deepEqual(enforced, [ENFORCED, ENFORCED_WHERE_NOT_FROZEN, PARSE_ERROR]);
@@ -194,8 +194,8 @@ await test('ratchetConfigProblems ignores a differing $schema, which does not ch
 });
 
 await test('isUnreadConfig picks out every oxlint config other than the root one', () => {
-  const files = ['.oxlintrc.json', '.oxlintrc.ratchet.json', 'docs/oxlintrc.json', 'packages/core/.oxlintrc.json', 'oxlint.config.ts', 'apps/vscode/oxlint.config.mjs'];
-  assert.deepEqual(files.filter(isUnreadConfig), ['packages/core/.oxlintrc.json', 'oxlint.config.ts', 'apps/vscode/oxlint.config.mjs']);
+  const files = ['.oxlintrc.json', '.oxlintrc.ratchet.json', 'docs/oxlintrc.json', 'packages/core/.oxlintrc.json', 'oxlint.config.ts', 'apps/kimi-code/oxlint.config.mjs'];
+  assert.deepEqual(files.filter(isUnreadConfig), ['packages/core/.oxlintrc.json', 'oxlint.config.ts', 'apps/kimi-code/oxlint.config.mjs']);
 });
 
 await test('main passes a repository that matches its baseline and fails on enforced findings, new frozen findings and configs that weaken the gate', (t) => {

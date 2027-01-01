@@ -1,5 +1,5 @@
 import { mkdir, realpath, writeFile } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import {
   createGitWorktree,
@@ -7,7 +7,6 @@ import {
   kimiCliCommand,
   kimiCliEnv,
   kimiServiceStubs,
-  mergeKimiConfig,
   readMcpStarts,
   TestProcess,
   writeKimiConfig,
@@ -28,9 +27,6 @@ type Place = Checkout | 'src' | 'worktreeSrc';
 interface PrintSession {
   readonly session: string;
   readonly cwd: Place;
-  readonly environment?: 'local' | 'loopback';
-  readonly environmentCwd?: Place;
-  readonly relativePath?: true;
   readonly servers: Checkout;
 }
 
@@ -41,12 +37,6 @@ export const SESSIONS: readonly PrintSession[] = [
   { session: 'in a subdirectory', cwd: 'src', servers: 'main' },
   { session: 'in a worktree', cwd: 'worktree', servers: 'worktree' },
   { session: 'in a subdirectory of a worktree', cwd: 'worktreeSrc', servers: 'worktree' },
-  { session: 'on the local environment', cwd: 'src', environment: 'local', servers: 'main' },
-  { session: 'pinned to a subdirectory', cwd: 'main', environment: 'local', environmentCwd: 'src', servers: 'main' },
-  { session: 'pinned to a relative subdirectory', cwd: 'main', environment: 'local', environmentCwd: 'src', relativePath: true, servers: 'main' },
-  { session: 'pinned to a worktree', cwd: 'main', environment: 'local', environmentCwd: 'worktree', servers: 'worktree' },
-  { session: 'in a subdirectory, run remotely', cwd: 'src', environment: 'loopback', environmentCwd: 'worktree', servers: 'main' },
-  { session: 'in a worktree, run remotely', cwd: 'worktree', environment: 'loopback', environmentCwd: 'main', servers: 'worktree' },
 ];
 
 export async function preparePrint(model: FakeModel, testHome: TestHome) {
@@ -58,18 +48,7 @@ export async function preparePrint(model: FakeModel, testHome: TestHome) {
     worktree: join(root, 'workspace-fix'),
     worktreeSrc: join(root, 'workspace-fix', 'src'),
   };
-  const { entry, imports = [], env = {} } = kimiCliCommand();
-  await writeKimiConfig(testHome.dataDir, mergeKimiConfig(fakeModelConfig(model), {
-    extra: {
-      environments: {
-        loopback: {
-          command: process.execPath,
-          args: [...imports.flatMap((specifier) => ['--import', specifier]), entry, 'exec-server', '--listen', 'stdio'],
-          env,
-        },
-      },
-    },
-  }));
+  await writeKimiConfig(testHome.dataDir, fakeModelConfig(model));
   await createGitWorktree({ main: dirs.main, worktree: dirs.worktree });
   const startLog = join(testHome.root, 'mcp-starts.jsonl');
   const writeMcpJson = async (file: string, name: string) => {
@@ -87,18 +66,11 @@ export async function preparePrint(model: FakeModel, testHome: TestHome) {
     dirs,
     startLog,
     started: async () => (await readMcpStarts(startLog)).map((start) => `${start.server} ${start.cwd}`).toSorted(),
-    start: ({ cwd, environment, environmentCwd, relativePath }: PrintSession, set: Readonly<Record<string, string | undefined>> = {}) =>
+    start: ({ cwd }: PrintSession, set: Readonly<Record<string, string | undefined>> = {}) =>
       TestProcess.start({
         label: 'kimi -p',
         command: kimiCliCommand(),
-        args: [
-          ...(environment === undefined ? [] : ['--environment', environment]),
-          ...(environmentCwd === undefined
-            ? []
-            : ['--environment-cwd', relativePath ? relative(dirs[cwd], dirs[environmentCwd]) : dirs[environmentCwd]]),
-          '-p',
-          'hello',
-        ],
+        args: ['-p', 'hello'],
         cwd: dirs[cwd],
         env: kimiCliEnv(testHome, set),
         logDir: testHome.root,

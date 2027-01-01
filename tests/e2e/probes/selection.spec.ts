@@ -1,6 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { RendererSurface } from '../surfaces/renderer';
 import { mentionChoices, screenOf, switchNotices } from '../surfaces/tui';
 
 const top = '╭──────────────────────────────────╮';
@@ -49,80 +48,4 @@ test('the TUI recognizes the current single-model confirmation and a failed save
   const error = 'Failed to save secondary model: unavailable';
   const rows = ['● ' + saved, saved, error, top, '│ >   │', bottom];
   expect(switchNotices(screenOf(rows, rows))).toEqual([saved, error]);
-});
-
-const FOLLOW_MAIN = 'Follow main model';
-const ALL_MODELS_ROW = '<button role="option" aria-selected="false">All models<span>Auto-updates</span></button>';
-
-async function settings(page: Page, selected: readonly string[], extraOption = ''): Promise<RendererSurface> {
-  const options = [FOLLOW_MAIN, 'Helper Model', 'Other Model'].map(name =>
-    '<button role="option" aria-selected="' + selected.includes(name) + '">' + name + '</button>',
-  );
-  await page.setContent(`
-    <input role="combobox" aria-label="Message input">
-    <button onclick="document.querySelector('dialog').show()">Settings</button>
-    <dialog aria-label="Settings">
-      <button role="tab">Agent &amp; Sessions</button>
-      <button role="combobox" aria-label="Available models" aria-controls="pool"
-        onclick="pool.hidden = !pool.hidden"></button>
-      <button onclick="this.parentElement.close()">Close (Esc)</button>
-    </dialog>
-    <div role="listbox" id="pool" aria-label="Available models" aria-multiselectable="true" hidden>${options.join('')}${extraOption}</div>
-    <script>
-      const trigger = document.querySelector('dialog [role=combobox]');
-      const syncSummary = () => {
-        const items = [...pool.querySelectorAll('[aria-selected=true]')].map(el => el.textContent);
-        const follow = items.includes('${FOLLOW_MAIN}');
-        const models = items.filter(text => text !== '${FOLLOW_MAIN}' && !text.startsWith('All models'));
-        trigger.textContent = follow
-          ? (models.length === 0 ? '${FOLLOW_MAIN}' : '${FOLLOW_MAIN} +' + models.length)
-          : (models.length === 1 ? '1 model selected' : models.length + ' models selected');
-      };
-      pool.onclick = ({target}) => {
-        const row = target.closest('[role=option]');
-        if (!row) return;
-        row.ariaSelected = String(row.ariaSelected !== 'true');
-        syncSummary();
-      };
-      document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && !pool.hidden) { event.preventDefault(); pool.hidden = true; }
-      });
-      syncSummary();
-    </script>
-  `);
-  return new RendererSurface(page, '/project', async () => page, undefined, undefined);
-}
-
-for (const [state, initial] of [
-  ['following the main model', [FOLLOW_MAIN]],
-  ['already among several candidates', [FOLLOW_MAIN, 'Helper Model', 'Other Model']],
-] as const) {
-  test('selects just one subagent model when ' + state, async ({ page }) => {
-    const driver = await settings(page, initial);
-    await driver.setSubagentModel('Helper Model');
-    await expect(page.locator('[aria-selected=true]')).toHaveText(['Helper Model']);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-  });
-}
-
-test('unknown and already exclusive choices leave the model pool untouched', async ({ page }) => {
-  const driver = await settings(page, ['Helper Model']);
-  await expect(driver.setSubagentModel('Missing')).rejects.toThrow('offers only');
-  await expect(driver.setSubagentModel('Helper Model')).rejects.toThrow('already the subagent model');
-  await expect(page.locator('[aria-selected=true]')).toHaveText(['Helper Model']);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-});
-
-test('the follow control and a provider-wide switch are not models', async ({ page }) => {
-  const driver = await settings(page, ['Helper Model'], ALL_MODELS_ROW);
-  for (const name of [FOLLOW_MAIN, 'All models']) {
-    await expect(driver.setSubagentModel(name)).rejects.toThrow('offers only');
-  }
-  await expect(page.locator('[aria-selected=true]')).toHaveText(['Helper Model']);
-});
-
-test('duplicate display names cannot silently choose a different provider', async ({ page }) => {
-  const driver = await settings(page, [FOLLOW_MAIN], '<button role="option" aria-selected="false">Helper Model</button>');
-  await expect(driver.setSubagentModel('Helper Model')).rejects.toThrow('multiple models');
-  await expect(page.locator('[aria-selected=true]')).toHaveText([FOLLOW_MAIN]);
 });

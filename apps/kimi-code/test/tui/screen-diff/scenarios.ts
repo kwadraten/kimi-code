@@ -123,7 +123,6 @@ function startupInput(host: Host, transcript: TranscriptConfig): KimiTUIStartupI
       skillsDirs: [],
       agent: undefined,
       agentFiles: [],
-      environment: undefined,
     },
     tuiConfig: {
       theme: 'dark',
@@ -167,8 +166,6 @@ function fakeSession(overrides: Record<string, unknown>) {
     getGoal: async () => ({ goal: null }),
     getCronTasks: async () => ({ tasks: [] }),
     getEnvironment: async () => ({ environmentId: 'local' }),
-    listEnvironments: async () => ({ environments: [] }),
-    getEnvironmentState: async () => ({ environmentId: 'local', type: 'local', status: 'ready' }),
     getResumeState: () => ({
       sessionMetadata: {},
       agents: { main: { ...baseAgentState([]), userTurnCount: 0 } },

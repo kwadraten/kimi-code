@@ -101,7 +101,7 @@ try {
     captured.set('expected/last-sent.json', templated(`${JSON.stringify(lastSent, null, 2)}\n`, paths, machinePaths, 'expected/last-sent.json'));
   }
   if (recipe === 'rich' || recipe === 'interactive-tools') {
-    captured.set('expected/turns.json', templated(`${JSON.stringify(await writerTurns(entry, work, session), null, 2)}\n`, paths, machinePaths, 'expected/turns.json'));
+    captured.set('expected/turns.json', templated(`${JSON.stringify(await writerTurns(spec, entry, work, session), null, 2)}\n`, paths, machinePaths, 'expected/turns.json'));
   }
 
   const files: Record<string, string> = {};
@@ -118,7 +118,7 @@ try {
     `The npm distribution of ${spec} wrote this session. The package integrity in manifest.json comes from its registry entry and matched the downloaded package.`,
     '',
     ...(recipe === 'interactive-tools' ? [
-      `\`pnpm qa:capture-released ${version} --interactive-tools\` installed the package without install scripts and drove its dist/main.mjs in an \`${RELEASED_WORKSPACE}\` workspace with a temporary HOME, a separate KIMI_CODE_HOME, TZ=UTC and a loopback testkit provider and a loopback HTML server, running user prompts through its KAP server on the same session:`,
+      `\`pnpm qa:capture-released ${version} --interactive-tools\` installed the package without install scripts and drove its dist/main.mjs in an \`${RELEASED_WORKSPACE}\` workspace with a temporary HOME, a separate KIMI_CODE_HOME, TZ=UTC and a loopback testkit provider and a loopback HTML server, running user prompts through its web server on the same session:`,
       '',
       `- Prompt 1 "${TOOL_INTERACTIVE_FIRST_PROMPT}" -> ${TOOL_INTERACTIVE_FIRST_ANSWER} (background Bash sleep 30 stopped with TaskStop, background Bash printing legacy-task-payload-4242 with disable_timeout, WaitFor with timeout 30 and task_id, TaskOutput with task_id only, TaskList)`,
       `- Prompt 2 "${TOOL_INTERACTIVE_APPROVAL_PROMPT}" -> ${TOOL_INTERACTIVE_APPROVAL_ANSWER} (sent with permissionMode manual and approved through /interactions; Bash with timeout 30)`,
@@ -126,7 +126,7 @@ try {
       `- Between prompts the writer set plan_mode through POST /profile and ran "${TOOL_INTERACTIVE_PLAN_PROMPT}" -> ${TOOL_INTERACTIVE_PLAN_ANSWER} (plan Write and ExitPlanMode approved through /interactions), then restored plan_mode false and permission_mode yolo.`,
       `- Last prompt "${TOOL_INTERACTIVE_LAST_PROMPT}" -> ${TOOL_INTERACTIVE_LAST_ANSWER} (ReadMediaFile pixel.png with full_resolution true, foreground Bash ls with timeout 45 and disable_timeout false, FetchURL on the loopback HTML server, Agent subagent, AskUserQuestion answered through /interactions, GetGoal).`,
       '',
-      `The writer ran its KAP server with image_in capability so media tools were available, used /interactions to answer every approval and question without leaving pending prompts, set the session title via POST /profile, and kept no background command or cron job running at shutdown. expected/last-sent.json and expected/first-sent.json record the model context of the last main request as ${spec} sent it, and expected/turns.json holds the turns its KAP server returned.`,
+      `The writer ran its web server with image_in capability so media tools were available, used /interactions to answer every approval and question without leaving pending prompts, set the session title via POST /profile, and kept no background command or cron job running at shutdown. expected/last-sent.json and expected/first-sent.json record the model context of the last main request as ${spec} sent it, and expected/turns.json holds the turns its web server returned.`,
       '',
     ] : recipe === 'undo-and-steer' ? [
       `\`pnpm qa:capture-released ${version} --undo-and-steer\` installed the release without install scripts and started its web server (\`kimi web\`) in an isolated test home with a loopback provider. A client drove one session through the REST API of the release:`,
@@ -143,7 +143,7 @@ try {
       'In its one turn the model called TodoList with an empty argument string and ReadMediaFile on a 1200×900 PNG, then answered. Files under `blobs/` and `media/` are the bytes the release wrote; no path in them is replaced.',
       '',
     ] : recipe === 'interactive' ? [
-      `\`pnpm qa:capture-released ${version} --interactive\` installed the release without install scripts and started its KAP server in an isolated test home with a loopback provider.`,
+      `\`pnpm qa:capture-released ${version} --interactive\` installed the release without install scripts and started its web server in an isolated test home with a loopback provider.`,
       '',
       'The server created a titled session, completed one user turn, and shut down normally. Its persisted state includes the title and last prompt used by session lists, and the wire retains the original question and reply.',
       '',
@@ -154,7 +154,7 @@ try {
       '',
       'The provider read a small log, the session was compacted, and then the provider wrote and edited a file, ran a command, updated the todo list, rejected one request with HTTP 401, ran a subagent and completed a goal. The whole session directory except presence files and diagnostic logs was kept, with the project registry and session index.',
       '',
-      `\`expected/last-sent.json\` holds the messages, without the system prompt, of the last main request ${spec} sent, exactly as sent: by then ${spec} had restored everything before the goal from disk. \`expected/first-sent.json\` holds the same messages, each in the first form ${spec} sent it, matched by tool call id, by the ids of its calls, or by identical text. The two differ where ${spec} sent a restored message differently from how it first sent it. \`expected/turns.json\` holds the turns ${spec} itself returned from its KAP server for this session. Tests require every message the current version sends for this history to match one of the two forms, and its turns to match \`expected/turns.json\`.`,
+      `\`expected/last-sent.json\` holds the messages, without the system prompt, of the last main request ${spec} sent, exactly as sent: by then ${spec} had restored everything before the goal from disk. \`expected/first-sent.json\` holds the same messages, each in the first form ${spec} sent it, matched by tool call id, by the ids of its calls, or by identical text. The two differ where ${spec} sent a restored message differently from how it first sent it. \`expected/turns.json\` holds the turns ${spec} itself returned from its web server for this session. Tests require every message the current version sends for this history to match one of the two forms, and its turns to match \`expected/turns.json\`.`,
       '',
     ]),
     'The temporary data directory, workspace and HOME paths are replaced with {{DATA_DIR}}, {{WORKSPACE}} and {{HOME}}. Each manifest digest covers the committed template bytes. A released corpus is never rewritten; capture a new writer version into its own directory.',

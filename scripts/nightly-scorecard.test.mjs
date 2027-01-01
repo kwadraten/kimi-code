@@ -22,8 +22,8 @@ function night(id, day, results, jobs) {
   return { schema: 1, run: { id, attempt: 1, sha: `sha${id}`, event: 'schedule', createdAt: `2026-12-0${day}T20:07:00Z`, url: `https://github.com/example/repo/actions/runs/${id}` }, jobs, results };
 }
 
-const green = [{ name: 'Web (optional, 1/4)', conclusion: 'success' }];
-const red = [{ name: 'Web (optional, 1/4)', conclusion: 'failure' }];
+const green = [{ name: 'TUI (optional)', conclusion: 'success' }];
+const red = [{ name: 'TUI (optional)', conclusion: 'failure' }];
 
 function find(card, name, labels = {}) {
   const found = card.metrics.filter(item => item.name === name && Object.entries(labels).every(([key, value]) => item.labels[key] === value));
@@ -32,7 +32,7 @@ function find(card, name, labels = {}) {
 }
 
 await test('counts a night green when every suite job passed or was skipped, whatever the finder jobs found', () => {
-  assert.equal(greenNight(night(1, 1, [], [{ name: 'Web (optional, 1/4)', conclusion: 'success' }, { name: 'Windows acp (optional)', conclusion: 'skipped' }])), true);
+  assert.equal(greenNight(night(1, 1, [], [{ name: 'TUI (optional)', conclusion: 'success' }, { name: 'Windows print (optional)', conclusion: 'skipped' }])), true);
   assert.equal(greenNight(night(1, 1, [], [{ name: 'Engine random sequences', conclusion: 'failure' }, { name: 'Repeat cases three times (optional, web)', conclusion: 'failure' }, { name: 'Performance (optional)', conclusion: 'failure' }])), true);
   assert.equal(greenNight(night(1, 1, [], [{ name: 'Windows unit tests / shard 2/6', conclusion: 'failure' }])), false);
   assert.equal(greenNight(night(1, 1, [], [{ name: 'Build (optional)', conclusion: 'cancelled' }])), false);
@@ -230,17 +230,6 @@ await test('the scorecard groups matching fixture warnings without changing the 
   assert.match(scorecardMarkdown(card), /wire → logService \| 6/);
   assert.match(scorecardMarkdown(card), /engine\/test\/wire.test.ts/);
   assert.equal(card.nights[0].green, true);
-});
-
-await test('separates the installed Desktop builds when a canary is published mid-run', () => {
-  const metricDocuments = ['linux', 'darwin'].map((platform, index) => ({
-    platform, source: 'release-artifacts-' + platform, commit: 'sha1',
-    metrics: [{ name: 'artifacts.checks.ran', labels: { artifact: 'desktop', version: 'canary-' + index }, value: 3 }],
-  }));
-  const markdown = scorecardMarkdown(scorecard({ record: night(1, 1, [], green), history: [], metricDocuments }));
-  assert.match(markdown, /linux · canary-0/);
-  assert.match(markdown, /darwin · canary-1/);
-  assert.match(markdown, /canary 版本不同/);
 });
 
 await test('only a single control for the same SHA and failure count can explain the instrumented failures', async () => {

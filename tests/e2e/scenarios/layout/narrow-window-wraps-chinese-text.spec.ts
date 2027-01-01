@@ -4,10 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'wraps a Chinese prompt and reply in a narrow window without losing or repeating characters',
-  {
-    onlyOn: ['tui', 'web'],
-    reason: 'Only the terminal UI and the Web interface can be resized by a user operation the tests can perform; ACP has no window and Desktop needs code in Electron.',
-  },
+  {},
   async ({ product, model }) => {
     const prompt = '请用一段话解释为什么窄窗口里的中文换行容易出错，并举一个具体的例子。';
     const reply =

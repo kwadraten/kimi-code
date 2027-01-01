@@ -65,31 +65,9 @@ jobs:
           set -euo pipefail
           changed=$(git diff --name-only --no-renames HEAD^ HEAD -- apps/kimi-code/scripts/postinstall{.mjs,/} \
             apps/kimi-code/src/cli/sub/doctor{,-path}.ts apps/kimi-code/src/cli/update/{npm-install,preflight,source}.ts \
-            apps/kimi-code/README.md docs/{en,zh}/guides/{getting-started,migration}.md \
+            apps/kimi-code/README.md docs/{en,zh}/guides/getting-started.md \
             scripts/release-smoke/{cli.mjs,install-path.mjs,install-path.test.mjs,observe-npm.sh} .github/workflows/release-artifacts.yml)
           if [[ -n "$changed" ]]; then bash scripts/release-smoke/observe-npm.sh; fi
-      - name: Test automatic reconnect on the built CLI
-        run: pnpm exec vitest run apps/desktop/tests/renderer/core/reconnect/server-restart.test.ts
-        env:
-          TESTKIT_CLI_BUILD: dist
-      - name: Save CLI Web assets for the tested release commit
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
-        uses: actions/upload-artifact@v7
-        with:
-          name: cli-web-${{ github.sha }}
-          path: apps/kimi-code/web-dist/
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
-      - name: Save the Desktop renderer for the tested release commit
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
-        uses: actions/upload-artifact@v7
-        with:
-          name: desktop-renderer-${{ github.sha }}
-          path: apps/desktop/desktop-dist/
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
 
   test:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
@@ -130,9 +108,9 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
         if: fromJSON(steps.select.outputs.shards) >= matrix.shard
-      # A full run keeps the KAP server suite and every tests/scenarios case in these shards.
+      # A full run keeps every tests/scenarios case in these shards.
       - name: Run vitest
-        run: pnpm run test ${{ steps.select.outputs.filters }} --shard=${{ matrix.shard }}/${{ steps.select.outputs.shards }} --passWithNoTests --exclude='**/tests/renderer/core/reconnect/**' --no-color --silent=passed-only --reporter=default --reporter=github-actions --reporter=./scripts/vitest-ci-evidence.mjs
+        run: pnpm run test ${{ steps.select.outputs.filters }} --shard=${{ matrix.shard }}/${{ steps.select.outputs.shards }} --passWithNoTests --no-color --silent=passed-only --reporter=default --reporter=github-actions --reporter=./scripts/vitest-ci-evidence.mjs
         if: fromJSON(steps.select.outputs.shards) >= matrix.shard
         id: vitest
         env:
@@ -211,20 +189,12 @@ jobs:
       - name: Check npm command resolution and installation evidence
         if: ${{ !cancelled() }}
         run: node --test scripts/release-smoke/install-path.test.mjs
-      - name: Validate changed desktop update notes
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push') }}
-        env:
-          NOTES_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [[ "$NOTES_BASE" =~ ^0+$ ]]; then NOTES_BASE="$(git hash-object -t tree -w --stdin </dev/null)"; fi
-          git cat-file -e "$NOTES_BASE" || git fetch --no-tags --depth=1 origin "$NOTES_BASE"
-          node scripts/check-desktop-release-notes.mjs --since "$NOTES_BASE"
       - name: Test top-level scripts and release workflows
         if: ${{ !cancelled() }}
         run: node --test 'scripts/*.test.mjs'
       - name: Release artifact smoke tests
         if: ${{ !cancelled() }}
-        run: node --test scripts/release-smoke/cli.test.mjs scripts/release-smoke/cli-archive.test.mjs scripts/release-smoke/desktop.test.mjs scripts/release-smoke/metrics.test.mjs scripts/release-smoke/vscode.test.mjs
+        run: node --test scripts/release-smoke/cli.test.mjs scripts/release-smoke/cli-archive.test.mjs scripts/release-smoke/metrics.test.mjs
       - run: pnpm run sherif
         if: ${{ !cancelled() }}
 
@@ -265,15 +235,3 @@ jobs:
             printf 'Type errors in %s\n' "${failed[@]}"
             exit 1
           fi
-      - name: Typecheck desktop
-        if: ${{ !cancelled() }}
-        run: pnpm --filter kimi-code-app run typecheck
-      - name: Typecheck VS Code extension
-        if: ${{ !cancelled() }}
-        run: pnpm --filter kimi-code run typecheck
-      - name: Typecheck vis-server
-        if: ${{ !cancelled() }}
-        run: pnpm --filter @moonshot-ai/vis-server run typecheck
-      - name: Typecheck vis-web
-        if: ${{ !cancelled() }}
-        run: pnpm --filter @moonshot-ai/vis-web run typecheck

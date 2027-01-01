@@ -1,25 +1,16 @@
 import { CLI_COMMAND_NAME } from '#/constant/app';
-import { registerMigrateCommand, type MigrateCommandOptions } from '#/migration/index';
-import { registerImportSessionsCommand } from '#/session-import/index';
 import { Command, InvalidArgumentError, Option } from 'commander';
 
-import { EXEC_SERVER_COMMAND } from './exec-server';
 import type { CLIOptions } from './options';
 import type { InstallIntent, UpdateChannel } from './update/types';
-import { registerAcpCommand } from './sub/acp';
 import { registerDoctorCommand } from './sub/doctor';
 import { registerExportCommand } from './sub/export';
 import { registerForkCommand } from './sub/fork';
-import { registerAppCommand } from './sub/app';
-import { registerInstallDesktopCommand } from './sub/install-desktop';
 import { registerLoginCommand } from './sub/login';
 import { registerProviderCommand } from './sub/provider';
 import { registerSessionCommand } from './sub/session';
-import { registerVisCommand } from './sub/vis';
-import { registerWebCommand } from './sub/web';
 
 export type MainCommandHandler = (opts: CLIOptions) => void;
-export type MigrateCommandHandler = (options: MigrateCommandOptions) => void;
 export type PluginNodeRunnerHandler = (entry: string, args: readonly string[]) => void;
 export type UpgradeCommandHandler = (yes: boolean) => void | Promise<void>;
 export type UpdateDownloadHandler = (
@@ -28,16 +19,13 @@ export type UpdateDownloadHandler = (
   intent: InstallIntent,
   channel: UpdateChannel,
 ) => void;
-export type ExecServerCommandHandler = (listen: string) => void;
 
 export function createProgram(
   version: string,
   onMain: MainCommandHandler,
-  onMigrate: MigrateCommandHandler,
   onPluginNodeRunner: PluginNodeRunnerHandler = () => {},
   onUpgrade: UpgradeCommandHandler = () => {},
   onUpdateDownload: UpdateDownloadHandler = () => {},
-  onExecServer: ExecServerCommandHandler = () => {},
 ): Command {
   const program = new Command(CLI_COMMAND_NAME)
     .description('The Starting Point for Next-Gen Agents')
@@ -131,16 +119,6 @@ export function createProgram(
     .addOption(new Option('--yes').hideHelp().default(false))
     .addOption(new Option('--auto-approve').hideHelp().default(false))
     .addOption(
-      new Option('--environment <id>', 'Bind the new session to the configured environment <id>.')
-        .hideHelp(),
-    )
-    .addOption(
-      new Option(
-        '--environment-cwd <path>',
-        'Set the working directory on the environment selected by --environment.',
-      ).hideHelp(),
-    )
-    .addOption(
       new Option('-w, --worktree [name]', 'Start a new session in a new git worktree, optionally named <name>.')
         .hideHelp()
         .argParser((val: string | boolean) => (val === true ? '' : (val as string))),
@@ -154,15 +132,8 @@ export function createProgram(
   registerForkCommand(program);
   registerProviderCommand(program);
   registerSessionCommand(program);
-  registerAcpCommand(program);
-  registerWebCommand(program);
   registerLoginCommand(program);
   registerDoctorCommand(program);
-  registerVisCommand(program);
-  registerInstallDesktopCommand(program);
-  registerAppCommand(program);
-  registerMigrateCommand(program, onMigrate);
-  registerImportSessionsCommand(program);
   program
     .command('upgrade')
     .alias('update')
@@ -196,14 +167,6 @@ export function createProgram(
       );
     });
 
-  program
-    .command(EXEC_SERVER_COMMAND, { hidden: true })
-    .option('--listen <transport>', 'Transport to listen on. Only "stdio" is supported.', 'stdio')
-    .allowExcessArguments(false)
-    .action((options: { listen: string }) => {
-      onExecServer(options.listen);
-    });
-
   program.argument('[args...]').action((args: string[]) => {
     if (args.length > 0) {
       program.error(`unknown command '${args[0]}'. See '${CLI_COMMAND_NAME} --help'.`);
@@ -232,8 +195,6 @@ export function createProgram(
       agent: raw['agent'] as string | undefined,
       agentFiles: raw['agentFile'] as string[],
       addDirs: raw['addDir'] as string[],
-      environment: raw['environment'] as string | undefined,
-      environmentCwd: raw['environmentCwd'] as string | undefined,
       worktree: raw['worktree'] === true ? '' : (raw['worktree'] as string | undefined),
       worktreeBase: raw['worktreeBase'] as string | undefined,
     };

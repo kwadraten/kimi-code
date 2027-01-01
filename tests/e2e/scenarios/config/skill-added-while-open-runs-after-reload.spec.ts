@@ -6,7 +6,7 @@ const GUIDE = '---\nname: handoff\ndescription: Prepare the handoff.\n---\n\nSen
 
 scenario(
   'runs a project skill the user adds while the terminal UI is open, once /reload has loaded it',
-  { onlyOn: ['tui'], reason: 'Only the terminal UI has a /reload command the user types; the other surfaces load skills when a session opens.' },
+  {},
   async ({ product, model, workspace }) => {
     model.script(say('Ready.'), say('The crate is on its way.'));
     await product.send('Are you ready?');

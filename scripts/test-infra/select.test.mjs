@@ -9,7 +9,7 @@ import { pullRequestFiles, select } from './select.mjs';
 
 await test('production code, docs and generic lockfile changes do not schedule an infrastructure job', () => {
   assert.equal(select([]), null);
-  assert.equal(select(['apps/kimi-code/src/tui/kimi-tui.ts', 'apps/desktop/src/renderer/client/chat.ts', 'docs/tests/README.md',
+  assert.equal(select(['apps/kimi-code/src/tui/kimi-tui.ts', 'packages/core/src/chat.ts', 'docs/tests/README.md',
     'tests/e2e/README.md', 'packages/testkit/README.md', 'pnpm-lock.yaml', 'package.json', '.github/workflows/release.yml']), null);
 });
 
@@ -19,7 +19,7 @@ await test('selects the changed test layer, including test-specific metadata and
   for (const path of ['tests/e2e/scenarios/browser/README.md', 'tests/e2e/support/scenario.ts', 'tests/e2e/feature-map/journeys.json', 'scripts/e2e-catalog.mjs']) {
     assert.equal(select([path]).drivers, true, path);
   }
-  for (const path of ['scripts/select-vitest-targets.mjs', 'vitest.config.ts', 'apps/desktop/tests/main/example.ts', 'pkg/__snapshots__/a.snap', 'test/fixtures/SKILL.md']) {
+  for (const path of ['scripts/select-vitest-targets.mjs', 'vitest.config.ts', 'apps/kimi-code/test/example.ts', 'pkg/__snapshots__/a.snap', 'test/fixtures/SKILL.md']) {
     assert.ok(select([path]), path);
   }
   assert.ok(select(['.github/actions/setup-windows-test-bash/action.yml']));

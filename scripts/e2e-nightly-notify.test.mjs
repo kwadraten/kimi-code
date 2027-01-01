@@ -58,14 +58,14 @@ await test('signs the timestamp and secret the way Feishu checks them, matching 
 await test('lists finished jobs that did not pass with the step they stopped in, and ignores the running notify job', () => {
   const report = jobReport([
     job('Build (optional)', 'success'),
-    job('Web (optional, 2/2)', 'failure', [['Set up job', 'success'], ['Run the scenarios and driver self-tests on the Web interface', 'failure'], ['Post Run actions/checkout@v6', 'success']]),
+    job('TUI (optional, 2/2)', 'failure', [['Set up job', 'success'], ['Run the scenarios and driver self-tests in the terminal', 'failure'], ['Post Run actions/checkout@v6', 'success']]),
     job('Windows desktop (optional, 1/2)', 'cancelled', [['Set up job', 'success'], ['Run the scenarios and driver self-tests on Windows', 'cancelled']]),
-    job('Windows acp (optional)', 'skipped'),
+    job('Windows print (optional)', 'skipped'),
     notifyJob,
   ]);
   assert.deepEqual(report, {
     broken: [
-      { name: 'Web (optional, 2/2)', conclusion: 'failure', step: 'Run the scenarios and driver self-tests on the Web interface' },
+      { name: 'TUI (optional, 2/2)', conclusion: 'failure', step: 'Run the scenarios and driver self-tests in the terminal' },
       { name: 'Windows desktop (optional, 1/2)', conclusion: 'cancelled', step: 'Run the scenarios and driver self-tests on Windows' },
     ],
     skipped: 1,
@@ -83,7 +83,7 @@ await test('sends nothing when every job passed and no case failed', () => {
 });
 
 await test('reports a failed build and the jobs it left unrun, even without any results file', () => {
-  const jobs = [job('Decide whether E2E runs', 'success'), job('Build (optional)', 'failure', [['Run pnpm run build', 'failure']]), job('TUI (optional)', 'skipped'), job('ACP (optional)', 'skipped'), notifyJob];
+  const jobs = [job('Decide whether E2E runs', 'success'), job('Build (optional)', 'failure', [['Run pnpm run build', 'failure']]), job('TUI (optional)', 'skipped'), job('Print (optional)', 'skipped'), notifyJob];
   const card = failureCard({ run, jobs, results: [] });
   assert.equal(card.header.template, 'red');
   assert.equal(card.header.title.content, '每晚测试没通过 · 2026-11-27');
@@ -100,13 +100,13 @@ await test('reports a failed build and the jobs it left unrun, even without any 
 });
 
 await test('groups failed cases by platform, project and shard, and marks cases that timed out or were interrupted', () => {
-  const jobs = [job('Web (optional, 2/2)', 'failure', [['Run the scenarios', 'failure']]), job('Windows tui (optional)', 'failure', [['Run the scenarios', 'failure']]), notifyJob];
+  const jobs = [job('TUI (optional, 2/2)', 'failure', [['Run the scenarios', 'failure']]), job('Windows tui (optional)', 'failure', [['Run the scenarios', 'failure']]), notifyJob];
   const card = failureCard({
     run: { ...run, event: 'workflow_dispatch' },
     jobs,
     results: [
       results('win32', null, [failure('TUI', 'keeps the draft after a restart', 'timedOut', 'Test timeout of 30000ms exceeded.')]),
-      results('linux', { current: 2, total: 2 }, [failure('Web', 'runs a shell command once after approval'), failure('Web', 'answers a question', 'interrupted', '')]),
+      results('linux', { current: 2, total: 2 }, [failure('TUI', 'runs a shell command once after approval'), failure('TUI', 'answers a question', 'interrupted', '')]),
       results('linux', null, []),
     ],
   });
@@ -117,10 +117,10 @@ await test('groups failed cases by platform, project and shard, and marks cases 
     '**结论**',
     '· 测试工具：没有失败的记录，但结果不齐，不能算通过\n· 用户场景：3 条没通过',
     '**没通过的作业（2 个）**',
-    '· Web (optional, 2/2)：失败，在「Run the scenarios」这一步\n· Windows tui (optional)：失败，在「Run the scenarios」这一步',
+    '· TUI (optional, 2/2)：失败，在「Run the scenarios」这一步\n· Windows tui (optional)：失败，在「Run the scenarios」这一步',
     '**没通过的用例（3 条）**',
     [
-      'Linux · Web（第 2/2 片）',
+      'Linux · TUI（第 2/2 片）',
       '· [没有复跑] runs a shell command once after approval：expect(received).toBe(expected)',
       '· [没有复跑] answers a question（被中断）',
       'Windows · TUI',
@@ -140,7 +140,7 @@ await test('keeps the card small: lists at most fifteen cases, counts the rest, 
 });
 
 await test('reports errors that belong to no case, such as a scenario file that does not load', () => {
-  const card = failureCard({ run, jobs: [job('ACP (optional)', 'failure'), notifyJob], results: [results('linux', null, [], ['SyntaxError: Unexpected token in scenarios/broken.spec.ts'])] });
+  const card = failureCard({ run, jobs: [job('Print (optional)', 'failure'), notifyJob], results: [results('linux', null, [], ['SyntaxError: Unexpected token in scenarios/broken.spec.ts'])] });
   assert.deepEqual(texts(card).slice(7, 9), ['**用例以外的错误**', 'Linux · 用例以外的错误\n· SyntaxError: Unexpected token in scenarios/broken.spec.ts']);
 });
 
@@ -169,10 +169,10 @@ await test('reads every results file under the download folder, one folder per a
   const dir = mkdtempSync(join(tmpdir(), 'e2e-nightly-notify-'));
   try {
     mkdirSync(join(dir, 'e2e-results-tui'));
-    mkdirSync(join(dir, 'e2e-results-web-2'));
+    mkdirSync(join(dir, 'e2e-results-windows-tui'));
     writeFileSync(join(dir, 'e2e-results-tui', 'e2e-results.json'), JSON.stringify(results('linux', null, [])));
-    writeFileSync(join(dir, 'e2e-results-web-2', 'e2e-results.json'), JSON.stringify(results('linux', { current: 2, total: 2 }, [failure('Web', 'a')])));
-    writeFileSync(join(dir, 'e2e-results-web-2', 'notes.txt'), 'not a results file');
+    writeFileSync(join(dir, 'e2e-results-windows-tui', 'e2e-results.json'), JSON.stringify(results('linux', { current: 2, total: 2 }, [failure('TUI', 'a')])));
+    writeFileSync(join(dir, 'e2e-results-windows-tui', 'notes.txt'), 'not a results file');
     assert.deepEqual(
       readResults(dir).map(entry => entry.failures.length),
       [0, 1],
@@ -186,8 +186,8 @@ await test('reads every results file under the download folder, one folder per a
 await test('reads the file straight from the download folder when only one artifact matched', () => {
   const dir = mkdtempSync(join(tmpdir(), 'e2e-nightly-notify-'));
   try {
-    writeFileSync(join(dir, 'e2e-results.json'), JSON.stringify(results('win32', null, [failure('ACP', 'a')])));
-    assert.deepEqual(readResults(dir), [results('win32', null, [failure('ACP', 'a')])]);
+    writeFileSync(join(dir, 'e2e-results.json'), JSON.stringify(results('win32', null, [failure('Print', 'a')])));
+    assert.deepEqual(readResults(dir), [results('win32', null, [failure('Print', 'a')])]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -196,17 +196,17 @@ await test('reads the file straight from the download folder when only one artif
 await test('lists a results file it cannot read or that has another shape instead of silently dropping its cases', () => {
   const dir = mkdtempSync(join(tmpdir(), 'e2e-nightly-notify-'));
   try {
-    mkdirSync(join(dir, 'e2e-results-acp'));
+    mkdirSync(join(dir, 'e2e-results-print'));
     mkdirSync(join(dir, 'e2e-results-tui'));
-    writeFileSync(join(dir, 'e2e-results-acp', 'e2e-results.json'), '{"platform": "linux", "fail');
+    writeFileSync(join(dir, 'e2e-results-print', 'e2e-results.json'), '{"platform": "linux", "fail');
     writeFileSync(join(dir, 'e2e-results-tui', 'e2e-results.json'), JSON.stringify({ platform: 'linux', shard: null, errors: [], failedCases: [] }));
     const read = readResults(dir);
     assert.equal(read.length, 2);
-    assert.match(read[0].unreadable, /^e2e-results-acp[\\/]e2e-results\.json：/);
+    assert.match(read[0].unreadable, /^e2e-results-print[\\/]e2e-results\.json：/);
     assert.match(read[1].unreadable, /^e2e-results-tui[\\/]e2e-results\.json：不是 run-summary 写出的结果格式$/);
     const card = failureCard({ run, jobs: greenJobs, results: read });
     assert.deepEqual(texts(card).slice(1, 4), ['hr', '**【E2E】**3 个作业全部通过', 'hr']);
-    assert.match(texts(card)[4], /^结果文件没读全，有些用例没有列出\n· e2e-results-acp/);
+    assert.match(texts(card)[4], /^结果文件没读全，有些用例没有列出\n· e2e-results-print/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -323,14 +323,14 @@ await test('marks a test card about an earlier run so nobody takes it for tonigh
 await test('writes the failed jobs and missing results note to the run summary and posts a brief card when downloading the results failed', async () => {
   const posted = [];
   const summaries = [];
-  const red = { ...noHistory, run: async () => run, jobs: async () => [job('Web (optional, 1/2)', 'failure', [['Run the scenarios', 'failure']]), notifyJob] };
+  const red = { ...noHistory, run: async () => run, jobs: async () => [job('TUI (optional, 1/2)', 'failure', [['Run the scenarios', 'failure']]), notifyJob] };
   const missing = join(tmpdir(), 'e2e-nightly-notify-missing-folder');
   assert.equal(await notify({ runId: '42', resultsDir: missing, resultsDownloadFailed: true, github: red, post: async card => posted.push(card), appendSummary: async text => summaries.push(text) }), 'posted');
   assertBriefCard(posted[0]);
   assert.match(texts(posted[0])[0], /没通过作业 1 个/);
   assert.match(texts(posted[0])[0], /部分结果文件未读全/);
-  assert.doesNotMatch(JSON.stringify(posted[0]), /Web \(optional, 1\/2\)/);
-  assert.match(summaries[0], /· Web \(optional, 1\/2\)：失败，在「Run the scenarios」这一步/);
+  assert.doesNotMatch(JSON.stringify(posted[0]), /TUI \(optional, 1\/2\)/);
+  assert.match(summaries[0], /· TUI \(optional, 1\/2\)：失败，在「Run the scenarios」这一步/);
   assert.match(summaries[0], /结果文件没读全，有些用例没有列出\n· 下载 e2e-results-\* artifact 失败/);
 });
 
@@ -345,33 +345,33 @@ function rerunOf(failed, passed, unfinished = 0, error) {
 await test('tags each failed case with how often its reruns on the same commit reproduced it, and sums the reruns up first', () => {
   const card = failureCard({
     run,
-    jobs: [job('ACP (optional)', 'failure'), job('Windows acp (optional)', 'failure', [], ['windows-latest']), notifyJob],
+    jobs: [job('Print (optional)', 'failure'), job('Windows print (optional)', 'failure', [], ['windows-latest']), notifyJob],
     results: [
       rerunResults('linux', [
-        { ...failure('ACP', 'fails every time', 'failed', 'x'), rerun: rerunOf(5, 0) },
-        { ...failure('ACP', 'fails now and then', 'timedOut', 'y'), rerun: rerunOf(2, 3) },
-        { ...failure('ACP', 'passes on every rerun', 'failed', ''), rerun: rerunOf(0, 5) },
-        failure('ACP', 'comes after the first three', 'failed', 'z'),
+        { ...failure('Print', 'fails every time', 'failed', 'x'), rerun: rerunOf(5, 0) },
+        { ...failure('Print', 'fails now and then', 'timedOut', 'y'), rerun: rerunOf(2, 3) },
+        { ...failure('Print', 'passes on every rerun', 'failed', ''), rerun: rerunOf(0, 5) },
+        failure('Print', 'comes after the first three', 'failed', 'z'),
       ]),
       rerunResults('win32', [
-        { ...failure('ACP', 'ran out of time', 'failed', ''), rerun: rerunOf(1, 1, 3) },
-        { ...failure('ACP', 'never finished a rerun', 'failed', ''), rerun: rerunOf(0, 0, 5) },
-        { ...failure('ACP', 'could not be rerun', 'failed', ''), rerun: rerunOf(0, 0, 5, 'Playwright did not select the case') },
+        { ...failure('Print', 'ran out of time', 'failed', ''), rerun: rerunOf(1, 1, 3) },
+        { ...failure('Print', 'never finished a rerun', 'failed', ''), rerun: rerunOf(0, 0, 5) },
+        { ...failure('Print', 'could not be rerun', 'failed', ''), rerun: rerunOf(0, 0, 5, 'Playwright did not select the case') },
       ]),
-      results('darwin', null, [failure('ACP', 'from a job that did not rerun', 'failed', '')]),
+      results('darwin', null, [failure('Print', 'from a job that did not rerun', 'failed', '')]),
     ],
   });
   assert.equal(texts(card)[7], '**没通过的用例（8 条）**');
   assert.deepEqual(texts(card)[8].split('\n'), [
     '同一提交上复跑的结果（只用来判断能不能稳定复现，作业照样算失败）：每次都复现 1 条，时有时无 2 条，复跑都通过 1 条，没有复跑 4 条',
-    'Linux · ACP',
+    'Linux · Print',
     '· [复现 5/5] fails every time：x',
     '· [复现 2/5] fails now and then（超时）：y',
     '· [复现 0/5] passes on every rerun',
     '· [没有复跑：一个作业只复跑 3 条，用户场景优先] comes after the first three：z',
-    'macOS · ACP',
+    'macOS · Print',
     '· [没有复跑] from a job that did not rerun',
-    'Windows · ACP',
+    'Windows · Print',
     '· [复现 1/2，另 3 次没跑完] ran out of time',
     '· [复跑没跑完] never finished a rerun',
     '· [复跑出错] could not be rerun',
@@ -440,10 +440,10 @@ await test('lists the commits since the failed job last passed, with their pull 
 await test('groups the jobs that last passed in the same run, newest run first, without repeating commits within a part', () => {
   const push = baseRun(43, 'push', '2026-11-26T09:00:00Z');
   const night = baseRun(41, 'schedule', '2026-11-25T20:07:00Z');
-  const jobs = [job('TUI (optional)', 'failure'), job('Windows web (optional, 1/4)', 'failure', [], ['windows-latest']), job(UNIT, 'failure', [], ['windows-latest']), notifyJob];
+  const jobs = [job('TUI (optional)', 'failure'), job('Windows tui (optional, 1/4)', 'failure', [], ['windows-latest']), job(UNIT, 'failure', [], ['windows-latest']), notifyJob];
   const groups = [
     { jobs: ['TUI (optional)'], base: push, status: 'ahead', total: 2, commits: commits(1, 2) },
-    { jobs: ['Windows web (optional, 1/4)', UNIT], base: night, status: 'ahead', total: 5, commits: commits(1, 5) },
+    { jobs: ['Windows tui (optional, 1/4)', UNIT], base: night, status: 'ahead', total: 5, commits: commits(1, 5) },
   ];
   const card = failureCard({ run, jobs, results: [], candidates: { groups } });
   assert.deepEqual(sectionsOf(card), [
@@ -451,7 +451,7 @@ await test('groups the jobs that last passed in the same run, newest run first, 
       '**上次通过以来的提交**',
       since('TUI (optional)', push, 2),
       listed(1, 2).join('\n'),
-      since('Windows web (optional, 1/4)', night, 5),
+      since('Windows tui (optional, 1/4)', night, 5),
       ['上面已列出的 2 个不再重复', ...listed(3, 4, 5)].join('\n'),
     ],
     ['**上次通过以来的提交**', since(UNIT, night, 5), listed(1, 2, 3, 4, 5).join('\n')],
@@ -463,9 +463,9 @@ await test('lists at most twenty commits in a part and counts the rest of each r
   const night = baseRun(41, 'schedule', '2026-11-25T20:07:00Z');
   const groups = [
     { jobs: ['TUI (optional)'], base: push, status: 'ahead', total: 15, commits: commits(1, 15) },
-    { jobs: ['ACP (optional)'], base: night, status: 'ahead', total: 30, commits: commits(1, 30) },
+    { jobs: ['Print (optional)'], base: night, status: 'ahead', total: 30, commits: commits(1, 30) },
   ];
-  const [section] = sectionsOf(failureCard({ run, jobs: [job('TUI (optional)', 'failure'), job('ACP (optional)', 'failure'), notifyJob], results: [], candidates: { groups } }));
+  const [section] = sectionsOf(failureCard({ run, jobs: [job('TUI (optional)', 'failure'), job('Print (optional)', 'failure'), notifyJob], results: [], candidates: { groups } }));
   assert.equal(section[2].split('\n').length, 15);
   assert.deepEqual(section[4].split('\n'), ['上面已列出的 15 个不再重复', ...listed(16, 17, 18, 19, 20), '……另有 10 个提交，完整的列表点「查看全部」']);
 });
@@ -580,7 +580,7 @@ await test('reads results from a release artifacts folder as release artifact re
 });
 
 await test('names the latest LTS Node where its release artifact job ran a case, so a case failing in both Linux jobs does not read as listed twice', () => {
-  const step = 'Run a set of scenarios on the installed CLI over the TUI, ACP and the Web interface';
+  const step = 'Run a set of scenarios on the installed CLI in the TUI and through kimi -p';
   const nvmrc = `${ARTIFACT_JOB} (Linux) / checks`;
   const lts = `${ARTIFACT_JOB} (Linux, latest LTS Node) / checks`;
   const jobs = [...greenJobs.slice(0, 3), job(nvmrc, 'failure', [[step, 'failure']]), job(lts, 'failure', [[step, 'failure']]), notifyJob];
@@ -639,10 +639,10 @@ await test('finds, for each failed job, the newest earlier run on main it passed
     asked,
     runs: { push: [push], schedule: nights },
     jobsOf: {
-      42: [job('TUI (optional)', 'failure'), job('Windows web (optional, 1/4)', 'failure', [], ['windows-latest']), job(UNIT, 'failure', [], ['windows-latest']), job('macOS tui (optional)', 'failure', [], ['macos-15']), job('Desktop (optional, 1/2)', 'success'), notifyJob],
-      45: [job('TUI (optional)', 'success'), job('Windows web (optional, 1/4)', 'skipped'), job('macOS tui (optional)', 'skipped')],
-      41: [job('TUI (optional)', 'failure'), job('Windows web (optional, 1/4)', 'failure'), job(UNIT, 'success'), job('macOS tui (optional)', 'failure')],
-      39: [job('Windows web (optional, 1/4)', 'success'), job(UNIT, 'success'), job('macOS tui (optional)', 'success')],
+      42: [job('TUI (optional)', 'failure'), job('Windows tui (optional, 1/4)', 'failure', [], ['windows-latest']), job(UNIT, 'failure', [], ['windows-latest']), job('macOS tui (optional)', 'failure', [], ['macos-15']), job('Desktop (optional, 1/2)', 'success'), notifyJob],
+      45: [job('TUI (optional)', 'success'), job('Windows tui (optional, 1/4)', 'skipped'), job('macOS tui (optional)', 'skipped')],
+      41: [job('TUI (optional)', 'failure'), job('Windows tui (optional, 1/4)', 'failure'), job(UNIT, 'success'), job('macOS tui (optional)', 'failure')],
+      39: [job('Windows tui (optional, 1/4)', 'success'), job(UNIT, 'success'), job('macOS tui (optional)', 'success')],
     },
   });
   const posted = [];
@@ -661,7 +661,7 @@ await test('finds, for each failed job, the newest earlier run on main it passed
   ]);
   assertBriefCard(posted[0]);
   assert.deepEqual(summarySections(summaries[0]), [
-    ['**上次通过以来的提交**', since('TUI (optional)', push, 1), listed(45).join('\n'), since('Windows web (optional, 1/4)、macOS tui (optional)', nights[1], 1), listed(39).join('\n')],
+    ['**上次通过以来的提交**', since('TUI (optional)', push, 1), listed(45).join('\n'), since('Windows tui (optional, 1/4)、macOS tui (optional)', nights[1], 1), listed(39).join('\n')],
     ['**上次通过以来的提交**', since(UNIT, nights[0], 1), listed(41).join('\n')],
   ]);
 });
@@ -678,16 +678,16 @@ await test('starts from a push without self-tests only for a job whose scenarios
   const dir = mkdtempSync(join(tmpdir(), 'e2e-nightly-notify-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const written = {
-    'e2e-results-desktop-1': results('linux', { current: 1, total: 5 }, [caseIn('desktop', 'scenarios/turn/a.spec.ts', 'stops')]),
-    'e2e-results-desktop-2': results('linux', { current: 2, total: 5 }, [caseIn('desktop', 'scenarios/turn/b.spec.ts', 'queues'), caseIn('desktop', 'self-test/send.spec.ts', 'send positive: sends')]),
+    'e2e-results-tui-1': results('linux', { current: 1, total: 5 }, [caseIn('tui', 'scenarios/turn/a.spec.ts', 'stops')]),
+    'e2e-results-tui-2': results('linux', { current: 2, total: 5 }, [caseIn('tui', 'scenarios/turn/b.spec.ts', 'queues'), caseIn('tui', 'self-test/send.spec.ts', 'send positive: sends')]),
     'e2e-results-tui': results('linux', null, [caseIn('tui', 'self-test/send.spec.ts', 'send positive: sends')]),
-    'e2e-results-acp': results('linux', null, [], ['the suite ran out of time']),
+    'e2e-results-print': results('linux', null, [], ['the suite ran out of time']),
   };
   for (const [folder, content] of Object.entries(written)) {
     mkdirSync(join(dir, folder));
     writeFileSync(join(dir, folder, 'e2e-results.json'), JSON.stringify(content));
   }
-  const all = ['Desktop (optional, 1/5)', 'Desktop (optional, 2/5)', 'TUI (optional)', 'ACP (optional)'];
+  const all = ['TUI (optional, 1/5)', 'TUI (optional, 2/5)', 'TUI (optional)', 'Print (optional)'];
   const scenarioPush = baseRun(46, 'push', '2026-11-26T14:00:00Z');
   const fullPush = baseRun(45, 'push', '2026-11-26T12:00:00Z');
   const night = baseRun(41, 'schedule', '2026-11-25T20:07:00Z');
@@ -696,7 +696,7 @@ await test('starts from a push without self-tests only for a job whose scenarios
     runs: { push: [scenarioPush, fullPush], schedule: [night] },
     jobsOf: {
       42: [...all.map(name => job(name, 'failure')), notifyJob],
-      46: leftOut(['Desktop (optional, 1/2)', 'Desktop (optional, 2/2)', 'TUI (optional)', 'ACP (optional)'].map(name => job(name, 'success'))),
+      46: leftOut(['TUI (optional, 1/2)', 'TUI (optional, 2/2)', 'TUI (optional)', 'Print (optional)'].map(name => job(name, 'success'))),
       45: all.slice(1).map(name => job(name, 'success')),
     },
   });
@@ -705,7 +705,7 @@ await test('starts from a push without self-tests only for a job whose scenarios
   await notify({ runId: '42', resultsDir: dir, github, post: async card => posted.push(card), appendSummary: text => summaries.push(text) });
   assertBriefCard(posted[0]);
   assert.deepEqual(summarySections(summaries[0]), [
-    ['**上次通过以来的提交**', since('Desktop (optional, 1/5)', scenarioPush, 1), listed(46).join('\n'), since('Desktop (optional, 2/5)、TUI (optional)、ACP (optional)', fullPush, 1), listed(45).join('\n')],
+    ['**上次通过以来的提交**', since('TUI (optional, 1/5)', scenarioPush, 1), listed(46).join('\n'), since('TUI (optional, 2/5)、TUI (optional)、Print (optional)', fullPush, 1), listed(45).join('\n')],
   ]);
 });
 
@@ -713,13 +713,13 @@ await test('says first whether the driver checks hold, then how the scenarios di
   const catalog = { cases: [{ file: 'scenarios/turn/a.spec.ts', actions: ['approve', 'send', 'stop'] }, { file: 'scenarios/turn/b.spec.ts', actions: ['queue'] }] };
   const jobs = [job('TUI (optional)', 'failure'), notifyJob];
   const linux = results('linux', null, [caseIn('tui', 'self-test/send.spec.ts', 'send positive: sends'), caseIn('tui-kitty', 'scenarios/turn/a.spec.ts', 'stops a turn'), caseIn('tui', 'scenarios/turn/b.spec.ts', 'queues a message')]);
-  const other = [results('win32', null, [caseIn('tui', 'scenarios/turn/a.spec.ts', 'stops a turn')]), results('linux', null, [caseIn('web', 'scenarios/turn/a.spec.ts', 'stops a turn')])];
+  const other = [results('win32', null, [caseIn('tui', 'scenarios/turn/a.spec.ts', 'stops a turn')]), results('linux', null, [caseIn('print', 'scenarios/turn/a.spec.ts', 'stops a turn')])];
   const card = texts(failureCard({ run, jobs, results: [linux, ...other], catalog, execution: { complete: true } }));
   assert.deepEqual(card.slice(3, 5), ['**结论**', '· 测试工具：1 条检查没通过，涉及 send\n· 用户场景：4 条没通过，其中 1 条用到的动作自测也没通过，先查驱动或界面改动']);
   assert.deepEqual(card[8].split('\n'), [
+    'Linux · print', '· [没有复跑] stops a turn',
     'Linux · tui', '· [没有复跑] queues a message',
     'Linux · tui-kitty', '· [没有复跑] stops a turn（先查 send：同一端的自测也没通过）',
-    'Linux · web', '· [没有复跑] stops a turn',
     'Windows · tui', '· [没有复跑] stops a turn',
     'Linux · tui · 驱动自测', '· [没有复跑] send positive: sends',
   ]);
@@ -750,7 +750,7 @@ await test('still writes the failures and candidate errors of both parts to the 
   const summaries = [];
   const github = {
     run: async () => run,
-    jobs: async () => [job('ACP (optional)', 'failure'), job(UNIT, 'failure', [], ['windows-latest']), notifyJob],
+    jobs: async () => [job('Print (optional)', 'failure'), job(UNIT, 'failure', [], ['windows-latest']), notifyJob],
     recentRuns: async () => {
       throw new Error('GET repos/example/repo/actions/workflows/427/runs failed with HTTP 502: Bad Gateway');
     },
@@ -802,9 +802,9 @@ await test('keeps apart the jobs that last passed in different runs of the same 
     asked: [],
     runs: { push: [], schedule: nights },
     jobsOf: {
-      42: [job('TUI (optional)', 'failure'), job('ACP (optional)', 'failure'), notifyJob],
-      41: [job('TUI (optional)', 'success'), job('ACP (optional)', 'failure')],
-      39: [job('ACP (optional)', 'success')],
+      42: [job('TUI (optional)', 'failure'), job('Print (optional)', 'failure'), notifyJob],
+      41: [job('TUI (optional)', 'success'), job('Print (optional)', 'failure')],
+      39: [job('Print (optional)', 'success')],
     },
   });
   const posted = [];
@@ -812,7 +812,7 @@ await test('keeps apart the jobs that last passed in different runs of the same 
   await notify({ runId: '42', resultsDir: join(tmpdir(), 'e2e-nightly-notify-missing-folder'), github, post: async card => posted.push(card), appendSummary: text => summaries.push(text) });
   assertBriefCard(posted[0]);
   assert.deepEqual(summarySections(summaries[0]), [
-    ['**上次通过以来的提交**', since('TUI (optional)', nights[0], 1), listed(41).join('\n'), since('ACP (optional)', nights[1], 1), '上面已列出的 1 个不再重复'],
+    ['**上次通过以来的提交**', since('TUI (optional)', nights[0], 1), listed(41).join('\n'), since('Print (optional)', nights[1], 1), '上面已列出的 1 个不再重复'],
   ]);
 });
 
@@ -825,18 +825,18 @@ await test('points to the shard logs for the Windows unit cases the card leaves 
   assert.equal(list.at(-1), '……另有 1 条没列出，完整的结果在各片作业的日志里');
 });
 
-function caseEntry(title, status, projectName = 'web') {
+function caseEntry(title, status, projectName = 'tui') {
   return { projectName, file: 'scenarios/conversation/example.spec.ts', title, repeat: 0, status, duration: 1000 };
 }
 
 function trackedResults(platform, cases, extra = {}) {
   const failures = cases
     .filter(entry => entry.status === 'failed' || entry.status === 'timedOut')
-    .map(entry => ({ project: 'Web', projectName: entry.projectName, file: entry.file, title: entry.title, status: entry.status, note: 'expect(received).toBe(expected)' }));
+    .map(entry => ({ project: 'TUI', projectName: entry.projectName, file: entry.file, title: entry.title, status: entry.status, note: 'expect(received).toBe(expected)' }));
   return { schema: 2, platform, shard: null, repeatEach: 1, status: failures.length === 0 ? 'passed' : 'failed', errors: [], failures, cases, ...extra };
 }
 
-function record(id, day, results, jobs = [{ name: 'Web (optional, 1/4)', conclusion: 'success' }]) {
+function record(id, day, results, jobs = [{ name: 'TUI (optional, 1/4)', conclusion: 'success' }]) {
   return { schema: 1, run: { id, attempt: 1, sha: `sha${id}`, event: 'schedule', createdAt: `2026-11-2${day}T20:07:00Z`, url: `https://github.com/example/repo/actions/runs/${id}` }, jobs, results };
 }
 
@@ -847,13 +847,13 @@ await test('marks each failed case as new, red several nights in a row or flaky,
     record(40, 4, [trackedResults('linux', [caseEntry('fresh', 'passed'), caseEntry('stuck', 'failed'), caseEntry('wobbly', 'failed')])]),
     record(39, 3, [trackedResults('linux', [caseEntry('fresh', 'passed'), caseEntry('stuck', 'passed'), caseEntry('wobbly', 'passed')])]),
   ];
-  const card = failureCard({ run, jobs: [job('Web (optional, 1/4)', 'failure')], results: [tonight], history });
+  const card = failureCard({ run, jobs: [job('TUI (optional, 1/4)', 'failure')], results: [tonight], history });
   const listed = texts(card).find(text => text.includes('fresh'));
   assert.ok(listed, JSON.stringify(texts(card)));
   const lines = listed.split('\n');
   assert.equal(lines[0], '跨夜比较（对照前 3 晚的记录）：新出现 1 条，连红 1 条，偶发 1 条');
   assert.deepEqual(lines.slice(1), [
-    'Linux · Web',
+    'Linux · TUI',
     '· [近 4 晚里新出现][没有复跑] fresh：expect(received).toBe(expected)',
     '· [连红 3 晚][没有复跑] stuck：expect(received).toBe(expected)',
     '· [偶发：近 4 晚红 2 晚][没有复跑] wobbly（超时）：expect(received).toBe(expected)',
@@ -871,11 +871,11 @@ await test('says when the night before could not be read, and does not count a r
     record(40, 4, [trackedResults('linux', [caseEntry('stuck', 'failed'), caseEntry('again', 'passed')])]),
     record(39, 3, [trackedResults('linux', [caseEntry('stuck', 'failed'), caseEntry('again', 'passed')])]),
   ];
-  const card = failureCard({ run, jobs: [job('Web (optional, 1/4)', 'failure')], results: [tonight], history });
+  const card = failureCard({ run, jobs: [job('TUI (optional, 1/4)', 'failure')], results: [tonight], history });
   const listed = texts(card).find(text => text.includes('stuck'));
   assert.deepEqual(listed.split('\n'), [
     '跨夜比较（对照前 2 晚的记录，另有 1 晚没读到）：中间缺记录 2 条',
-    'Linux · Web',
+    'Linux · TUI',
     '· [中间缺记录；再往前它跑过的 2 晚里红过 2 晚][没有复跑] stuck：expect(received).toBe(expected)',
     '· [中间缺记录；再往前它跑过的 2 晚里红过 0 晚][没有复跑] again：expect(received).toBe(expected)',
   ]);
@@ -884,19 +884,19 @@ await test('says when the night before could not be read, and does not count a r
 await test('leaves the failed cases unmarked when there are no records of earlier nights, or none of them could be read', () => {
   const tonight = trackedResults('linux', [caseEntry('fresh', 'failed')]);
   for (const history of [[], [lostNight(41, 5), lostNight(40, 4)]]) {
-    const card = failureCard({ run, jobs: [job('Web (optional, 1/4)', 'failure')], results: [tonight], history });
+    const card = failureCard({ run, jobs: [job('TUI (optional, 1/4)', 'failure')], results: [tonight], history });
     const listed = texts(card).find(text => text.includes('fresh'));
-    assert.deepEqual(listed.split('\n'), ['Linux · Web', '· [没有复跑] fresh：expect(received).toBe(expected)']);
+    assert.deepEqual(listed.split('\n'), ['Linux · TUI', '· [没有复跑] fresh：expect(received).toBe(expected)']);
   }
 });
 
 await test('lists the cases the repeat jobs found in a part of their own, with how many repeats failed and no candidate commits', () => {
   const repeated = trackedResults('linux', [caseEntry('racy', 'failed')], {
     repeatEach: 3,
-    failures: [{ project: 'Web', projectName: 'web', file: 'scenarios/conversation/example.spec.ts', title: 'racy', status: 'failed', note: 'boom', repeats: { failed: 1, passed: 2, total: 3 } }],
+    failures: [{ project: 'TUI', projectName: 'tui', file: 'scenarios/conversation/example.spec.ts', title: 'racy', status: 'failed', note: 'boom', repeats: { failed: 1, passed: 2, total: 3 } }],
   });
-  const jobs = [job('Repeat cases three times (optional, web)', 'failure'), job('Web (optional, 1/4)', 'success')];
-  const candidates = { groups: [{ jobs: ['Repeat cases three times (optional, web)'], base: undefined }] };
+  const jobs = [job('Repeat cases three times (optional, tui and print)', 'failure'), job('TUI (optional, 1/4)', 'success')];
+  const candidates = { groups: [{ jobs: ['Repeat cases three times (optional, tui and print)'], base: undefined }] };
   const card = failureCard({ run, jobs, results: [repeated], candidates });
   const all = texts(card);
   const part = all.findIndex(text => text.startsWith('**【每条用例重复跑三遍'));
@@ -904,19 +904,19 @@ await test('lists the cases the repeat jobs found in a part of their own, with h
   assert.equal(all[part - 1], 'hr');
   assert.ok(all.some(text => text === '**【E2E】**1 个作业全部通过'), JSON.stringify(all));
   const listed = all.find(text => text.includes('racy'));
-  assert.deepEqual(listed.split('\n'), ['同一提交上复跑的结果（只用来判断能不能稳定复现，作业照样算失败）：时有时无 1 条', 'Linux · Web，每条 3 遍', '· [重复 3 遍红 1 遍] racy：boom']);
+  assert.deepEqual(listed.split('\n'), ['同一提交上复跑的结果（只用来判断能不能稳定复现，作业照样算失败）：时有时无 1 条', 'Linux · TUI，每条 3 遍', '· [重复 3 遍红 1 遍] racy：boom']);
   assert.ok(!all.some(text => text === '**上次通过以来的提交**'), JSON.stringify(all));
 });
 
 await test('writes tonight\'s record and scorecard before deciding whether to post, and still posts when the earlier records cannot be read', async () => {
   const resultsDir = mkdtempSync(join(tmpdir(), 'e2e-nightly-notify-'));
   try {
-    mkdirSync(join(resultsDir, 'e2e-results-web-1'));
-    writeFileSync(join(resultsDir, 'e2e-results-web-1', 'e2e-results.json'), JSON.stringify(trackedResults('linux', [caseEntry('fresh', 'failed')])));
+    mkdirSync(join(resultsDir, 'e2e-results-tui-1'));
+    writeFileSync(join(resultsDir, 'e2e-results-tui-1', 'e2e-results.json'), JSON.stringify(trackedResults('linux', [caseEntry('fresh', 'failed')])));
     const written = [];
     const posted = [];
     const summaries = [];
-    const red = { ...noHistory, run: async () => run, jobs: async () => [job('Web (optional, 1/4)', 'failure'), notifyJob] };
+    const red = { ...noHistory, run: async () => run, jobs: async () => [job('TUI (optional, 1/4)', 'failure'), notifyJob] };
     const outcome = await notify({
       runId: '42',
       resultsDir,
@@ -930,7 +930,7 @@ await test('writes tonight\'s record and scorecard before deciding whether to po
     });
     assert.equal(outcome, 'posted');
     assert.equal(written.length, 1);
-    assert.deepEqual(written[0].record.jobs, [{ name: 'Web (optional, 1/4)', conclusion: 'failure' }]);
+    assert.deepEqual(written[0].record.jobs, [{ name: 'TUI (optional, 1/4)', conclusion: 'failure' }]);
     assert.deepEqual(written[0].scorecard.problems, ['没能读到前几晚的记录：gh: HTTP 403']);
     assert.match(written[0].scorecard.headline, /^记分卡：/);
     assertBriefCard(posted[0]);
@@ -960,7 +960,7 @@ await test('lists the performance job and the limits it crossed in a part of the
     failures: [{ project: 'scenarios-perf', file: 'startup.perf.ts', title: 'startup.perf.ts > startup against the last release > starts web', status: 'failed', note: 'AssertionError: web took 1.4 times as long as 2.9.1' }],
     files: [{ project: 'scenarios-perf', file: 'startup.perf.ts', passed: 3, failed: 1, skipped: 0 }],
   };
-  const jobs = [job('Web (optional, 1/4)', 'success'), job('Performance (optional)', 'failure', [['Compare startup with the release and measure a long session', 'failure']]), notifyJob];
+  const jobs = [job('TUI (optional, 1/4)', 'success'), job('Performance (optional)', 'failure', [['Compare startup with the release and measure a long session', 'failure']]), notifyJob];
   const candidates = { groups: [{ jobs: ['Performance (optional)'], base: undefined }] };
   const all = texts(failureCard({ run, jobs, results: [perf], candidates }));
   assert.deepEqual(all.slice(2, 11), [
@@ -981,20 +981,20 @@ await test('daytime failure card lists only failed Linux jobs and cases, names t
     job('Decide whether E2E runs', 'success'),
     job('Build (optional)', 'success'),
     job('TUI (optional)', 'failure', [['Run the TUI projects', 'failure']]),
-    job('ACP (optional)', 'timed_out'),
+    job('Print (optional)', 'timed_out'),
     job('Desktop (optional, 1/2)', 'success'),
-    job('Web (optional, 1/2)', 'cancelled'),
+    job('TUI (optional, 1/2)', 'cancelled'),
     job('Windows tui (optional)', 'skipped'),
     job('macOS desktop (optional, 1/3)', 'failure'),
     job('Windows unit tests / shard 1/6', 'skipped'),
     job('Engine random sequences', 'skipped'),
     job('Performance (optional)', 'skipped'),
-    job('Repeat cases three times (optional, web)', 'skipped'),
+    job('Repeat cases three times (optional, tui and print)', 'skipped'),
     job('Release artifacts (Linux) / checks', 'skipped'),
     notifyJob,
   ];
   const rs = [
-    results('linux', null, [failure('tui', 'stops a command', 'timedOut', 'timeout after 30s'), failure('web', 'opens a file')]),
+    results('linux', null, [failure('tui', 'stops a command', 'timedOut', 'timeout after 30s'), failure('tui', 'opens a file')]),
     results('win32', null, [failure('tui', 'windows only failure')]),
   ];
   const card = daytimeFailureCard({ run, jobs, results: rs });
@@ -1003,7 +1003,7 @@ await test('daytime failure card lists only failed Linux jobs and cases, names t
   const body = JSON.stringify(card);
   assert.match(body, /main@d5263af02 · 白天定时 E2E/);
   assert.match(body, /TUI \(optional\)/);
-  assert.match(body, /ACP \(optional\)/);
+  assert.match(body, /Print \(optional\)/);
   assert.match(body, /stops a command/);
   assert.match(body, /opens a file/);
   assert.ok(body.includes(run.html_url));
@@ -1014,7 +1014,7 @@ await test('daytime failure card lists only failed Linux jobs and cases, names t
   const greenJobsOnly = [
     job('Build (optional)', 'success'),
     job('TUI (optional)', 'success'),
-    job('Web (optional, 1/2)', 'success'),
+    job('TUI (optional, 1/2)', 'success'),
     job('Windows tui (optional)', 'skipped'),
     job('macOS tui (optional)', 'skipped'),
     job('Engine random sequences', 'skipped'),
@@ -1121,18 +1121,18 @@ await test('the CLI --daytime mode prints or sends only the daytime card and nev
     encoding: 'utf8',
   });
 
-  const red = runCli([job('Build (optional)', 'success'), job('Web (optional, 1/2)', 'failure'), job('Windows web (optional, 1/4)', 'skipped'), notifyJob]);
+  const red = runCli([job('Build (optional)', 'success'), job('TUI (optional, 1/2)', 'failure'), job('Windows tui (optional, 1/4)', 'skipped'), notifyJob]);
   assert.equal(red.status, 0, red.stderr);
   assert.match(red.stdout, /白天定时 E2E 没通过/);
   assert.match(red.stdout, /查看运行详情/);
-  assert.doesNotMatch(red.stdout, /Web \(optional, 1\/2\)/);
+  assert.doesNotMatch(red.stdout, /TUI \(optional, 1\/2\)/);
   const summaryText = readFileSync(summaryOut, 'utf8');
   assert.match(summaryText, /## 白天定时 E2E 失败详情/);
-  assert.match(summaryText, /Web \(optional, 1\/2\)/);
+  assert.match(summaryText, /TUI \(optional, 1\/2\)/);
   assert.equal(existsSync(recordOut), false);
   assert.equal(existsSync(scorecardOut), false);
 
-  const green = runCli([job('Build (optional)', 'success'), job('Web (optional, 1/2)', 'success'), job('Windows web (optional, 1/4)', 'skipped'), notifyJob]);
+  const green = runCli([job('Build (optional)', 'success'), job('TUI (optional, 1/2)', 'success'), job('Windows tui (optional, 1/4)', 'skipped'), notifyJob]);
   assert.equal(green.status, 0, green.stderr);
   assert.match(green.stdout, /nothing was sent to Feishu/);
   assert.doesNotMatch(green.stdout, /白天定时 E2E 没通过/);
@@ -1148,12 +1148,12 @@ await test('the CLI --daytime mode prints or sends only the daytime card and nev
 
 await test('briefFailureCard stays tiny under heavy failures with one run link button and optional triage, and skips green runs', () => {
   const jobs = [
-    ...Array.from({ length: 5 }, (_, index) => job(`Web (optional, ${index + 1}/5)`, 'failure', [['Run the scenarios', 'failure']])),
+    ...Array.from({ length: 5 }, (_, index) => job(`TUI (optional, ${index + 1}/5)`, 'failure', [['Run the scenarios', 'failure']])),
     job(UNIT, 'failure', [['Run tests', 'failure']], ['windows-latest']),
     job('Windows desktop (optional, 1/2)', 'timed_out', [], ['windows-latest']),
     notifyJob,
   ];
-  const many = Array.from({ length: 150 }, (_, index) => failure('Web', `unique failing case title ${index}`, 'failed', 'long stack trace '.repeat(40)));
+  const many = Array.from({ length: 150 }, (_, index) => failure('TUI', `unique failing case title ${index}`, 'failed', 'long stack trace '.repeat(40)));
   const rs = [results('linux', { current: 1, total: 5 }, many, ['suite level error']), results('win32', null, [], ['windows error'])];
   for (const rehearsal of [false, true]) {
     const card = briefFailureCard({ run, jobs, results: rs, triage: 'triage-bot', rehearsal });
@@ -1171,7 +1171,7 @@ await test('briefFailureCard stays tiny under heavy failures with one run link b
     ]);
     assert.deepEqual(card.elements.at(-1), triageRequest('triage-bot', run.html_url));
     assert.ok(!json.includes('unique failing case title'));
-    assert.ok(!json.includes('Web (optional'));
+    assert.ok(!json.includes('TUI (optional'));
     assert.ok(!json.includes('Windows desktop'));
     assert.ok(!json.includes('long stack trace'));
   }
@@ -1189,7 +1189,7 @@ await test('briefDaytimeFailureCard counts only failed daytime jobs and Linux ca
   const jobs = [
     job('Build (optional)', 'failure', [['Build', 'failure']]),
     job('TUI (optional)', 'timed_out'),
-    job('Web (optional, 1/2)', 'cancelled'),
+    job('TUI (optional, 1/2)', 'cancelled'),
     job('Windows tui (optional)', 'failure', [], ['windows-latest']),
     job('macOS desktop (optional, 1/3)', 'failure', [], ['macos-15']),
     job('Linux unit tests on the latest LTS Node / shard 1/6', 'failure'),
@@ -1225,8 +1225,8 @@ await test('briefDaytimeFailureCard counts only failed daytime jobs and Linux ca
 await test('notify awaits the full Markdown summary before posting a brief run-link card', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'e2e-brief-notify-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  mkdirSync(join(dir, 'e2e-results-web-1'));
-  writeFileSync(join(dir, 'e2e-results-web-1', 'e2e-results.json'), JSON.stringify(trackedResults('linux', [caseEntry('nightly case that broke', 'failed')])));
+  mkdirSync(join(dir, 'e2e-results-tui-1'));
+  writeFileSync(join(dir, 'e2e-results-tui-1', 'e2e-results.json'), JSON.stringify(trackedResults('linux', [caseEntry('nightly case that broke', 'failed')])));
   mkdirSync(join(dir, 'e2e-results-bad'));
   writeFileSync(join(dir, 'e2e-results-bad', 'e2e-results.json'), '{broken json');
   const base = baseRun(41, 'schedule', '2026-11-25T20:07:00Z');
@@ -1237,8 +1237,8 @@ await test('notify awaits the full Markdown summary before posting a brief run-l
     asked: [],
     runs: { push: [], schedule: [base] },
     jobsOf: {
-      42: [job('Web (optional, 1/4)', 'failure', [['Run scenarios', 'failure']]), notifyJob],
-      41: [job('Web (optional, 1/4)', 'success')],
+      42: [job('TUI (optional, 1/4)', 'failure', [['Run scenarios', 'failure']]), notifyJob],
+      41: [job('TUI (optional, 1/4)', 'success')],
     },
   });
   assert.equal(await notify({
@@ -1252,7 +1252,7 @@ await test('notify awaits the full Markdown summary before posting a brief run-l
   const markdown = summaries[0];
   assert.match(markdown, /^## 每晚测试失败详情$/m);
   assert.ok(markdown.includes('nightly case that broke'));
-  assert.ok(markdown.includes('· Web (optional, 1/4)：失败，在「Run scenarios」这一步'));
+  assert.ok(markdown.includes('· TUI (optional, 1/4)：失败，在「Run scenarios」这一步'));
   assert.ok(markdown.includes('#5641 fix: change number 41'));
   assert.ok(markdown.includes('结果文件没读全'));
   assert.ok(markdown.includes(`[查看这次运行](${run.html_url})`));

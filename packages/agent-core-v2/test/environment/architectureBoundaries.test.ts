@@ -4,14 +4,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const sourceRoot = join(import.meta.dirname, '../../src');
-const kapSourceRoot = join(import.meta.dirname, '../../../kap-server/src');
 
 function source(path: string): string {
   return readFileSync(join(sourceRoot, path), 'utf8');
-}
-
-function kapSource(path: string): string {
-  return readFileSync(join(kapSourceRoot, path), 'utf8');
 }
 
 function sourceFiles(path: string): string[] {
@@ -75,14 +70,10 @@ describe('environment architecture boundaries', () => {
     expect(readTool).not.toContain("'acquire' in environment");
   });
 
-  it('routes MCP and external FS through explicit environment selection', () => {
+  it('routes MCP through explicit environment selection', () => {
     const mcp = source('project/projectMcp/projectMcpService.ts');
-    const externalFs = kapSource('routes/fs.ts');
 
     expect(mcp).toContain('environmentResolver: this.environmentResolver');
     expect(mcp).not.toMatch(/@IHost(?:FileSystem|FsWatchService|ProcessService|TerminalService)/);
-    expect(externalFs).toContain('session.accessor.get(ISessionWorkdir)');
-    expect(externalFs).toContain('.get(IEnvironmentService).acquire(');
-    expect(externalFs).not.toContain('environmentWorkspaceId');
   });
 });

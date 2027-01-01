@@ -14,7 +14,7 @@ The managed root directory is a local system directory that holds all organizati
 | Linux | `/etc/kimi/code/` |
 | Windows | `C:\Program Files\Kimi\Code\` |
 
-The managed root path is fixed per operating system and cannot be changed through environment variables or user configuration, preventing regular users from redirecting lookups to an empty directory to bypass enforcement. On Windows, `C:\Program Files` is writable only by Administrators by default, so regular users cannot pre-create or modify the managed directory, and no environment-variable lookup or subprocess ACL check is needed. Managed directories and files must still pass [trust checks](#trust-checks-and-failure-semantics). Even when a session binds to a [remote environment](../guides/remote-environment.md), the managed directory is always read from the **local** filesystem running the Kimi Code engine.
+The managed root path is fixed per operating system and cannot be changed through environment variables or user configuration, preventing regular users from redirecting lookups to an empty directory to bypass enforcement. On Windows, `C:\Program Files` is writable only by Administrators by default, so regular users cannot pre-create or modify the managed directory, and no environment-variable lookup or subprocess ACL check is needed. Managed directories and files must still pass [trust checks](#trust-checks-and-failure-semantics).
 
 When the managed root directory does not exist, the managed layer stays inactive and Kimi Code behaves exactly as an unmanaged installation.
 
@@ -58,7 +58,7 @@ Built-in defaults → user config.toml → section env bindings → environment 
 
 ### What can be configured
 
-`config.toml` and `config.d/*.toml` in the managed root can override every configuration section in the user `config.toml`. The 33 registered configuration sections go through strict schema validation, and an invalid field type or value blocks startup:
+`config.toml` and `config.d/*.toml` in the managed root can override every configuration section in the user `config.toml`. The registered configuration sections go through strict schema validation, and an invalid field type or value blocks startup:
 
 | Category | Sections / top-level fields | Purpose |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ Built-in defaults → user config.toml → section env bindings → environment 
 | Permissions and security | `default_permission_mode`, `default_plan_mode`, `[permission]`, `[tools]`, `[workspace]` | Pin the default permission mode and initial Plan mode, define permission rules and guard switches (`dangerous_command_guard`, `sensitive_file_guard`), toggle global tools, and set workspace trust requirements |
 | Lifecycle and extensions | `[[hooks]]`, `extra_skill_dirs`, `extra_agent_dirs`, `merge_all_available_skills`, `builtin_product_skills`, `[hosts]`, `[experimental]` | Managed hooks, extra Skill / Agent search directories, built-in product Skills, remote host declarations, and Beta / experimental feature flags |
 | Loop and background tasks | `[loop_control]`, `[task]`, `[background]`, `[subagent]`, `[swarm]`, `[cron]` | Steps per turn, retry and compaction thresholds, background task retention and timeouts, subagent / swarm timeouts, and scheduled task switches |
-| MCP and external services | `[mcp]`, `[services]`, `[environments]` | Global MCP timeouts and lazy-loading defaults, built-in search / fetch endpoints, and remote environment declarations |
+| MCP and external services | `[mcp]`, `[services]` | Global MCP timeouts and lazy-loading defaults, and built-in search / fetch endpoints |
 | Tools and media | `[read]`, `[image]`, `[token_counting]` | `Read` character budgets, image compression and read budgets, and context token counting strategies |
 | System and identity | `telemetry`, `auto_session_title`, `disable_feedback_survey`, `update_channel`, `[identity]`, `[database]`, `[watch]` | Telemetry, automatic session titles, rating prompts, update channel, Agent identity name and slug, session index, and the global file-watch switch |
 
@@ -102,7 +102,7 @@ update_channel = "stable"
 - **Highest priority**: a managed value overrides user `config.toml` and the CLI `KIMI_CODE_UPDATE_CHANNEL` environment variable (the environment variable itself accepts only `"latest"` and `"canary"`).
 - **No automatic downgrade**: after a device enters the `"stable"` channel, if its installed version is newer than or equal to the stable pointer, the client waits until the stable channel publishes a newer version instead of downgrading automatically.
 - **Unpublished pointer**: if the `"stable"` channel pointer has not been published yet (HTTP 404), clients treat it as no available update instead of reporting a check error or falling back to `"latest"`.
-- **Scope**: the CLI (startup update checks, background installs, `kimi upgrade`) and Desktop (update checks on packaged latest builds and the forced-upgrade dialog) both read the merged value through the standard configuration interfaces. Desktop Canary and Preview builds keep their build-defined behavior.
+- **Scope**: the CLI (startup update checks, background installs, `kimi upgrade`) reads the merged value through the standard configuration interfaces.
 - **Forced upgrades**: the cloud `client_upgrade_policy` can configure `channels.stable.cli_min_version` / `channels.stable.desktop_min_version` separately for the stable channel. When unset, stable devices do not fall back to the global minimum version and are not forced to upgrade. The CLI starts from the policy it fetched last and refreshes it in the background, so a newly published minimum version takes effect on the next launch. The CLI waits for this request when the device has no policy fetched from the same service within the last 7 days.
 
 ### Managed hooks (`[[hooks]]`)
@@ -245,7 +245,7 @@ MCP source priority from lowest to highest (a higher-priority source takes over 
 | `project-root` | `20` | Repository root `.mcp.json` |
 | `workspace` | `30` | Project `.kimi-code/mcp.json` |
 | `runtime` | `50` | Servers added dynamically at runtime |
-| `caller` | `100` | Servers supplied by the caller (such as an SDK / ACP host) |
+| `caller` | `100` | Servers supplied by the caller (such as an SDK host) |
 | **`managed-plugin`** | **`150`** | **MCP servers declared by managed `plugins/<dir>/` packages; cannot be disabled or overridden** |
 | **`managed`** | **`200`** | **Managed root `mcp.json`; cannot be disabled, overridden, or deleted** |
 
@@ -276,7 +276,7 @@ Common fields (shared by all three transports):
 | `env` | `object<string, string>` | No | Extra environment variables |
 | `cwd` | `string` | No | Working directory; **relative paths resolve against the managed root directory** (for example `"."` means `<osManagedRoot>`) |
 | `executor` | `"local" \| "kaos"` | No | Executor type |
-| `environment_id` | `string` | No | Target execution environment ID (set to `"local"` for local testing) |
+| `environment_id` | `string` | No | Only `"local"`, the default, is available |
 
 `http` and `sse` (remote endpoint) fields:
 
@@ -366,7 +366,7 @@ To confirm whether a policy is active or why an action was blocked:
 
 - **Block messages**: all runtime rejections start with `Blocked by managed policy:` followed by the reason (for example `model is pinned to "ACME Final K2" (org-final-model)` — when a `display_name` is configured, both the display name and the alias are shown — or `tool "..." is disabled`).
 - **Configuration inspection**: `config.inspect` (or `GET /api/v1/config`) exposes `managedValue` per section so you can tell which values came from the managed layer.
-- **Diagnostics**: `GET /api/v1/config` returns active diagnostics in its optional `warnings` field (such as skipped untrusted files or ignored unknown `policy.toml` keys). Desktop App and Web surface these as bottom-right `Configuration warning` toasts on startup and hot reload (deduplicated while active; re-shown if they clear and recur). TUI shows them in the transcript and CLI `-p` writes them to stderr. `ManagedPolicyService` also exposes `loadedFiles`, `skippedFiles`, `pinnedKeys`, and `diagnostics`.
+- **Diagnostics**: `GET /api/v1/config` returns active diagnostics in its optional `warnings` field (such as skipped untrusted files or ignored unknown `policy.toml` keys). Web surfaces these as bottom-right `Configuration warning` toasts on startup and hot reload (deduplicated while active; re-shown if they clear and recur). TUI shows them in the transcript and CLI `-p` writes them to stderr. `ManagedPolicyService` also exposes `loadedFiles`, `skippedFiles`, `pinnedKeys`, and `diagnostics`.
 
 ## Test bundle
 

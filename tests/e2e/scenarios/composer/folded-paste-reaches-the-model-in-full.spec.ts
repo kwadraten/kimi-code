@@ -4,10 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'folds a paste of many lines into one placeholder that a single key steps over or deletes, and sends the model the pasted text in full',
-  {
-    onlyOn: ['tui'],
-    reason: 'The placeholder in the input text is how the terminal UI folds a paste; Desktop and Web fold it from a browser paste event into a block of their own, and an ACP editor keeps its own input.',
-  },
+  {},
   async ({ product, model }) => {
     const parts = Array.from({ length: 12 }, (_, index) => `part ${index + 1}, bin ${(index + 1) * 7}`).join('\n');
     const mistake = Array.from({ length: 14 }, (_, index) => `old part ${index + 1}`).join('\n');

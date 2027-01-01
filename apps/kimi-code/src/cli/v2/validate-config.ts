@@ -5,7 +5,11 @@ import { withoutByteOrderMark } from '@moonshot-ai/agent-core-v2/_base/text/enco
 import '@moonshot-ai/agent-core-v2/app/config/allSections';
 import type { AnyEnvBindings, EnvBinding } from '@moonshot-ai/agent-core-v2/app/config/config';
 import { ConfigRegistry } from '@moonshot-ai/agent-core-v2/app/config/configService';
-import { collectKeyDeprecations } from '@moonshot-ai/agent-core-v2/app/config/deprecations';
+import {
+  collectKeyDeprecations,
+  collectRemovedSections,
+  isRemovedSection,
+} from '@moonshot-ai/agent-core-v2/app/config/deprecations';
 import {
   camelToSnake,
   describeTomlSyntaxError,
@@ -57,7 +61,7 @@ export function validateConfigTomlV2(
   const unknownKeys: string[] = [];
   for (const [domain, value] of Object.entries(transformed)) {
     if (registry.getSection(domain) === undefined) {
-      if (!SCHEMALESS_DOMAINS.has(domain)) unknownKeys.push(camelToSnake(domain));
+      if (!SCHEMALESS_DOMAINS.has(domain) && !isRemovedSection(domain)) unknownKeys.push(camelToSnake(domain));
       continue;
     }
     try {
@@ -80,7 +84,7 @@ export function validateConfigTomlV2(
 
   if (issues.length > 0) throw new V2ConfigValidationError(issues);
 
-  const warnings: string[] = [];
+  const warnings = collectRemovedSections(data).map((diagnostic) => diagnostic.message);
   for (const diagnostic of collectKeyDeprecations(data, registry.listSections())) {
     warnings.push(diagnostic.message);
   }

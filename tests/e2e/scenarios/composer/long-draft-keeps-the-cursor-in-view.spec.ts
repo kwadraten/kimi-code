@@ -4,10 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'scrolls a draft taller than the input with the cursor while the user writes and moves through it, and sends the model every line',
-  {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI scrolls the draft and places the cursor of the terminal itself; Desktop and Web leave both to the browser, and an ACP editor keeps its own input.',
-  },
+  {},
   async ({ product, model }) => {
     const steps = Array.from({ length: 18 }, (_, index) => `Step ${String(index + 1).padStart(2, '0')}: check a crate.`);
     const first = steps[0]!;

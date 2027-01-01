@@ -12,7 +12,7 @@ The input box accepts free-form text. Press `Enter` to send, or `Shift+Enter` / 
 
 After a main agent turn completes normally, Kimi Code CLI can suggest the next prompt in an empty input box. The suggestion is generated in a side request and never submitted automatically.
 
-Prompt prediction is enabled by default in the TUI, desktop app, and web UI. Press `Tab` or `→` to insert the full suggestion, edit it if needed, and press `Enter` to submit. The suggestion hides while you type and reappears once the input is cleared, ready to be inserted again; starting a new turn or switching sessions clears it. Cancelled, failed, or blocked turns do not produce suggestions. To turn it off, set `enabled = false` under `[prompt_prediction]` in `config.toml` (see [`prompt_prediction`](../configuration/config-files.md#prompt-prediction)), or turn off **Prompt prediction** under **Settings > Agent & Sessions > Composer** in the desktop app or web UI. Over ACP (`kimi acp`) and in the VS Code extension, prompt prediction is disabled by default; set `enabled = true` under `[prompt_prediction]` to opt in.
+Prompt prediction is enabled by default in the TUI. Press `Tab` or `→` to insert the full suggestion, edit it if needed, and press `Enter` to submit. The suggestion hides while you type and reappears once the input is cleared, ready to be inserted again; starting a new turn or switching sessions clears it. Cancelled, failed, or blocked turns do not produce suggestions. To turn it off, set `enabled = false` under `[prompt_prediction]` in `config.toml` (see [`prompt_prediction`](../configuration/config-files.md#prompt-prediction)).
 
 ## Pasting images and video
 
@@ -27,7 +27,7 @@ How to paste:
 
 After pasting, the input box shows a placeholder that you can edit like normal text; on submit, the placeholder is replaced with the actual content. With the new fullscreen renderer (**New fullscreen renderer**, Beta) turned on in `/lab`, the placeholder is a single unit: one `Backspace` deletes all of it, and one arrow key press moves past it. A plain-text clipboard falls back to ordinary paste. Media support depends on the current model's multimodal capabilities (`image_in` / `video_in`); it is enabled by default when you are logged in to a Kimi Code account.
 
-When a pasted image or video is saved in the session, Kimi Code sends its filename to the configured model provider. In a local execution environment, it also sends the absolute path of the saved copy so the agent can use it in a tool call. In a remote execution environment, the attachment stays on the Kimi Code host.
+When a pasted image or video is saved in the session, Kimi Code sends its filename to the configured model provider. It also sends the absolute path of the saved copy so the agent can use it in a tool call.
 
 If a conversation accumulates more than 20 MB of media, the oldest images and videos are omitted from requests automatically.
 
@@ -59,7 +59,6 @@ Type `@` to trigger file-path completion; the selected path is inserted in relat
 - **Ignored files**: paths excluded by `.gitignore` are included; non-ignored matches appear first at equal match quality
 - **Folder suggestions**: end with `/`, so you can keep completing paths inside them
 - **Fallback**: while the fast search helper is still downloading, Kimi Code falls back to a basic filesystem scan
-- **Remote sessions**: when the session is bound to a [remote environment](../guides/remote-environment.md), completion candidates are served from the target's filesystem. Paths you type into a prompt also resolve on the target — the agent cannot read your local files by path, while pasted images and videos are unaffected (they travel as binary attachments)
 
 > `@` references and slash commands are two separate mechanisms: `@` gives the agent file context, while `/` invokes built-in features or Skills.
 
@@ -106,7 +105,6 @@ Always Ask mode also runs shell commands such as `ls`, `cat`, `rg`, `find`, or `
 **Ask When Needed mode** (formerly YOLO), enabled with `/yolo`, auto-approves regular tool calls, making it suitable for batch tasks you know are safe. It still asks before sensitive actions — running dangerous commands such as `shutdown` or `rm -rf`, or exiting Plan mode — and the agent can still ask you questions. Confirmation before accessing sensitive files such as `.env` or SSH keys is off by default; enable it with `sensitive_file_guard = true` under `[permission]` in [Configuration files](../configuration/config-files.md#permission).
 
 **Never Ask mode** (formerly Auto), enabled with `/auto`, is the fully unattended mode: every tool approval is handled automatically, including sensitive files, and the agent never asks you questions — it decides everything on its own. The one exception is Plan mode: a plan still waits for your review before the agent carries it out. The built-in dangerous-command guard asks for your confirmation before commands such as `shutdown`, `reboot`, or `rm -rf` in Always Ask and Ask When Needed mode; in Never Ask mode these commands run without interruption. With experimental **Tool approval review** (`auto_review`) enabled, Ask When Needed and Never Ask modes send `Bash` and MCP tool calls (including these dangerous commands) to a separate model for review first: when the reviewer denies a call, Ask When Needed mode asks you to confirm and Never Ask mode returns an error without running it. If the review times out, Kimi Code silently falls back to each mode's normal permission handling; if the reviewer is temporarily unavailable due to rate limits or service errors, Kimi Code shows a warning and falls back to each mode's normal permission handling; configuration or authentication errors still block the call with an error. Other built-in tools such as `Edit` and `Write` skip review and keep each mode's existing approval rules.
-
 
 ## Mode switching
 
@@ -164,8 +162,6 @@ Common management commands:
 | `/goal next <objective>` | Queue a follow-up goal that starts when the current one completes |
 
 A goal stops in three ways: **complete** — achieved, cleared, and summarized; **paused** — you paused it, interrupted a turn, or an error occurred; **blocked** — the agent can't continue as stated and writes a short message explaining why. The time budget only ticks while the goal is active and the session is open — closing the session or pausing the goal stops the clock, and `/goal resume` continues with the remaining budget after you reopen the session.
-
-In the web UI, the goal bar below the conversation lets you pause, resume, or cancel the goal directly; click it to expand details, including budget progress when a token budget is configured.
 
 Use `/goal next <objective>` to line up follow-up work without interrupting the current goal — queued goals stay invisible to the agent until the current one completes, then the first starts automatically. `/goal next manage` opens an interactive manager to reorder, edit, or delete queued goals (arrow keys to browse, `Space` to select, `E` to edit, `D` to delete, `Esc` to cancel). Queued goals never start while the current goal is paused, cancelled, or blocked.
 

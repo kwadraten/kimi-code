@@ -7,7 +7,6 @@ const PING = { name: 'ping', description: 'Check the issue tracker.', inputSchem
 scenario(
   'asks the user to authorize an MCP server that needs OAuth, and once the user approves in the browser hands its tools and answers to the model',
   {
-    except: { acp: 'kimi acp hands the authorization link to the editor only as text in the title of the authenticate tool call and opens no browser; ACP has no way to show a link or a button to authorize with.' },
     mcp: { tracker: { oauth: true, tools: [PING] } },
   },
   async ({ product, model }) => {

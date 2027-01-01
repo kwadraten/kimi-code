@@ -73,9 +73,9 @@ await test('diffConfigs reports a promoted rule as strengthened and changed opti
 });
 
 await test('diffConfigs reports a newly ignored path as a weakened lint scope', () => {
-  const after = config({ ignorePatterns: ['dist/', 'packages/kap-server/'] });
+  const after = config({ ignorePatterns: ['dist/', 'packages/node-sdk/'] });
   assert.deepEqual(kindsAndDetails(diffConfigs(config(), after)), [
-    'weakened: ignore pattern added: packages/kap-server/',
+    'weakened: ignore pattern added: packages/node-sdk/',
   ]);
 });
 
@@ -347,6 +347,6 @@ await test('the pre-commit lint command accepts a commit whose staged code is al
   const lintStaged = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))['lint-staged'];
   const command = Object.values(lintStaged).flat().find((line) => line.startsWith('oxlint '));
   const args = command.split(/\s+/).slice(1);
-  const result = spawnSync(process.execPath, [join(ROOT, 'node_modules/oxlint/bin/oxlint'), ...args, 'apps/desktop/scripts/dev.mjs'], { cwd: ROOT, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [join(ROOT, 'node_modules/oxlint/bin/oxlint'), ...args, 'apps/kimi-code/scripts/sync-web-dist.mjs'], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
 });

@@ -61,12 +61,7 @@ if (command === 'prepare-cli') {
   }
   process.exit(0);
 }
-const packages = plan.packages.filter((pkg) => pkg.name === 'kimi-code-app');
-if (packages.length > 1) throw new Error('Release plan lists kimi-code-app more than once');
-if (packages.length === 0) {
-  if (command === 'prepare') appendFileSync(process.env.GITHUB_OUTPUT, 'build=false\n');
-  process.exit(0);
-}
+if (command !== 'check') throw new Error(`Unknown release command: ${command}`);
 
 function api(endpoint, args = []) {
   return JSON.parse(execFileSync('gh', ['api', `repos/${repo}/${endpoint}`, ...args], { encoding: 'utf8' }));
@@ -89,47 +84,10 @@ function findRelease(tag) {
   return result.data.repository.release;
 }
 
-function tagFor(pkg) {
-  return `kimi-code-desktop@${pkg.version}`;
-}
-
 function verifyTag(tag) {
   let object = optionalApi(`git/ref/tags/${encodeURIComponent(tag)}`)?.object;
   if (!object) return false;
   while (object.type === 'tag') object = api(`git/tags/${object.sha}`).object;
   if (object.type !== 'commit' || object.sha !== sha) throw new Error(`Tag ${tag} belongs to another commit`);
   return true;
-}
-
-if (command === 'check') {
-  for (const pkg of packages) verifyTag(tagFor(pkg));
-} else if (command === 'prepare') {
-  for (const pkg of packages) {
-    const tag = tagFor(pkg);
-    if (!verifyTag(tag)) api('git/refs', ['-f', `ref=refs/tags/${tag}`, '-f', `sha=${sha}`]);
-    let release = findRelease(tag);
-    if (!release) {
-      const changelog = readFileSync(`${pkg.path}/CHANGELOG.md`, 'utf8');
-      const heading = `## ${pkg.version}`;
-      const sections = changelog.split(/(?=^## )/m);
-      const notes = sections.find((section) => section.split(/\r?\n/, 1)[0] === heading);
-      if (!notes) throw new Error(`Missing changelog entry for ${tag}`);
-      const sources = `[Windows Bash sources](https://github.com/${repo}/releases/download/${tag}/Windows-Bash-Sources.tar)`;
-      execFileSync('gh', ['release', 'create', tag, '--repo', repo, '--verify-tag', '--draft', '--title', `Kimi Code Desktop ${pkg.version}`, '--notes-file', '-', ...(pkg.version.includes('-') ? ['--prerelease'] : [])], { input: `${notes.trimEnd()}\n\n${sources}\n`, stdio: ['pipe', 'inherit', 'inherit'] });
-      release = findRelease(tag);
-      if (!release) throw new Error(`Release ${tag} was not created`);
-    }
-    if (pkg.name === 'kimi-code-app') {
-      appendFileSync(process.env.GITHUB_OUTPUT, `build=${release.isDraft}\ntag=${tag}\n`);
-    }
-  }
-} else if (command === 'finish') {
-  for (const pkg of packages) {
-    if (!verifyTag(tagFor(pkg))) throw new Error(`Missing tag for ${pkg.name}`);
-    const release = findRelease(tagFor(pkg));
-    if (!release) throw new Error(`Missing release for ${pkg.name}`);
-    if (release.isDraft) execFileSync('gh', ['release', 'edit', tagFor(pkg), '--repo', repo, '--draft=false'], { stdio: 'inherit' });
-  }
-} else {
-  throw new Error(`Unknown release command: ${command}`);
 }

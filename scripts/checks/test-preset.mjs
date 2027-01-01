@@ -32,7 +32,7 @@ export function presetProblems(projects, exceptions, readText) {
     const fullEntry = project.setupFiles.filter((file) => FULL_ENTRY_IMPORT.test(readText(file) ?? ''));
     if (fullEntry.length > 0) {
       problems.add(
-        `${project.name} (${project.root}) imports the full @moonshot-ai/testkit/vitest entry in ${fullEntry.join(', ')}; a setup file runs before every test file, so import useIsolatedTestProcess from ${PRESET_ENTRY} (#/vitest/preset inside testkit) and leave the full entry, which also loads the KAP harness, the fake model and their dependencies, to the test files that use them`,
+        `${project.name} (${project.root}) imports the full @moonshot-ai/testkit/vitest entry in ${fullEntry.join(', ')}; a setup file runs before every test file, so import useIsolatedTestProcess from ${PRESET_ENTRY} (#/vitest/preset inside testkit) and leave the full entry, which also loads the fake model, the fake services and their dependencies, to the test files that use them`,
       );
     }
     if (loads && excepted) {

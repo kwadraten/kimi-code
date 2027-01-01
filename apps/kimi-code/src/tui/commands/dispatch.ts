@@ -33,7 +33,6 @@ import { hasUnavailableSessionModel } from '../utils/model-switch';
 import { handleLoginCommand, handleLogoutCommand } from './auth';
 import { handleBtwCommand } from './btw';
 import { handleCopyCommand } from './copy';
-import { handleDesktopCommand } from './desktop';
 import {
   handleCompactCommand,
   handleEditorCommand,
@@ -47,7 +46,6 @@ import {
   showSettingsSelector,
 } from './config';
 import { handleGoalCommand } from './goal';
-import { handleImportSessionsCommand } from './import-sessions';
 import { handleFeedbackCommand, showMcpServers, showStatusReport, showUsage } from './info';
 import { handleAddDirCommand } from './add-dir';
 import { parseSlashInput } from './parse';
@@ -77,13 +75,11 @@ import {
 import { handleSwarmCommand } from './swarm';
 import { handleTowerCommand } from './tower';
 import { handleUndoCommand } from './undo';
-import { handleRemoteControlCommand, handleWebCommand } from './web';
 import { handleWorkspaceCommand } from './workspace';
 
 export { handleLoginCommand, handleLogoutCommand } from './auth';
 export { handleBtwCommand } from './btw';
 export { handleCopyCommand } from './copy';
-export { handleDesktopCommand } from './desktop';
 export { handleAddDirCommand } from './add-dir';
 export {
   handleCompactCommand,
@@ -112,7 +108,6 @@ export {
   handleTitleCommand,
 } from './session';
 export { handleUndoCommand } from './undo';
-export { handleRemoteControlCommand, handleWebCommand } from './web';
 export { handleWorkspaceCommand } from './workspace';
 
 export interface SlashCommandHost {
@@ -174,8 +169,6 @@ export interface SlashCommandHost {
 
   stop(exitCode?: number): Promise<void>;
   requestExit(): Promise<void>;
-  setExitOpenUrl(url: string): void;
-  setExitForegroundTask(task: (exitCode: number) => Promise<void>): void;
   showHelpPanel(): void;
   createNewSession(): Promise<void>;
   environmentForNewSession(): Promise<
@@ -317,7 +310,6 @@ const SESSION_REQUIRING_COMMANDS: ReadonlySet<BuiltinSlashCommandName> = new Set
   'plan',
   'swarm',
   'undo',
-  'web',
 ]);
 
 async function handleBuiltInSlashCommand(
@@ -489,9 +481,6 @@ async function handleBuiltInSlashCommand(
     case 'export-debug-zip':
       await handleExportDebugZipCommand(host);
       return;
-    case 'import-sessions':
-      handleImportSessionsCommand(host);
-      return;
     case 'copy':
       await handleCopyCommand(host);
       return;
@@ -503,15 +492,6 @@ async function handleBuiltInSlashCommand(
       return;
     case 'undo':
       await handleUndoCommand(host, args);
-      return;
-    case 'web':
-      await handleWebCommand(host);
-      return;
-    case 'desktop':
-      await handleDesktopCommand(host);
-      return;
-    case 'remote-control':
-      await handleRemoteControlCommand(host);
       return;
     default:
       host.showError(

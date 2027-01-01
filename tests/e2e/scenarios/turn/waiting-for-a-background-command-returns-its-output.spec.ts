@@ -4,11 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'waits for a background command until it finishes, answers from what it printed, and does not report it twice',
-  {
-    except: {
-      acp: 'When the wait sees its task finish, the agent ends the turn and answers in a turn it starts on its own; an ACP editor sees no start of that turn, so the steps cannot wait for its reply.',
-    },
-  },
+  {},
   async ({ product, model, workspace }) => {
     const command = "printf 'rea%s\\n' dy; while [ ! -f gate.txt ]; do sleep 0.1; done; printf 'arti%s\\n' fact-42";
     const description = 'Run the slow build';

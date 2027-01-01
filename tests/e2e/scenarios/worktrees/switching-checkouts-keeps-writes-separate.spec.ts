@@ -10,8 +10,6 @@ const blue = 'Blue station\n';
 scenario(
   'switches between similarly named checkouts and changes only the selected one',
   {
-    onlyOn: ['tui'],
-    reason: 'The terminal offers the /worktree picker for existing checkouts.',
     git: { branches: { blue: { [file]: blue }, green: { [file]: green } } },
     workspace: { [file]: source },
     config: { defaultPermissionMode: 'auto' },

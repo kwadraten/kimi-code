@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'reads back a new terminal title and reopens only the renamed conversation after a restart',
-  { onlyOn: ['tui'], reason: 'Only the terminal UI sets and reads the session title through /title.' },
+  {},
   async ({ product, model }) => {
     const first = 'Plan the east route';
     const second = 'Plan the west route';

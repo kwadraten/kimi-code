@@ -4,7 +4,6 @@ import { expect, selfTest, selfTestCase } from '../support/scenario';
 
 const QUESTION = 'Which database should we use?';
 const ASK = askUserQuestion({ questions: [{ question: QUESTION, header: 'Database', options: [{ label: 'Postgres' }, { label: 'SQLite' }], multi_select: false }] });
-const NO_QUEUE_ON_ACP = 'ACP has no way to queue a message for the next turn while one runs, so nothing ever waits in a queue there.';
 
 selfTest('waitIdle', {
   positive: {
@@ -37,7 +36,7 @@ selfTest('waitIdle', {
         await product.expectReply('Full moon tonight.');
       },
     },
-    'returns only after the messages queued during the turn have run': selfTestCase({ except: { acp: NO_QUEUE_ON_ACP } }, async ({ product, model }) => {
+    'returns only after the messages queued during the turn have run': selfTestCase({}, async ({ product, model }) => {
       const order: string[] = [];
       model.script(held('first', say(['Working on the ', 'first answer.']), 1), held('queued', say('Queued message answered.')));
       await product.send('Start the first answer.');

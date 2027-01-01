@@ -9,7 +9,6 @@ import { matchesRun, RECORD_ARTIFACT, RECORD_FILE, resultPart } from '../nightly
 import { checkExecution, executionMarkdown } from './integrity.mjs';
 import { caseKey } from './plan.mjs';
 
-const WEBKIT_REPORT = 'e2e-results-webkit';
 const PLATFORM_NAMES = { linux: 'Linux', win32: 'Windows', darwin: 'macOS' };
 const MOST_FAILURES = 40;
 const MAIN_RUNS = 3;
@@ -93,7 +92,7 @@ function latestMainRuns(repository) {
 }
 
 export function prSummary({ run, catalog: listed, results, downloaded, upstreamFailed, windowsSkipped, mainRuns = () => [] }) {
-  const catalog = listed && { ...listed, reports: listed.reports?.filter(({ source, platform }) => source !== WEBKIT_REPORT && !(windowsSkipped && platform === 'win32')) };
+  const catalog = listed && { ...listed, reports: listed.reports?.filter(({ platform }) => !(windowsSkipped && platform === 'win32')) };
   if (!catalog || catalog.runId !== String(run.id) || catalog.commit !== run.sha || !catalog.cases.length) return unavailable;
   const reports = results.filter(result => !result.unreadable);
   const audit = checkExecution({ run, results: reports }, catalog);

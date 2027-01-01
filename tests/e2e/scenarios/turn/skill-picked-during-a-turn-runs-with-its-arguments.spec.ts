@@ -10,7 +10,6 @@ scenario(
   'runs a skill the user queued during a turn, picked from the menu or typed as a command, with its arguments filled into the skill body',
   {
     workspace: { '.kimi-code/skills/quote/SKILL.md': QUOTE },
-    except: { acp: 'An ACP editor waits for the turn to end before it sends the next prompt, so it has no queue.' },
   },
   async ({ product, model }) => {
     model.script(held('first', say(['Working on the ', 'first answer.']), 1), held('second', say(['Quoted ', 'once.']), 1), say('Quoted twice.'));

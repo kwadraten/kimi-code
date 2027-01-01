@@ -2,6 +2,20 @@ import type { ConfigDiagnostic, ConfigSection } from './config';
 import { isPlainObject } from './configPure';
 import { camelToSnake } from './toml';
 
+const REMOVED_SECTIONS: ReadonlyMap<string, string> = new Map([
+  ['environments', '[environments] is no longer supported and is ignored: every session runs on this machine. Remove it from config.toml.'],
+]);
+
+export function isRemovedSection(domain: string): boolean {
+  return REMOVED_SECTIONS.has(domain);
+}
+
+export function collectRemovedSections(rawSnake: Record<string, unknown>): ConfigDiagnostic[] {
+  return [...REMOVED_SECTIONS]
+    .filter(([domain]) => rawSnake[domain] !== undefined)
+    .map(([domain, message]) => ({ domain, severity: 'warning', message }));
+}
+
 export function collectKeyDeprecations(
   rawSnake: Record<string, unknown>,
   sections: readonly ConfigSection[],

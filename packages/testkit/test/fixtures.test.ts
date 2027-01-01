@@ -22,7 +22,6 @@ import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from '
 import { createVitest, type TestProject } from 'vitest/node';
 
 import { TestkitError, WaitTimeoutError } from '#/errors';
-import { startBrowserSite } from '#/fixtures/browser-site';
 import { CLI_BUILD_ENV, CLI_ENTRY_ENV, installedKimiCliEntry, KIMI_SERVICE_URL, kimiCliBuild, kimiCliCommand, kimiCliEnv, kimiServiceStubs } from '#/fixtures/cli';
 import { kimiConfigToml, mergeKimiConfig } from '#/fixtures/config';
 import { expectGolden, jsonDifferences, REFRESH_ENV, stableJson } from '#/fixtures/golden';
@@ -411,8 +410,8 @@ describe('TestProcess', () => {
   it('fails closed when a child never loaded the network guard preload', async () => {
     const home = await createTestHome('testkit-process');
     try {
-      await expect(readNetworkViolations(join(home.root, 'missing.log'), 'KAP server')).rejects.toThrow(
-        /KAP server did not load the testkit network guard preload/,
+      await expect(readNetworkViolations(join(home.root, 'missing.log'), 'the CLI')).rejects.toThrow(
+        /the CLI did not load the testkit network guard preload/,
       );
     } finally {
       await home.remove();
@@ -1773,9 +1772,7 @@ describe('network guard', () => {
       { status: 'failed', failureMessages: [expect.stringContaining('second.example.test:443\n- shared.example.test:443')] },
       { status: 'passed' },
     ]);
-    expect(stderr).toContain('reports KAP diagnostics for a network failure\ntestkit fake model state:');
-    expect(stderr.match(/KAP WebSocket frames:\n\(none received\)\nKAP server logs:/g)).toHaveLength(1);
-    expect(stderr).toContain('network diagnostic server started');
+    expect(stderr).toContain('reports the fake model state for a network failure\ntestkit fake model state:');
   });
 
   it('loads under jsdom and fails the tests whose fetch, XMLHttpRequest or WebSocket leaves the machine', async () => {
@@ -2312,138 +2309,4 @@ describe('expectGolden', () => {
     expect(jsonDifferences({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] })).toEqual([]);
     expect(jsonDifferences([1], { 0: 1 })).toEqual([{ pointer: '', expected: [1], actual: { 0: 1 } }]);
   });
-});
-
-it('serves a receipt and counts the unfinished archive only when the client disconnects', async () => {
-  const site = await startBrowserSite();
-  try {
-    const receipt = await fetch(`${site.origin}/receipt.csv`);
-    expect(receipt.headers.get('content-disposition')).toBe('attachment; filename="receipt.csv"');
-    expect(await receipt.text()).toBe('batch,items\nDecember,17\n');
-
-    const archive = await fetch(`${site.origin}/archive.bin`);
-    expect(archive.headers.get('content-disposition')).toBe('attachment; filename="archive.bin"');
-    expect(archive.headers.has('content-length')).toBe(false);
-    expect(site.interruptedArchiveBytes).toBeUndefined();
-    const interrupted = site.waitForArchiveInterruption();
-    await archive.body!.cancel();
-    const bytes = await interrupted;
-    expect(site.interruptedArchiveBytes).toBeGreaterThan(0);
-    expect(bytes).toBe(site.interruptedArchiveBytes);
-    await expect(site.waitForArchiveInterruption()).resolves.toBe(bytes);
-    const next = await fetch(`${site.origin}/archive.bin`);
-    expect(site.interruptedArchiveBytes).toBeUndefined();
-    await expect(site.waitForArchiveInterruption()).rejects.toThrow('single /archive.bin request');
-    await next.body!.cancel();
-  } finally {
-    await site.close();
-  }
-});
-
-async function readArchive(response: Response) {
-  const reader = response.body!.getReader();
-  let received = 0;
-  while (received < 101 * 1_024 ** 2) {
-    const chunk = await reader.read();
-    if (chunk.done) throw new Error('The server ended the archive response');
-    received += chunk.value.byteLength;
-  }
-  return reader;
-}
-
-it('allows a prompt disconnect after a slow archive transfer crosses the original five-second deadline', async () => {
-  const site = await startBrowserSite();
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-  try {
-    const interrupted = site.waitForArchiveInterruption();
-    const response = await fetch(`${site.origin}/archive.bin`);
-    vi.advanceTimersByTime(4_430);
-    const reader = await readArchive(response);
-    vi.advanceTimersByTime(806);
-    expect(site.interruptedArchiveBytes).toBeUndefined();
-    await reader.cancel();
-    await expect(interrupted).resolves.toBe(101 * 1_024 ** 2);
-  } finally {
-    vi.useRealTimers();
-    await site.close();
-  }
-});
-
-it.each([
-  { sendMs: 1_000, remainingMs: 5_000 },
-  { sendMs: 8_000, remainingMs: 2_000 },
-])('gives the client $remainingMs ms to disconnect after a $sendMs ms archive transfer', async ({ sendMs, remainingMs }) => {
-  const site = await startBrowserSite();
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-  try {
-    let settled = false;
-    const interrupted = site.waitForArchiveInterruption().finally(() => { settled = true; });
-    const rejected = expect(interrupted).rejects.toThrow('disconnect from /archive.bin');
-    const response = await fetch(`${site.origin}/archive.bin`);
-    vi.advanceTimersByTime(sendMs);
-    const reader = await readArchive(response);
-    await vi.advanceTimersByTimeAsync(remainingMs - 1);
-    expect(settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    await rejected;
-    expect(site.interruptedArchiveBytes).toBeUndefined();
-    await reader.cancel();
-  } finally {
-    vi.useRealTimers();
-    await site.close();
-  }
-});
-
-it('distinguishes a missing archive request from a transfer still open at the deadline', async () => {
-  const site = await startBrowserSite();
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-  try {
-    const missing = expect(site.waitForArchiveInterruption()).rejects.toThrow('request /archive.bin');
-    await vi.advanceTimersByTimeAsync(5_000);
-    await missing;
-    const stalled = expect(site.waitForArchiveInterruption()).rejects.toThrow(/last chunk of \/archive\.bin \(wrote [1-9]\d* bytes\)/);
-    await vi.advanceTimersByTimeAsync(4_000);
-    const archive = await fetch(`${site.origin}/archive.bin`);
-    await vi.advanceTimersByTimeAsync(6_000);
-    await stalled;
-    expect(site.interruptedArchiveBytes).toBeUndefined();
-    await archive.body!.cancel();
-    await expect(site.waitForArchiveInterruption()).resolves.toBeGreaterThan(0);
-  } finally {
-    vi.useRealTimers();
-    await site.close();
-  }
-});
-
-it('does not count closing the site as the browser interrupting the archive', async () => {
-  const site = await startBrowserSite();
-  const pending = expect(site.waitForArchiveInterruption()).rejects.toThrow('Browser site closed');
-  try {
-    await fetch(`${site.origin}/archive.bin`);
-  } finally {
-    await Promise.all([pending, site.close()]);
-  }
-  expect(site.interruptedArchiveBytes).toBeUndefined();
-});
-
-it('records saves and uploaded file names only after the browser site receives their POSTs', async () => {
-  const site = await startBrowserSite();
-  try {
-    expect(site.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
-    expect(await (await fetch(`${site.origin}/save`)).text()).toContain('Save sends the receipt');
-    expect(await (await fetch(`${site.origin}/upload`)).text()).toContain('<label>Receipt');
-    expect(site.saves).toBe(0);
-    expect(site.files).toEqual([]);
-    expect((await fetch(`${site.origin}/save`, { method: 'POST' })).status).toBe(204);
-    expect((await fetch(`${site.origin}/files`, { method: 'POST', body: JSON.stringify(['receipt.txt']) })).status).toBe(204);
-    expect((await fetch(`${site.origin}/files`, { method: 'POST', body: JSON.stringify([42]) })).status).toBe(400);
-    expect((await fetch(`${site.origin}/cancel`, { method: 'POST' })).status).toBe(204);
-    expect(site.saves).toBe(1);
-    expect(site.files).toEqual(['receipt.txt']);
-    expect(site.cancels).toBe(1);
-    expect((await fetch(`${site.origin}/missing`)).status).toBe(404);
-  } finally {
-    await site.close();
-  }
-  await expect(fetch(`${site.origin}/save`)).rejects.toThrow();
 });

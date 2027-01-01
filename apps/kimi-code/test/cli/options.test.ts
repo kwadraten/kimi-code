@@ -12,7 +12,6 @@ function parse(argv: string[]): CLIOptions {
     (opts) => {
       captured = opts;
     },
-    () => {},
   );
 
   program.exitOverride();
@@ -44,7 +43,6 @@ describe('CLI options parsing', () => {
       expect(opts.agent).toBeUndefined();
       expect(opts.agentFiles).toEqual([]);
       expect(opts.addDirs).toEqual([]);
-      expect(opts.environment).toBeUndefined();
     });
   });
 
@@ -53,7 +51,6 @@ describe('CLI options parsing', () => {
       let output = '';
       const program = createProgram(
         '1.2.3',
-        () => {},
         () => {},
       );
       program.exitOverride();
@@ -71,7 +68,6 @@ describe('CLI options parsing', () => {
       let output = '';
       const program = createProgram(
         '4.5.6',
-        () => {},
         () => {},
       );
       program.exitOverride();
@@ -94,7 +90,6 @@ describe('CLI options parsing', () => {
         () => {
           throw new Error('main action should not run');
         },
-        () => {},
         (entry, args) => {
           pluginRunnerCalls.push({ entry, args });
         },
@@ -289,8 +284,6 @@ describe('CLI options parsing', () => {
     it.each([
       { args: ['--prompt', 'hi', '--auto'], message: 'Cannot combine --prompt with --auto.' },
       { args: ['--yolo', '--auto'], message: 'Cannot combine --yolo with --auto.' },
-      { args: ['--environment', ' '], message: 'Environment cannot be empty.' },
-      { args: ['--environment', 'box', '--environment-cwd', ' '], message: 'Environment cwd cannot be empty.' },
     ])('rejects $args', ({ args, message }) => {
       expect(() => validateOptions(parse(args))).toThrow(new OptionConflictError(message));
     });
@@ -298,7 +291,7 @@ describe('CLI options parsing', () => {
     it('names a mistyped command and points to the help instead of starting a session', () => {
       const errors: string[] = [];
       const start = vi.fn();
-      const program = createProgram('0.1.0-test', start, () => {});
+      const program = createProgram('0.1.0-test', start);
       program.exitOverride();
       program.configureOutput({ writeErr: (text) => errors.push(text) });
 
@@ -312,7 +305,7 @@ describe('CLI options parsing', () => {
       { args: ['--manual', '--switch-channel', '--channel', 'canary'], expected: ['1.2.3', true, 'switch-channel', 'canary'] },
     ])('starts the update download with $args as the updater asked for it', ({ args, expected }) => {
       const download = vi.fn();
-      const program = createProgram('0.1.0-test', () => {}, () => {}, () => {}, () => {}, download);
+      const program = createProgram('0.1.0-test', () => {}, () => {}, () => {}, download);
 
       program.parse(['node', 'kimi', '__update_download', '1.2.3', ...args]);
 
@@ -536,7 +529,7 @@ describe('CLI options parsing', () => {
 
   describe('--agent / --agent-file', () => {
     it('describes agent selectors as new-session-only', () => {
-      const help = createProgram('0.1.0-test', () => {}, () => {}).helpInformation();
+      const help = createProgram('0.1.0-test', () => {}).helpInformation();
       const normalizedHelp = help.replaceAll(/\s+/g, ' ');
 
       expect(normalizedHelp).toContain('Agent profile to start the new session with.');
@@ -647,26 +640,6 @@ describe('CLI options parsing', () => {
     });
   });
 
-  describe('--environment', () => {
-    it.each([
-      ['--session', 'ses_123'],
-      ['--continue'],
-    ])('rejects --environment with %s', (...resumeArgs: string[]) => {
-      const opts = parse(['--environment', 'dev-box', ...resumeArgs]);
-      expect(() => validateOptions(opts)).toThrow(OptionConflictError);
-      expect(() => validateOptions(opts)).toThrow(
-        'Cannot combine --environment with --session/--continue',
-      );
-    });
-  });
-
-  describe('--environment-cwd', () => {
-    it('requires --environment', () => {
-      const opts = parse(['--environment-cwd', '/remote/work']);
-      expect(() => validateOptions(opts)).toThrow('--environment-cwd requires --environment.');
-    });
-  });
-
   describe('-w/--worktree', () => {
     it('parses an optional worktree name and a base', () => {
       expect(parse(['-w']).worktree).toBe('');
@@ -695,12 +668,6 @@ describe('CLI options parsing', () => {
         expect(() => validateOptions(opts)).toThrow('Cannot combine -w/--worktree with -c/--continue or -S/--session');
       },
     );
-
-    it('rejects -w with --environment', () => {
-      expect(() => validateOptions(parse(['-w', '--environment', 'dev-box']))).toThrow(
-        'Cannot combine -w/--worktree with --environment',
-      );
-    });
   });
 
   describe('--add-dir', () => {
@@ -721,7 +688,6 @@ describe('CLI options parsing', () => {
         () => {
           throw new Error('main action should not run');
         },
-        () => {},
         () => {},
         (yes) => {
           upgradeYes.push(yes);
@@ -746,7 +712,6 @@ describe('CLI options parsing', () => {
           throw new Error('main action should not run');
         },
         () => {},
-        () => {},
         (yes) => {
           upgradeYes.push(yes);
         },
@@ -766,7 +731,6 @@ describe('CLI options parsing', () => {
       const program = createProgram(
         '0.0.0',
         () => {},
-        () => {},
       );
       const commandNames: string[] = program.commands
         .filter((command) => !command.name().startsWith('__') && !(command as unknown as { _hidden?: boolean })._hidden)
@@ -776,16 +740,8 @@ describe('CLI options parsing', () => {
         'fork',
         'provider',
         'session',
-        'acp',
-        'web',
-        'rc',
         'login',
         'doctor',
-        'vis',
-        'install-desktop',
-        'app',
-        'migrate',
-        'import-sessions',
         'upgrade',
       ]);
     });

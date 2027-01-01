@@ -4,7 +4,6 @@ import { expect, selfTest } from '../support/scenario';
 
 const PING = { name: 'ping', description: 'Check the issue tracker.', inputSchema: { properties: {}, required: [] }, reply: 'pong from the issue tracker' };
 const TRACKER = {
-  except: { acp: 'kimi acp hands the authorization link to the editor only as text in the title of the authenticate tool call and opens no browser.' },
   mcp: { tracker: { oauth: true, tools: [PING] } },
 } as const;
 

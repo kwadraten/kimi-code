@@ -7,8 +7,6 @@ const BACKUP = { provider: 'testkit', model: 'testkit-backup', maxContextSize: 2
 scenario(
   'carries on a session picked in the kimi -S picker with the model the user gave with -m',
   {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI is started from a command the user types, so only there do -S and -m choose the session and the model.',
     config: { models: { backup: BACKUP } },
     noRequestAfterRebuild: 'The user reopens the session with another model, so the next request goes to that model, which keeps a prompt cache of its own.',
   },

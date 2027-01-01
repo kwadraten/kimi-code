@@ -52,15 +52,11 @@ const config = withMermaid(defineConfig({
               text: '指南',
               items: [
                 { text: '开始使用', link: '/zh/guides/getting-started' },
-                { text: '从 kimi-cli 迁移', link: '/zh/guides/migration' },
                 { text: '常见使用案例', link: '/zh/guides/use-cases' },
                 { text: '交互与输入', link: '/zh/guides/interaction' },
                 { text: '会话与上下文', link: '/zh/guides/sessions' },
                 { text: 'Git worktree', link: '/zh/guides/worktrees' },
                 { text: 'Tower 多 Agent 协作', link: '/zh/guides/tower' },
-                { text: '在网页中使用', link: '/zh/guides/web' },
-                { text: '远程控制', link: '/zh/guides/remote-control' },
-                { text: '远程环境', link: '/zh/guides/remote-environment' },
               ],
             },
           ],
@@ -73,7 +69,6 @@ const config = withMermaid(defineConfig({
                 { text: 'Plugins', link: '/zh/customization/plugins' },
                 { text: 'Agent 与 subagent', link: '/zh/customization/agents' },
                 { text: 'Hooks', link: '/zh/customization/hooks' },
-                { text: '在 IDE 中使用', link: '/zh/customization/ides' },
                 { text: '与其他 Agent 协作', link: '/zh/customization/other-agents' },
                 { text: '自定义主题', link: '/zh/customization/themes' },
               ],
@@ -97,7 +92,6 @@ const config = withMermaid(defineConfig({
               text: '参考手册',
               items: [
                 { text: 'kimi 命令', link: '/zh/reference/kimi-command' },
-                { text: 'kimi acp 子命令', link: '/zh/reference/kimi-acp' },
                 { text: '内置工具', link: '/zh/reference/tools' },
                 { text: '斜杠命令', link: '/zh/reference/slash-commands' },
                 { text: '键盘快捷键', link: '/zh/reference/keyboard' },
@@ -135,15 +129,11 @@ const config = withMermaid(defineConfig({
               text: 'Guides',
               items: [
                 { text: 'Getting Started', link: '/en/guides/getting-started' },
-                { text: 'Migrating from kimi-cli', link: '/en/guides/migration' },
                 { text: 'Common Use Cases', link: '/en/guides/use-cases' },
                 { text: 'Interaction and Input', link: '/en/guides/interaction' },
                 { text: 'Sessions and Context', link: '/en/guides/sessions' },
                 { text: 'Git worktrees', link: '/en/guides/worktrees' },
                 { text: 'Tower multi-agent collaboration', link: '/en/guides/tower' },
-                { text: 'Using in the Browser', link: '/en/guides/web' },
-                { text: 'Remote Control', link: '/en/guides/remote-control' },
-                { text: 'Remote environments', link: '/en/guides/remote-environment' },
               ],
             },
           ],
@@ -156,7 +146,6 @@ const config = withMermaid(defineConfig({
                 { text: 'Plugins', link: '/en/customization/plugins' },
                 { text: 'Agents and Subagents', link: '/en/customization/agents' },
                 { text: 'Hooks', link: '/en/customization/hooks' },
-                { text: 'Using in IDEs', link: '/en/customization/ides' },
                 { text: 'Working with Other Agents', link: '/en/customization/other-agents' },
                 { text: 'Custom Themes', link: '/en/customization/themes' },
               ],
@@ -180,7 +169,6 @@ const config = withMermaid(defineConfig({
               text: 'Reference',
               items: [
                 { text: 'kimi Command', link: '/en/reference/kimi-command' },
-                { text: 'kimi acp Subcommand', link: '/en/reference/kimi-acp' },
                 { text: 'Built-in Tools', link: '/en/reference/tools' },
                 { text: 'Slash Commands', link: '/en/reference/slash-commands' },
                 { text: 'Keyboard Shortcuts', link: '/en/reference/keyboard' },
@@ -241,7 +229,6 @@ const config = withMermaid(defineConfig({
       const guidesDir = resolve(outDir, locale, 'guides')
       mkdirSync(guidesDir, { recursive: true })
       const movedGuides: Record<string, string> = {
-        'ides.html': `${base}${locale}/customization/ides.html`,
         'other-agents.html': `${base}${locale}/customization/other-agents.html`,
       }
       for (const [slug, target] of Object.entries(movedGuides)) {

@@ -1,6 +1,5 @@
 export { startHttpFixture, type HttpEndpoint } from '#/model/http-transport';
 export { TestkitError, WaitTimeoutError } from '#/errors';
-export { startBrowserSite, type BrowserSite } from '#/fixtures/browser-site';
 export {
   kimiConfigToml,
   type KimiConfigFileFormat,
@@ -12,7 +11,6 @@ export {
   type TomlValue,
 } from '#/fixtures/config';
 export { CLI_BUILD_ENV, CLI_ENTRY_ENV, installedKimiCliEntry, KIMI_SERVICE_URL, kimiCliBuild, kimiCliCommand, kimiCliEnv, kimiServiceStubs, type KimiCliBuild } from '#/fixtures/cli';
-export { installKimiCliSession, type KimiCliSession } from '#/fixtures/kimi-cli';
 export { isolateProcessEnv, TEST_ENV_DEFAULTS, testEnv, UNIT_TEST_SWITCHES, type TestEnvOptions } from '#/fixtures/env';
 export {
   bashPathOf,
@@ -162,7 +160,7 @@ export { repoPath } from '#/fixtures/repo';
 export { ripgrepPath } from '#/fixtures/ripgrep';
 export { createNormalizer, FIXED_TIME, normalize, slashPathOf, type NormalizeOptions, type Normalizer } from '#/fixtures/normalize';
 export { contentDigest, directoryChanges, snapshotDirectory, type DirectoryChange, type DirectorySnapshot } from '#/fixtures/snapshot';
-export { ELECTRON_BROWSER_PRELOAD, SYSTEM_BROWSER_LOG_ENV, systemBrowserEnv } from '#/fixtures/system-browser';
+export { SYSTEM_BROWSER_LOG_ENV, systemBrowserEnv } from '#/fixtures/system-browser';
 export { TIMEOUTS } from '#/fixtures/timeouts';
 export {
   deferred,

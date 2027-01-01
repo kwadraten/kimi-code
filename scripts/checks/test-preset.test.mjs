@@ -8,9 +8,9 @@ const files = {
   'packages/a/test/setup.ts': PRESET,
   'packages/b/test/setup.ts': "import { useIsolatedTestProcess } from '@moonshot-ai/testkit/vitest/preset';\n\nuseIsolatedTestProcess({ set: { KIMI_LOG_LEVEL: 'off' } });\n",
   'packages/d/test/setup.ts': "import { useIsolatedTestProcess } from '@moonshot-ai/testkit/vitest';\n\nuseIsolatedTestProcess();\n",
-  'packages/e/test/setup.ts': "import { useIsolatedTestProcess } from '@moonshot-ai/testkit/vitest/preset';\nimport {\n  useKimiServices,\n} from '@moonshot-ai/testkit/vitest';\nimport type { KapFixtures } from '@moonshot-ai/testkit/vitest';\n\nuseIsolatedTestProcess();\nuseKimiServices();\n",
+  'packages/e/test/setup.ts': "import { useIsolatedTestProcess } from '@moonshot-ai/testkit/vitest/preset';\nimport {\n  useKimiServices,\n} from '@moonshot-ai/testkit/vitest';\nimport type { ModelFixtures } from '@moonshot-ai/testkit/vitest';\n\nuseIsolatedTestProcess();\nuseKimiServices();\n",
   'packages/c/test/setup.ts': "import { cleanup } from '@testing-library/react';\n",
-  'packages/f/test/setup.ts': "import { useIsolatedTestProcess } from '@moonshot-ai/testkit/vitest/preset';\nimport type { KapFixtures } from '@moonshot-ai/testkit/vitest';\n\nuseIsolatedTestProcess();\n",
+  'packages/f/test/setup.ts': "import { useIsolatedTestProcess } from '@moonshot-ai/testkit/vitest/preset';\nimport type { ModelFixtures } from '@moonshot-ai/testkit/vitest';\n\nuseIsolatedTestProcess();\n",
 };
 const readText = (file) => files[file];
 const project = (name, setupFiles) => ({ name, root: `packages/${name}`, setupFiles });
@@ -35,12 +35,12 @@ await test('reports a project without setup files and one whose setup files skip
   ]);
 });
 
-await test('reports a setup file that imports the full vitest entry, which drags the KAP harness into every test file, once per project', () => {
+await test('reports a setup file that imports the full vitest entry, which drags the fake model into every test file, once per project', () => {
   assert.equal(loadsPreset(files['packages/d/test/setup.ts']), false);
   assert.equal(loadsPreset("import { useIsolatedTestProcess } from '#/vitest/index';\n\nuseIsolatedTestProcess();\n"), false);
   assert.equal(loadsPreset(files['packages/e/test/setup.ts']), true);
   const fullEntry = (name) =>
-    `${name} (packages/${name}) imports the full @moonshot-ai/testkit/vitest entry in packages/${name}/test/setup.ts; a setup file runs before every test file, so import useIsolatedTestProcess from @moonshot-ai/testkit/vitest/preset (#/vitest/preset inside testkit) and leave the full entry, which also loads the KAP harness, the fake model and their dependencies, to the test files that use them`;
+    `${name} (packages/${name}) imports the full @moonshot-ai/testkit/vitest entry in packages/${name}/test/setup.ts; a setup file runs before every test file, so import useIsolatedTestProcess from @moonshot-ai/testkit/vitest/preset (#/vitest/preset inside testkit) and leave the full entry, which also loads the fake model, the fake services and their dependencies, to the test files that use them`;
   assert.deepEqual(presetProblems([project('d', ['packages/c/test/setup.ts', 'packages/d/test/setup.ts']), project('e', ['packages/e/test/setup.ts'])], [], readText), [fullEntry('d'), fullEntry('e')]);
 });
 

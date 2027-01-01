@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { CastRecorder, keepsRecordings, logTimeline, markerProblems, parseRecordMode, replayMarkers, REPLAY_TYPES, Timeline, TRUNCATED_MARKER, WireRecorder } from './replay';
+import { CastRecorder, keepsRecordings, logTimeline, markerProblems, parseRecordMode, replayMarkers, REPLAY_TYPES, Timeline, TRUNCATED_MARKER } from './replay';
 
 function clock(...times: number[]): () => number {
   let at = 0;
@@ -72,29 +72,6 @@ test('keeps the playing time of many short gaps instead of rounding each gap awa
     .slice(1)
     .reduce<number>((sum, event) => sum + ((event as [number])[0] ?? 0), 0);
   expect(Math.round(total * 1000), '2500 个间隔 0.4 毫秒的事件播完要 1 秒，不能每个都舍成 0').toBe(1000);
-});
-
-test('logs every ACP message with its time and direction, and lines that are not JSON as text', () => {
-  const wire = new WireRecorder({ now: clock(100, 150, 200, 260) });
-  wire.message('editor', '{"jsonrpc":"2.0","id":1,"method":"initialize"}');
-  wire.mark('用户发送「hi」');
-  wire.text('agent', 'not json');
-  expect(lines(wire.render()), '每行一个事件：相对开始的秒数、谁发的、消息或文本，步骤标记也在里面').toEqual([
-    { t: 0.05, from: 'editor', message: { jsonrpc: '2.0', id: 1, method: 'initialize' } },
-    { t: 0.1, step: '用户发送「hi」' },
-    { t: 0.16, from: 'agent', text: 'not json' },
-  ]);
-  expect(replayMarkers(REPLAY_TYPES.wire, wire.render()), '读回来的标记就是写进去的步骤标题').toEqual(['用户发送「hi」']);
-  const long = new WireRecorder({ now: clock(0, 1) });
-  const huge = `{"jsonrpc":"2.0","result":"${'x'.repeat(70_000)}"}`;
-  long.message('agent', huge);
-  const [line] = lines(long.render()) as [{ readonly truncated: number; readonly text: string }];
-  expect([line.truncated, line.text], '超长的消息截到 64 KB，并记下原长').toEqual([huge.length, huge.slice(0, 64 * 1024)]);
-  const wide = new WireRecorder({ now: clock(0, 1) });
-  const chinese = `{"jsonrpc":"2.0","result":"${'中'.repeat(30_000)}"}`;
-  wide.message('agent', chinese);
-  const [cut] = lines(wide.render()) as [{ readonly truncated?: number; readonly text?: string }];
-  expect([cut.truncated, Buffer.byteLength(cut.text ?? '') <= 64 * 1024], '上限按 UTF-8 字节算：3 万个汉字约 90 KB，也要截断并记下字节数').toEqual([Buffer.byteLength(chinese), true]);
 });
 
 test('reports a replay whose markers do not match the action steps', () => {

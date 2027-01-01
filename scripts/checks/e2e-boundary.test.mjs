@@ -23,8 +23,7 @@ const SCENARIO = 'tests/e2e/scenarios/files/read-and-edit.spec.ts';
 const SELF_TEST = 'tests/e2e/self-test/approve.spec.ts';
 const SUPPORT = 'tests/e2e/support/scenario.ts';
 const TUI = 'tests/e2e/surfaces/tui.ts';
-const ACP = 'tests/e2e/surfaces/acp.ts';
-const DESKTOP = 'tests/e2e/surfaces/desktop.ts';
+const PRINT = 'tests/e2e/surfaces/print.ts';
 const DOCS = 'Set `KIMI_CODE_HOME` to move the data directory. `KIMI_CODE_TRUST_WORKSPACE=1` trusts the workspace.';
 const NO_EXCEPTIONS = { exceptions: [], testSwitches: [] };
 
@@ -53,7 +52,7 @@ await test('isCheckedFile covers JS and TS sources under tests/e2e and nothing e
   assert.equal(isCheckedFile('tests/e2e/package.json'), false);
   assert.equal(isCheckedFile('tests/e2e/node_modules/pkg/index.js'), false);
   assert.equal(isCheckedFile('tests/scenarios/support/scenario.ts'), false);
-  assert.equal(isCheckedFile('apps/desktop/e2e/core-turn.spec.ts'), false);
+  assert.equal(isCheckedFile('apps/kimi-code/e2e/core-turn.spec.ts'), false);
 });
 
 await test('moduleReferences reads every way a file can name a module', () => {
@@ -66,7 +65,7 @@ await test('moduleReferences reads every way a file can name a module', () => {
       "export * from './y';",
       "import type { Page } from '@playwright/test';",
       "import fs = require('node:fs');",
-      "type Server = typeof import('@moonshot-ai/kap-server');",
+      "type Server = typeof import('@moonshot-ai/kimi-code-sdk');",
       "const lazy = await import('./lazy');",
       'const computed = await import(name);',
       "const required = require('req');",
@@ -79,7 +78,7 @@ await test('moduleReferences reads every way a file can name a module', () => {
   assert.deepEqual(sleeps, []);
   assert.deepEqual(
     references.map(({ specifier, line }) => `${line}:${specifier}`),
-    ['1:@moonshot-ai/testkit/fixtures', '2:side-effect', '3:./x', '4:./y', '5:@playwright/test', '6:node:fs', '7:@moonshot-ai/kap-server', '8:./lazy', '10:req', '12:tsx'],
+    ['1:@moonshot-ai/testkit/fixtures', '2:side-effect', '3:./x', '4:./y', '5:@playwright/test', '6:node:fs', '7:@moonshot-ai/kimi-code-sdk', '8:./lazy', '10:req', '12:tsx'],
   );
   assert.deepEqual(dynamic, [
     { call: 'import(', line: 9 },
@@ -108,12 +107,12 @@ await test('imports: support and driver files may use the testkit, Playwright, t
 
 await test('imports: anything outside the allowlist is rejected, including product packages, legacy fixtures and network modules', () => {
   const rejected = [
-    '@moonshot-ai/kap-server',
+    '@moonshot-ai/kimi-code-sdk',
     '@moonshot-ai/klient',
     '@moonshot-ai/agent-core-v2',
-    '@moonshot-ai/acp-server',
+    '@agentclientprotocol/sdk',
+    'node:child_process',
     '@moonshot-ai/app-core',
-    '@moonshot-ai/testkit/kap',
     '@moonshot-ai/testkit/vitest',
     '@moonshot-ai/testkit',
     '@moonshot-ai/a-package-added-next-year',
@@ -125,9 +124,9 @@ await test('imports: anything outside the allowlist is rejected, including produ
     'node:timers/promises',
     'fs',
     'child_process',
-    '../../../apps/desktop/e2e/fixtures/app',
-    '../../../packages/kap-server/src/start',
-    '../../scenarios/support/scenario',
+    '../../../apps/kimi-code/e2e/fixtures/app',
+    '../../../packages/node-sdk/src/index',
+    '../../scenarios/support/engine',
     '../node_modules/ws/index.js',
     '#/utils/process/fd-detect',
     '/absolute/path.ts',
@@ -135,28 +134,25 @@ await test('imports: anything outside the allowlist is rejected, including produ
   const text = rejected.map((specifier, index) => `import x${index} from '${specifier}';`).join('\n');
   assert.deepEqual(importPatterns(SUPPORT, text), rejected);
   const [first] = importFindings(SUPPORT, text);
-  assert.deepEqual({ file: first.file, line: first.line, rule: first.rule, match: first.match }, { file: SUPPORT, line: 1, rule: 'imports', match: '@moonshot-ai/kap-server' });
+  assert.deepEqual({ file: first.file, line: first.line, rule: first.rule, match: first.match }, { file: SUPPORT, line: 1, rule: 'imports', match: '@moonshot-ai/kimi-code-sdk' });
   assert.match(first.instead, /@moonshot-ai\/testkit\/model/);
 });
 
-await test('imports: the editor SDK, the virtual terminal, node-pty and child_process are limited to the drivers that need them', () => {
-  const sdk = "import * as acp from '@agentclientprotocol/sdk';";
+await test('imports: the virtual terminal and node-pty are limited to the terminal drivers', () => {
   const terminal = "import { VirtualTerminal } from '@moonshot-ai/pi-tui/testing';";
   const pty = "import type { IPty } from 'node-pty';";
   const spawn = "import { spawn } from 'node:child_process';";
-  assert.deepEqual(importFindings(ACP, [sdk, spawn].join('\n')), []);
   assert.deepEqual(importFindings(TUI, [terminal, pty].join('\n')), []);
-  assert.deepEqual(importPatterns(TUI, [sdk, spawn].join('\n')), ['@agentclientprotocol/sdk', 'node:child_process']);
-  assert.deepEqual(importPatterns(ACP, [terminal, pty].join('\n')), ['@moonshot-ai/pi-tui/testing', 'node-pty']);
-  assert.deepEqual(importPatterns(DESKTOP, [sdk, terminal, pty, spawn].join('\n')), ['@agentclientprotocol/sdk', '@moonshot-ai/pi-tui/testing', 'node-pty', 'node:child_process']);
-  assert.match(importFindings(DESKTOP, spawn)[0].instead, /allowed only in tests\/e2e\/surfaces\/acp\.ts/);
+  assert.deepEqual(importPatterns(TUI, spawn), ['node:child_process']);
+  assert.deepEqual(importPatterns(PRINT, [terminal, pty, spawn].join('\n')), ['@moonshot-ai/pi-tui/testing', 'node-pty', 'node:child_process']);
+  assert.match(importFindings(PRINT, pty)[0].instead, /allowed only in tests\/e2e\/surfaces\/tui\.ts/);
 });
 
 await test('imports: the fake Kimi services are started only by support/scenario', () => {
   const services = "import { startKimiServices } from '@moonshot-ai/testkit/services';";
   assert.deepEqual(importFindings(SUPPORT, services), []);
-  assert.deepEqual(importPatterns(DESKTOP, services), ['@moonshot-ai/testkit/services']);
-  assert.match(importFindings(DESKTOP, services)[0].instead, /allowed only in tests\/e2e\/support\/scenario\.ts/);
+  assert.deepEqual(importPatterns(PRINT, services), ['@moonshot-ai/testkit/services']);
+  assert.match(importFindings(PRINT, services)[0].instead, /allowed only in tests\/e2e\/support\/scenario\.ts/);
   assert.deepEqual(importPatterns(SCENARIO, services), ['@moonshot-ai/testkit/services']);
 });
 
@@ -184,7 +180,7 @@ await test('imports: a computed import or require is a finding, a literal one is
   assert.deepEqual(importPatterns(SUPPORT, 'const loaded = await import(`./verbs`);'), []);
   assert.deepEqual(importPatterns(SUPPORT, "const loaded = await import('node:net');"), ['node:net']);
   assert.deepEqual(importPatterns(SUPPORT, "const loaded = require('ws');"), ['ws']);
-  assert.deepEqual(importPatterns(SUPPORT, "const url = import.meta.resolve('@moonshot-ai/kap-server');"), ['@moonshot-ai/kap-server']);
+  assert.deepEqual(importPatterns(SUPPORT, "const url = import.meta.resolve('@moonshot-ai/kimi-code-sdk');"), ['@moonshot-ai/kimi-code-sdk']);
 });
 
 await test('imports: a file that does not parse is reported instead of passing unchecked', () => {
@@ -234,13 +230,13 @@ await test('backdoor: each pattern is reported with its line and what to do inst
     sessionStorage: 'sessionStorage.clear();',
   };
   for (const [label, line] of Object.entries(samples)) {
-    const findings = patternFindings(DESKTOP, ['const before = 1;', line].join('\n')).filter((finding) => finding.pattern === label);
+    const findings = patternFindings(PRINT, ['const before = 1;', line].join('\n')).filter((finding) => finding.pattern === label);
     assert.equal(findings.length, 1, label);
-    assert.deepEqual({ file: findings[0].file, line: findings[0].line, rule: findings[0].rule }, { file: DESKTOP, line: 2, rule: 'backdoor' }, label);
+    assert.deepEqual({ file: findings[0].file, line: findings[0].line, rule: findings[0].rule }, { file: PRINT, line: 2, rule: 'backdoor' }, label);
     assert.equal(findings[0].instead.length > 0, true, label);
   }
-  assert.deepEqual(textPatterns(DESKTOP, "await page.routeWebSocket('**', () => {});", 'backdoor').toSorted(byName), ['.routeWebSocket(', 'WebSocket']);
-  assert.deepEqual(textPatterns(DESKTOP, "const env = { KIMI_CODE_DISABLE_HOST_CHECK: '1', KIMI_CODE_CORS_ORIGINS: '*' };", 'backdoor'), ['KIMI_CODE_DISABLE_HOST_CHECK', 'KIMI_CODE_CORS_ORIGINS']);
+  assert.deepEqual(textPatterns(PRINT, "await page.routeWebSocket('**', () => {});", 'backdoor').toSorted(byName), ['.routeWebSocket(', 'WebSocket']);
+  assert.deepEqual(textPatterns(PRINT, "const env = { KIMI_CODE_DISABLE_HOST_CHECK: '1', KIMI_CODE_CORS_ORIGINS: '*' };", 'backdoor'), ['KIMI_CODE_DISABLE_HOST_CHECK', 'KIMI_CODE_CORS_ORIGINS']);
   const covered = new Set([...Object.keys(samples), '.routeWebSocket(', 'KIMI_CODE_DISABLE_HOST_CHECK', 'KIMI_CODE_CORS_ORIGINS']);
   assert.deepEqual(BACKDOOR_PATTERNS.map(({ label }) => label).filter((label) => !covered.has(label)), []);
 });
@@ -262,12 +258,12 @@ await test('backdoor: user operations and the fake model request log are not mis
     "const launch = ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost'];",
     "const stopped = page.getByRole('status').filter({ hasText: 'Manually stopped' });",
   ].join('\n');
-  assert.deepEqual(textPatterns(DESKTOP, allowed, 'backdoor'), []);
+  assert.deepEqual(textPatterns(PRINT, allowed, 'backdoor'), []);
 });
 
 await test('backdoor: fetch is reported however it is reached', () => {
   for (const text of ['const response = await fetch (url);', 'const request = globalThis.fetch;', 'await globalThis.fetch(url);']) {
-    assert.deepEqual(textPatterns(DESKTOP, text, 'backdoor'), ['fetch('], text);
+    assert.deepEqual(textPatterns(PRINT, text, 'backdoor'), ['fetch('], text);
   }
 });
 
@@ -364,25 +360,25 @@ await test('kimi-names: a KIMI_* name must be documented for users, and each und
     "const quiet = { KIMI_DESKTOP_E2E: 'quiet', KIMI_DESKTOP_NO_SHELL_ENV: '1' };",
     "const again = { KIMI_DESKTOP_E2E: '1', KIMI_CODE: 'prefix of a documented name' };",
   ].join('\n');
-  const findings = kimiNameFindings(DESKTOP, text, documented);
+  const findings = kimiNameFindings(PRINT, text, documented);
   assert.deepEqual(findings.map(({ pattern, line, rule }) => `${rule}:${pattern}:${line}`), ['kimi-names:KIMI_DESKTOP_E2E:2', 'kimi-names:KIMI_DESKTOP_NO_SHELL_ENV:2', 'kimi-names:KIMI_CODE:3']);
   assert.match(findings[0].instead, /testSwitches/);
-  assert.deepEqual(kimiNameFindings(DESKTOP, "const env = { KIMI_CODE_HOME: home, KIMI_CODE_TRUST_WORKSPACE: '1' };", documented), []);
+  assert.deepEqual(kimiNameFindings(PRINT, "const env = { KIMI_CODE_HOME: home, KIMI_CODE_TRUST_WORKSPACE: '1' };", documented), []);
 });
 
 await test('checkBoundary reports every rule for files under tests/e2e and ignores files elsewhere', () => {
   const files = [
     { file: SCENARIO, text: "import { test } from '@playwright/test';\nconst surface = process.env['SURFACE'];" },
-    { file: DESKTOP, text: "await page.evaluate(() => 1);\nawait page.waitForTimeout(10);\nconst env = { KIMI_DESKTOP_E2E: 'quiet' };" },
-    { file: 'apps/desktop/e2e/core-turn.spec.ts', text: "await page.evaluate(() => 1);\ntest.skip('x', () => {});" },
+    { file: PRINT, text: "await page.evaluate(() => 1);\nawait page.waitForTimeout(10);\nconst env = { KIMI_DESKTOP_E2E: 'quiet' };" },
+    { file: 'apps/kimi-code/e2e/core-turn.spec.ts', text: "await page.evaluate(() => 1);\ntest.skip('x', () => {});" },
   ];
   const findings = checkBoundary(files, NO_EXCEPTIONS, DOCS);
   assert.deepEqual(
     findings.map(({ file, line, rule, pattern }) => `${file}:${line} ${rule} ${pattern}`).toSorted(byName),
     [
-      `${DESKTOP}:1 backdoor .evaluate(`,
-      `${DESKTOP}:2 no-flake-masking waitForTimeout(`,
-      `${DESKTOP}:3 kimi-names KIMI_DESKTOP_E2E`,
+      `${PRINT}:1 backdoor .evaluate(`,
+      `${PRINT}:2 no-flake-masking waitForTimeout(`,
+      `${PRINT}:3 kimi-names KIMI_DESKTOP_E2E`,
       `${SCENARIO}:1 imports @playwright/test`,
       `${SCENARIO}:2 scenario-environment process.`,
     ].toSorted(byName),
@@ -419,7 +415,7 @@ await test('exceptions: an entry needs a reason, a known rule, a checked file, a
   assert.deepEqual(missingFile.map(({ rule }) => rule).toSorted(byName), ['exceptions', 'no-flake-masking']);
   assert.match(missingFile.find(({ rule }) => rule === 'exceptions').instead, /not a checked file under tests\/e2e/);
 
-  const outside = problems({ ...valid, file: 'apps/desktop/e2e/core-turn.spec.ts' });
+  const outside = problems({ ...valid, file: 'apps/kimi-code/e2e/core-turn.spec.ts' });
   assert.match(outside.find(({ rule }) => rule === 'exceptions').instead, /not a checked file under tests\/e2e/);
 
   const stale = checkBoundary([{ file: SUPPORT, text: 'export const scenario = 1;' }], { exceptions: [valid], testSwitches: [] }, DOCS);
@@ -433,10 +429,10 @@ await test('exceptions: an entry needs a reason, a known rule, a checked file, a
 
 await test('testSwitches: a registered switch allows an undocumented KIMI_* name only in the listed files', () => {
   const files = [
-    { file: DESKTOP, text: "const env = { KIMI_DESKTOP_E2E: 'quiet' };" },
+    { file: PRINT, text: "const env = { KIMI_DESKTOP_E2E: 'quiet' };" },
     { file: TUI, text: "const env = { KIMI_DESKTOP_E2E: 'quiet' };" },
   ];
-  const table = { exceptions: [], testSwitches: [{ name: 'KIMI_DESKTOP_E2E', files: [DESKTOP], reason: 'only hides DevTools, the tray and the quit prompt' }] };
+  const table = { exceptions: [], testSwitches: [{ name: 'KIMI_DESKTOP_E2E', files: [PRINT], reason: 'only hides DevTools, the tray and the quit prompt' }] };
   assert.deepEqual(
     checkBoundary(files, table, DOCS).map(({ file, rule, pattern }) => `${file} ${rule} ${pattern}`),
     [`${TUI} kimi-names KIMI_DESKTOP_E2E`],
@@ -445,11 +441,11 @@ await test('testSwitches: a registered switch allows an undocumented KIMI_* name
 
 await test('testSwitches: an entry needs a reason, a KIMI_* name, checked files, and must still be needed', () => {
   const files = [
-    { file: DESKTOP, text: "const env = { KIMI_DESKTOP_E2E: 'quiet', KIMI_CODE_HOME: home };" },
+    { file: PRINT, text: "const env = { KIMI_DESKTOP_E2E: 'quiet', KIMI_CODE_HOME: home };" },
     { file: TUI, text: 'const env = { KIMI_CODE_HOME: home };' },
   ];
   const problems = (entry) => checkBoundary(files, { exceptions: [], testSwitches: [entry] }, DOCS);
-  const valid = { name: 'KIMI_DESKTOP_E2E', files: [DESKTOP], reason: 'only hides DevTools, the tray and the quit prompt' };
+  const valid = { name: 'KIMI_DESKTOP_E2E', files: [PRINT], reason: 'only hides DevTools, the tray and the quit prompt' };
   assert.deepEqual(problems(valid), []);
 
   const noReason = problems({ ...valid, reason: ' ' });
@@ -460,26 +456,26 @@ await test('testSwitches: an entry needs a reason, a KIMI_* name, checked files,
   assert.match(problems({ ...valid, files: [] }).find(({ rule }) => rule === 'exceptions').instead, /list the files/);
   assert.match(problems({ ...valid, files: ['tests/e2e/surfaces/gone.ts'] }).find(({ rule }) => rule === 'exceptions').instead, /not a checked file/);
 
-  const unused = problems({ ...valid, files: [DESKTOP, TUI] });
+  const unused = problems({ ...valid, files: [PRINT, TUI] });
   assert.deepEqual(unused.map(({ rule, pattern }) => `${rule}:${pattern}`), ['exceptions:test switch KIMI_DESKTOP_E2E in tests/e2e/surfaces/tui.ts']);
   assert.match(unused[0].instead, /no longer uses the name/);
 
-  const documented = problems({ name: 'KIMI_CODE_HOME', files: [DESKTOP], reason: 'already public' });
-  assert.deepEqual(documented.map(({ rule, pattern }) => `${rule}:${pattern}`).toSorted(byName), ['exceptions:test switch KIMI_CODE_HOME in tests/e2e/surfaces/desktop.ts', 'kimi-names:KIMI_DESKTOP_E2E']);
+  const documented = problems({ name: 'KIMI_CODE_HOME', files: [PRINT], reason: 'already public' });
+  assert.deepEqual(documented.map(({ rule, pattern }) => `${rule}:${pattern}`).toSorted(byName), ['exceptions:test switch KIMI_CODE_HOME in tests/e2e/surfaces/print.ts', 'kimi-names:KIMI_DESKTOP_E2E']);
 });
 
 await test('formatReport groups findings by rule and says why the rule exists and what to do', () => {
   const files = [
     { file: SCENARIO, text: "import { test } from '@playwright/test';\nconst surface = process.env['SURFACE'];" },
-    { file: DESKTOP, text: "await page.evaluate(() => 1);\nawait page.waitForTimeout(10);\nconst env = { KIMI_DESKTOP_E2E: 'quiet' };" },
+    { file: PRINT, text: "await page.evaluate(() => 1);\nawait page.waitForTimeout(10);\nconst env = { KIMI_DESKTOP_E2E: 'quiet' };" },
   ];
   const stale = { file: SUPPORT, rule: 'backdoor', pattern: '.route(', reason: 'left over' };
   const report = formatReport(checkBoundary([...files, { file: SUPPORT, text: 'export const scenario = 1;' }], { exceptions: [stale], testSwitches: [] }, DOCS)).join('\n');
   assert.match(report, /✗ e2e-boundary: tests\/e2e imports a module outside its allowlist\n {2}tests\/e2e\/scenarios\/files\/read-and-edit\.spec\.ts:1 {2}@playwright\/test\n {4}instead: scenarios and self-tests import only/);
-  assert.match(report, /✗ e2e-boundary: tests\/e2e uses an entry point a user cannot reach\n {2}tests\/e2e\/surfaces\/desktop\.ts:1 {2}\.evaluate\(/);
-  assert.match(report, /✗ e2e-boundary: tests\/e2e skips, retries or waits a fixed time\n {2}tests\/e2e\/surfaces\/desktop\.ts:2 {2}waitForTimeout\(/);
+  assert.match(report, /✗ e2e-boundary: tests\/e2e uses an entry point a user cannot reach\n {2}tests\/e2e\/surfaces\/print\.ts:1 {2}\.evaluate\(/);
+  assert.match(report, /✗ e2e-boundary: tests\/e2e skips, retries or waits a fixed time\n {2}tests\/e2e\/surfaces\/print\.ts:2 {2}waitForTimeout\(/);
   assert.match(report, /✗ e2e-boundary: a scenario or self-test reads its environment\n {2}tests\/e2e\/scenarios\/files\/read-and-edit\.spec\.ts:2 {2}process\./);
-  assert.match(report, /✗ e2e-boundary: tests\/e2e uses a KIMI_\* name that is not documented for users\n {2}tests\/e2e\/surfaces\/desktop\.ts:3 {2}KIMI_DESKTOP_E2E/);
+  assert.match(report, /✗ e2e-boundary: tests\/e2e uses a KIMI_\* name that is not documented for users\n {2}tests\/e2e\/surfaces\/print\.ts:3 {2}KIMI_DESKTOP_E2E/);
   assert.match(report, /✗ e2e-boundary: scripts\/checks\/e2e-boundary\.json has an invalid or stale entry\n {2}scripts\/checks\/e2e-boundary\.json {2}exception backdoor "\.route\(" in tests\/e2e\/support\/scenario\.ts/);
   assert.equal(report.match(/^ {2}Why: /gm).length, 6);
   assert.equal(report.match(/^ {2}What to do: /gm).length, 6);

@@ -306,10 +306,9 @@ describe('ApprovalPanelComponent on TuiDomScreen', () => {
   });
 
   it.each([
-    [80, 'Audit files', undefined, '▶ Approve WriteFile?  sub agent · Audit files'],
-    [80, 'Audit files', 'ssh:dev-box', '▶ Approve WriteFile?  ssh:dev-box  sub agent · Audit files'],
-    [40, 'Audit every file under packages', undefined, '▶ Approve WriteFile?  sub agent · A…'],
-  ])('names the sub agent that asks next to the title in %i columns', async (width, subagent, environment, title) => {
+    [80, 'Audit files', '▶ Approve WriteFile?  sub agent · Audit files'],
+    [40, 'Audit every file under packages', '▶ Approve WriteFile?  sub agent · A…'],
+  ])('names the sub agent that asks next to the title in %i columns', async (width, subagent, title) => {
     const request: PendingApproval = {
       data: {
         id: 'app-sub',
@@ -320,7 +319,6 @@ describe('ApprovalPanelComponent on TuiDomScreen', () => {
         display: [{ type: 'brief', text: 'Write a file' }],
         choices: [{ label: 'Approve once', response: 'approved' }],
         subagent,
-        environment,
       },
     };
     const panel = new ApprovalPanelComponent(request, vi.fn(), undefined, undefined, { layout: { maxBodyRows: 8 } });

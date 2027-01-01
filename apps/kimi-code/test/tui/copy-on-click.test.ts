@@ -126,7 +126,6 @@ function startupInput(tuiDom: boolean, workDir: string, worktree?: KimiTUIStartu
       skillsDirs: [],
       agent: undefined,
       agentFiles: [],
-      environment: undefined,
     },
     tuiConfig: {
       theme: 'dark',

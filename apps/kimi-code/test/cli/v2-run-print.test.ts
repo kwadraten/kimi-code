@@ -22,7 +22,6 @@ import {
   IAuthSummaryService,
   IBootstrapService,
   IConfigService,
-  IEnvironmentService,
   IEventBus,
   IEventDispatcher,
   IEventService,
@@ -169,7 +168,6 @@ function opts(overrides: Record<string, unknown> = {}) {
     skillsDirs: [],
     agent: undefined,
     agentFiles: [],
-    environment: undefined,
     addDirs: [],
     ...overrides,
   } as const;
@@ -422,7 +420,6 @@ function makeFakeHarness(toolUpdates = false) {
     [IFlagService, { enabled: vi.fn(() => false) }],
     [IProjectService, { peekImplicit: vi.fn(async () => ({ id: 'wd_v2', root: process.cwd() })) }],
     [IProjectAliases, { resolveAliasIds: vi.fn(async (id: string) => [id]) }],
-    [IEnvironmentService, { addProvider: vi.fn(async () => ({ dispose: vi.fn() })) }],
     [
       ITelemetryService,
       (() => {
@@ -513,23 +510,6 @@ describe('runV2Print', () => {
     expect(stderr.text()).toContain('chunk\n');
     expect(stdout.text()).toContain('hello world');
     expect(app.dispose).toHaveBeenCalled();
-  });
-
-  it('keeps local print usable when remote provider registration fails', async () => {
-    const stdout = writer();
-    const stderr = writer();
-    const { app, appServices } = makeFakeHarness();
-    const environments = appServices.get(IEnvironmentService) as {
-      addProvider: ReturnType<typeof vi.fn>;
-    };
-    environments.addProvider.mockRejectedValueOnce(new Error('provider unavailable'));
-    mocks.bootstrap.mockReturnValue({ app });
-    mocks.ensureMainAgent.mockResolvedValue({ agentId: 'main', generation: 1 });
-
-    await runV2Print(opts() as never, '1.2.3-test', { stdout, stderr });
-
-    expect(stdout.text()).toContain('hello world');
-    expect(app.dispose).toHaveBeenCalledOnce();
   });
 
   it('reloads a stale session in place, retries once, and still reports occupied', async () => {
@@ -720,30 +700,6 @@ describe('runV2Print', () => {
     expect(profile.bind).not.toHaveBeenCalled();
   });
 
-  it('threads the environment flags into the initial session binding', async () => {
-    const stdout = writer();
-    const stderr = writer();
-    const { app, appServices } = makeFakeHarness();
-
-    mocks.bootstrap.mockReturnValue({ app });
-    mocks.ensureMainAgent.mockResolvedValue({ agentId: 'main', generation: 1 });
-
-    await runV2Print(
-      opts({ environment: 'dev-box', environmentCwd: '/remote/work' }) as never,
-      '1.2.3-test',
-      { stdout, stderr },
-    );
-
-    const sessions = appServices.get(ISessionManager) as { create: ReturnType<typeof vi.fn> };
-    expect(sessions.create).toHaveBeenCalledWith({
-      workDir: process.cwd(),
-      additionalDirs: undefined,
-      mainAgentBinding: { profile: 'agent', model: 'k2' },
-      environmentId: 'dev-box',
-      environmentCwd: '/remote/work',
-    });
-  });
-
   it('does not materialize a main agent after fresh profile binding fails', async () => {
     const stdout = writer();
     const stderr = writer();
@@ -828,8 +784,6 @@ describe('runV2Print', () => {
           agent: 'reviewer',
           agentFiles: ['my/reviewer.md'],
           skillsDirs: ['./local-skills', '~/team-skills', '/skills'],
-          environment: 'local',
-          environmentCwd: '/elsewhere',
         }) as never,
         '1.2.3-test',
         { stdout: writer(), stderr: writer() },
@@ -1740,23 +1694,6 @@ describe('runV2Print', () => {
     expect(stderr.text()).not.toContain('not trusted');
   });
 
-  it('asks about the environment the new session is started on', async () => {
-    const { app } = makeFakeHarness();
-
-    mocks.bootstrap.mockReturnValue({ app });
-    mocks.ensureMainAgent.mockResolvedValue({ agentId: 'main', generation: 1 });
-
-    await runV2Print(
-      opts({ environment: 'local', environmentCwd: 'src' }) as never,
-      '1.2.3-test',
-      { stdout: writer(), stderr: writer() },
-    );
-
-    expect(trustInfo.mock.calls).toEqual([
-      [process.cwd(), { sessionId: undefined, environmentId: 'local', environmentCwd: 'src' }],
-    ]);
-  });
-
   describe('the trust warning of a resumed session', () => {
     const summary = (overrides: Record<string, unknown>) => ({
       id: 'ses_managed',
@@ -1920,11 +1857,7 @@ describe('runV2Print', () => {
 
         expect(process.exitCode).toBe(previousExitCode);
         expect(createWt).toHaveBeenCalledOnce();
-        expect(trustInfo).toHaveBeenCalledWith(created.cwd, {
-          sessionId: undefined,
-          environmentId: 'local',
-          environmentCwd: undefined,
-        });
+        expect(trustInfo).toHaveBeenCalledWith(created.cwd, { sessionId: undefined });
         const sessions = appServices.get(ISessionManager) as { create: ReturnType<typeof vi.fn> };
         expect(sessions.create).toHaveBeenCalledWith(expect.objectContaining({ workDir: created.cwd }));
         expect(stderr.text()).toContain(
@@ -2027,7 +1960,6 @@ describe('runV2Print', () => {
         expect(sessions.create).toHaveBeenCalledWith(
           expect.objectContaining({
             workDir: worktreeDir,
-            environmentId: 'local',
             additionalDirs: [normalize(join(launchDir, '..', 'shared')), '~/team-dir'],
             mainAgentBinding: { profile: 'local-reviewer', model: 'k2' },
           }),

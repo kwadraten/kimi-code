@@ -12,9 +12,6 @@ scenario(
   'runs an hourly prompt when its time comes after a restart, then stops once the user has it deleted',
   {
     clock: '2030-01-01T10:05:00Z',
-    except: {
-      acp: 'An ACP editor sees no start of a turn the agent opens on its own, only the usage_update at its end, so the steps cannot wait for the reply of the scheduled turn.',
-    },
   },
   async ({ product, model, clock }) => {
     const prompt = 'Look at the nightly build.';

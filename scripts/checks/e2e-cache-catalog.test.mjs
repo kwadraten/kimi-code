@@ -6,11 +6,11 @@ import { catalogProblems, readCatalog, sourceProblems } from './e2e-cache-catalo
 
 const KEEPS_SPEC = 'tests/e2e/scenarios/cache/restart-keeps-the-prefix.spec.ts';
 const BREAKS_SPEC = 'tests/e2e/scenarios/cache/undo-breaks-the-history.spec.ts';
-const KAP = 'tests/scenarios/prompt-cache.test.ts';
+const INTEGRATION = 'tests/scenarios/prompt-cache.test.ts';
 const files = {
   [KEEPS_SPEC]: "scenario('keeps the prefix', {}, async () => {});",
   [BREAKS_SPEC]: "model.expectCacheBreak('the user withdrew the last prompt', { at: 'history' });",
-  [KAP]: "describe('a session turning plan mode on', () => {});",
+  [INTEGRATION]: "describe('a session turning plan mode on', () => {});",
   'tests/e2e/scenarios/approval/reject-keeps-file.spec.ts': "scenario('rejects', {}, async () => {});",
 };
 const readText = (file) => files[file];
@@ -77,7 +77,7 @@ await test('accepts covered entries of every kind and entries that only record a
     check([
       keeps,
       breaks,
-      { id: 'B2', operation: 'Plan mode', promise: 'keeps', coverage: [{ kind: 'kap', test: KAP, case: 'turning plan mode on' }], gap: 'Needs a plan mode action.' },
+      { id: 'B2', operation: 'Plan mode', promise: 'keeps', coverage: [{ kind: 'integration', test: INTEGRATION, case: 'turning plan mode on' }], gap: 'Needs a plan mode action.' },
       { id: 'D1', operation: 'Reject', promise: 'keeps', coverage: [{ kind: 'implicit', test: 'tests/e2e/scenarios/approval/reject-keeps-file.spec.ts' }] },
       { id: 'B7', operation: 'Add a directory', promise: 'unknown', gap: 'Find out what the product does.' },
     ]),
@@ -129,9 +129,9 @@ await test('puts each kind of coverage in its own place and requires the file an
         coverage: [
           { kind: 'explicit', test: 'tests/e2e/scenarios/approval/reject-keeps-file.spec.ts' },
           { kind: 'implicit', test: KEEPS_SPEC },
-          { kind: 'kap', test: 'tests/scenarios/missing.test.ts' },
-          { kind: 'kap', test: KAP, case: 'turning swarm mode on' },
-          { kind: 'unit', test: KAP },
+          { kind: 'integration', test: 'tests/scenarios/missing.test.ts' },
+          { kind: 'integration', test: INTEGRATION, case: 'turning swarm mode on' },
+          { kind: 'unit', test: INTEGRATION },
         ],
       },
     ]),
@@ -140,7 +140,7 @@ await test('puts each kind of coverage in its own place and requires the file an
       'D2: implicit coverage must point at a scenario in tests/e2e/scenarios/ outside tests/e2e/scenarios/cache/, got "tests/e2e/scenarios/cache/restart-keeps-the-prefix.spec.ts"',
       'D2: tests/scenarios/missing.test.ts does not exist',
       'D2: tests/scenarios/prompt-cache.test.ts has no case "turning swarm mode on"',
-      'D2: coverage kind must be one of explicit, implicit, kap, engine',
+      'D2: coverage kind must be one of explicit, implicit, integration, engine',
     ],
   );
 });

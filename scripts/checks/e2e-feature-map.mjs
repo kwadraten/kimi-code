@@ -19,43 +19,24 @@ export const RECORD_SETUP_FILE = 'tests/e2e/support/scenario.ts';
 export const RECORD_FILE = 'tests/e2e/support/run-record.ts';
 export const LANES_FILE = 'packages/testkit/src/model/lanes.ts';
 export const GENERIC_VERBS = new Set(['send', 'submit', 'waitIdle', 'expectReply', 'expectTranscript', 'expectTool', 'expectAbsent', 'expectNotice', 'expectError']);
-export const SURFACES = ['tui', 'desktop', 'web', 'acp', 'cli', 'kap'];
-export const E2E_SURFACES = ['tui', 'desktop', 'web', 'acp'];
+export const SURFACES = ['tui', 'cli'];
+export const E2E_SURFACES = ['tui'];
 export const RISKS = ['P0', 'P1', 'P2'];
 export const DIMENSIONS = ['old-session', 'restart', 'mid-turn-event', 'cancel-undo-compact', 'two-clients', 'windows-text', 'bad-config'];
 
-const SLASH_KINDS = { BUILTIN_SLASH_COMMANDS: 'tui-command', SLASH_COMMANDS: 'app-command', ACP_BUILTIN_SLASH_COMMANDS: 'acp-command' };
-const SETTINGS = { file: 'apps/desktop/src/renderer/lib/settingsTabs.ts', table: 'SETTINGS_TABS', groups: 'SETTINGS_NAV_GROUPS' };
+const SLASH_KINDS = { BUILTIN_SLASH_COMMANDS: 'tui-command' };
 const TOOLS = { file: 'packages/agent-core-v2/src/session/agentLifecycle/profile/profiles.ts', table: 'AGENT_TOOLS' };
 const TOOL_SPREADS = new Map([['TOWER_MAIN_EXECUTION_TOOL_NAMES', 'flag:tower']]);
 const SKILLS = { file: 'packages/agent-core-v2/src/features/skill/catalog/builtin/builtin.ts', table: 'BUILTIN_SKILLS' };
-const ACP_SERVER = 'packages/acp-server/src/server.ts';
-const ACP_CODE = /^packages\/acp-server\/src\//;
-const ACP_CLIENT_CALL = /\bmethods\.client\.([\w.]+)/g;
 const CLI_CODE = /^apps\/kimi-code\/src\//;
 const CLI_COMMAND = /\.command\(\s*(?:(['"`])([^'"`]*)\1|([A-Za-z_$][\w$]*))\s*(,\s*\{[^}]*\})?/g;
 const CLI_OPTION = /(?:\.option|\.requiredOption|new Option)\(\s*(['"`])([^'"`]*)\1/g;
 const CLI_OPTION_END = /\.(?:option|requiredOption|addOption|command|action|argument|arguments)\(|;/;
-const CLI_UNDER_HIDDEN = new Map([
-  ['kill', 'kimi server kill: registerWebCommand in apps/kimi-code/src/cli/sub/web/index.ts adds it under the hidden server command'],
-  ['--open', 'only the hidden kimi server command (defaultOpen: false) takes --open; kimi web and kimi rc take --no-open'],
-]);
 const SOURCE_SURFACES = {
   'tui-command': ['tui'],
-  'app-command': ['desktop', 'web'],
-  'settings-tab': ['desktop', 'web'],
-  'acp-command': ['acp'],
-  'acp-method': ['acp'],
-  'acp-client': ['acp'],
   cli: ['cli'],
-  kap: ['kap'],
-  'kap-ws': ['kap'],
 };
-const KAP_CONTRACT = 'packages/kap-server/schema/contract.txt';
-const FLAG_CODE = /^packages\/(agent-core-v2|kap-server)\/src\//;
-const ACP_HANDLER = /\.on(?:Request|Notification)\(\s*(?:methods\.agent\.([\w.]+)|([A-Z][A-Z0-9_]*)\b)/g;
-const KAP_OPERATION = /^(GET|HEAD|POST|PUT|PATCH|DELETE) (\S+): operation$/;
-const KAP_WS_MESSAGE = /^ws client message ([a-z_]+): /;
+const FLAG_CODE = /^packages\/agent-core-v2\/src\//;
 const PLAYWRIGHT_PROJECT = /\{\s*name: '([\w-]+)'.*\bsurface: '(\w+)'/;
 const FLAG_REGISTRATION = /\bregisterFlagDefinition\(\s*([A-Za-z_$][\w$]*)\s*\)/g;
 const FLAG_ID_CONSTANT = /\bexport const ([A-Z][A-Z0-9_]*) = '([a-z0-9_]+)'/g;
@@ -70,25 +51,19 @@ const JOURNEY_FIELDS = ['id', 'name', 'risk', 'surfaces', 'projects', 'golden', 
 const DIMENSION_FIELDS = ['dimension', 'scenarios', 'gap', 'notApplicable', 'lowerLayer'];
 const STAGE_FIELDS = ['id', 'name'];
 const CAPABILITY_FIELDS = ['id', 'name', 'stage', 'features'];
-const USER_SURFACES = SURFACES.filter((surface) => surface !== 'kap');
 
 const filled = (value) => typeof value === 'string' && value.trim() !== '';
 const entry = (kind, name, where) => ({ key: `${kind}:${name}`, where });
 const kindOf = (key) => key.slice(0, key.indexOf(':'));
-const userFacing = (feature) => Array.isArray(feature?.surfaces) && feature.surfaces.some((surface) => USER_SURFACES.includes(surface));
 
 export function codeEntries(files, readText) {
   const problems = [];
   const tools = readText(TOOLS.file);
   const entries = [
     ...slashEntries(readText, problems),
-    ...namedEntries('settings-tab', SETTINGS, settingsTabNames(readText(SETTINGS.file)), problems),
     ...namedEntries('tool', TOOLS, toolNames(tools), problems),
     ...namedEntries('skill', SKILLS, identifiers(readText(SKILLS.file), SKILLS.table), problems),
     ...configSources(readText(CONFIG_MANIFEST), problems).map(({ name }) => entry('config', name, CONFIG_MANIFEST)),
-    ...acpEntries(readText(ACP_SERVER), problems),
-    ...acpClientEntries(files, readText, problems),
-    ...kapEntries(readText(KAP_CONTRACT), problems),
     ...flagEntries(files, readText, problems),
   ];
   problems.push(...toolSpreadProblems(tools, new Set(entries.map((item) => item.key))));
@@ -124,26 +99,6 @@ function slashEntries(readText, problems) {
   );
 }
 
-function settingsTabNames(text) {
-  const direct = tableNames(text, SETTINGS.table, 'id');
-  if (direct !== undefined) return direct;
-  const groups = tableElements(text, SETTINGS.groups);
-  if (groups === undefined || groups.length === 0) return undefined;
-  const names = [];
-  for (const group of groups) {
-    const itemsAt = group.raw.indexOf('items:');
-    const openAt = itemsAt === -1 ? -1 : group.raw.indexOf('[', itemsAt);
-    if (openAt === -1) return undefined;
-    const items = tableElements(`const items = ${group.raw.slice(openAt)}`, 'items');
-    if (items === undefined) return undefined;
-    for (const item of items) {
-      if (item.property('kind') !== 'tab') continue;
-      names.push(item.property('id'));
-    }
-  }
-  return names;
-}
-
 function namedEntries(kind, { file, table }, names, problems) {
   if (names === undefined || names.length === 0 || names.includes(undefined)) {
     problems.push(`cannot read ${table} in ${file}`);
@@ -172,23 +127,6 @@ function toolSpreadProblems(text, keys) {
 
 function identifiers(text, table) {
   return tableElements(text, table)?.map((element) => element.identifier);
-}
-
-function acpEntries(text, problems) {
-  const names = text === undefined ? [] : [...masked(text).matchAll(ACP_HANDLER)].map(([, method, constant]) => method ?? stringConstant(text, constant));
-  if (names.length === 0 || names.includes(undefined)) problems.push(`cannot read the ACP methods registered in ${ACP_SERVER}`);
-  return [...new Set(names.filter((name) => name !== undefined))].map((name) => entry('acp-method', name, ACP_SERVER));
-}
-
-function acpClientEntries(files, readText, problems) {
-  const found = new Map();
-  for (const file of files.filter((path) => ACP_CODE.test(path) && isProductCode(path))) {
-    const text = readText(file);
-    if (text === undefined) continue;
-    for (const [, name] of masked(text).matchAll(ACP_CLIENT_CALL)) if (!found.has(name)) found.set(name, file);
-  }
-  if (found.size === 0) problems.push('cannot find any methods.client call in packages/acp-server/src');
-  return [...found].map(([name, file]) => entry('acp-client', name, file));
 }
 
 function cliEntries(files, readText, problems) {
@@ -224,10 +162,6 @@ function cliEntries(files, readText, problems) {
     }
   }
   if (visible.size === 0) problems.push('cannot find any commander command or option in apps/kimi-code/src');
-  for (const name of CLI_UNDER_HIDDEN.keys()) {
-    if (!names.has(name)) problems.push(`CLI_UNDER_HIDDEN in scripts/checks/e2e-feature-map.mjs lists ${name}, which the CLI no longer defines; remove it`);
-    visible.delete(name);
-  }
   return { names, entries: [...visible].map(([key, { file, aliases }]) => ({ ...entry('cli', key, file), aliases })) };
 }
 
@@ -293,21 +227,6 @@ function quotedNames(list) {
   return [...list.matchAll(/(['"])([^'"]+)\1/g)].map((match) => match[2]);
 }
 
-function stringConstant(text, name) {
-  return new RegExp(`\\bconst ${name} = '([^'\\\\]+)'`).exec(text)?.[1];
-}
-
-function kapEntries(text, problems) {
-  const lines = text?.split(/\r?\n/) ?? [];
-  const operations = lines.map((line) => KAP_OPERATION.exec(line)).filter((match) => match !== null);
-  const messages = new Set(lines.map((line) => KAP_WS_MESSAGE.exec(line)?.[1]).filter((name) => name !== undefined));
-  if (operations.length === 0) problems.push(`cannot read the KAP operations in ${KAP_CONTRACT}`);
-  return [
-    ...operations.map(([, method, path]) => entry('kap', `${method} ${path}`, KAP_CONTRACT)),
-    ...[...messages].map((name) => entry('kap-ws', name, KAP_CONTRACT)),
-  ];
-}
-
 function flagEntries(files, readText, problems) {
   const texts = files
     .filter((file) => FLAG_CODE.test(file) && isProductCode(file))
@@ -322,7 +241,7 @@ function flagEntries(files, readText, problems) {
       else found.push(entry('flag', id, file));
     }
   }
-  if (found.length === 0) problems.push('cannot find any registerFlagDefinition call in packages/agent-core-v2/src or packages/kap-server/src');
+  if (found.length === 0) problems.push('cannot find any registerFlagDefinition call in packages/agent-core-v2/src');
   return found;
 }
 
@@ -636,7 +555,7 @@ function capabilityProblems(stages, capabilities, features) {
     if (!staged.has(id)) problems.push(`${CAPABILITY_FILE}: stage ${id} has no capability`);
   }
   for (const { feature } of features) {
-    if (filled(feature?.id) && userFacing(feature) && feature.flag === undefined && !owners.has(feature.id)) {
+    if (filled(feature?.id) && feature.flag === undefined && !owners.has(feature.id)) {
       problems.push(`${feature.id} (${feature.feature}) is in no capability: add its id to the capability in ${CAPABILITY_FILE} that it belongs to, or add a capability for it`);
     }
   }
@@ -660,7 +579,6 @@ function stageProblems(stages) {
 
 function memberProblem(id, feature, owners) {
   if (feature === undefined) return `feature ${id} is not in ${FEATURE_DIR}`;
-  if (!userFacing(feature)) return `feature ${id} is only reachable over KAP; capabilities group what users do in ${USER_SURFACES.join(', ')}`;
   if (feature.flag !== undefined) return `feature ${id} is behind the experimental flag ${feature.flag}; add it once the flag is removed`;
   if (owners.has(id)) return `feature ${id} is already in ${owners.get(id)}; a feature belongs to one capability`;
   return undefined;
@@ -718,7 +636,7 @@ export function main(args) {
   if (write) {
     for (const { file, document } of map.documents) writeFileSync(join(ROOT, file), mapLayout(file, document));
   }
-  const code = codeEntries(trackedFiles(ROOT, isProductCode, ['packages/agent-core-v2/src', 'packages/kap-server/src', 'packages/acp-server/src', 'apps/kimi-code/src']), readText);
+  const code = codeEntries(trackedFiles(ROOT, isProductCode, ['packages/agent-core-v2/src', 'apps/kimi-code/src']), readText);
   const { entries } = code;
   const problems = [
     ...map.problems,
@@ -731,7 +649,7 @@ export function main(args) {
       [
         `✗ e2e-feature-map: ${problems.length} problem(s) in ${MAP_DIR}`,
         '  Why: the feature map is the list of what the product lets users do, and the E2E coverage report counts against it. ' +
-          'A slash command, setting, tool, KAP operation, ACP method or call to the editor, or CLI command or option that is missing from the map, ' +
+          'A slash command, tool, or CLI command or option that is missing from the map, ' +
           'a source on a surface its feature does not list, a scenario that is not indexed, or a feature that belongs to no capability is a hole the report cannot see. ' +
           'tool:, verb:, setup:, lane: and request: sources say what the run record of a scenario that exercises a feature shows (a tool call, an E2E verb, a scenario option, a model lane or a request state), ' +
           'so the dashboard can check scenario tags against each run; every E2E verb belongs to a feature unless it is generic.',

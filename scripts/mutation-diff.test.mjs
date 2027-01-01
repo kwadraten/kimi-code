@@ -62,7 +62,7 @@ await test('mutates source files of packages with a Vitest config and reports th
   const files = new Set([
     'packages/kit/package.json', 'packages/kit/vitest.config.ts',
     'packages/bare/package.json',
-    'apps/vis/server/package.json', 'apps/vis/server/vitest.config.mts',
+    'packages/example/package.json', 'packages/example/vitest.config.mts',
   ]);
   const changes = new Map([
     ['packages/kit/src/a.ts', [[3, 3], [11, 12]]],
@@ -74,13 +74,13 @@ await test('mutates source files of packages with a Vitest config and reports th
     ['packages/kit/README.md', [[1, 1]]],
     ['packages/kit/vitest.config.ts', [[1, 1]]],
     ['packages/bare/src/index.ts', [[4, 4]]],
-    ['apps/vis/server/src/nested/b.mts', [[7, 8]]],
+    ['packages/example/src/nested/b.mts', [[7, 8]]],
     ['scripts/tool.mjs', [[1, 1]]],
   ]);
   const { packages, skipped } = mutationTargets(changes, path => files.has(path), () => 'export const value = 1;\n');
   assert.deepEqual([...packages], [
     ['packages/kit', { config: 'vitest.config.ts', mutate: ['src/a.ts:3-3', 'src/a.ts:11-12'] }],
-    ['apps/vis/server', { config: 'vitest.config.mts', mutate: ['src/nested/b.mts:7-8'] }],
+    ['packages/example', { config: 'vitest.config.mts', mutate: ['src/nested/b.mts:7-8'] }],
   ]);
   assert.deepEqual(skipped.map(entry => entry.subject), ['packages/bare/src/index.ts']);
   assert.match(skipped[0].reason, /packages\/bare has no Vitest config/);
@@ -170,7 +170,7 @@ await test('runs testkit with real process isolation so os.homedir sees the test
   assert.equal(config.ignoreStatic, false);
   assert.equal(config.vitest, undefined);
   assert.deepEqual(config.mutate, target.mutate);
-  assert.equal(strykerConfig(target, '/reports/other', { ...opts, packageDir: 'apps/desktop' }).testRunner, 'vitest');
+  assert.equal(strykerConfig(target, '/reports/other', { ...opts, packageDir: 'apps/kimi-code' }).testRunner, 'vitest');
 });
 
 await test('tells a package without related tests apart from a Stryker error', () => {

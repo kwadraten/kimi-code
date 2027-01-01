@@ -14,7 +14,6 @@ if (JSON.parse(fs.readFileSync(0, 'utf8')).is_steer) {
 scenario(
   'shows a message steered into the turn while its UserPromptSubmit hook still runs, and gives it to the model once the hook lets it through',
   {
-    except: { acp: 'The editor, not the product, shows the message the user sent' },
     workspace: { 'check.cjs': HOOK },
     config: { hooks: [{ event: 'UserPromptSubmit', command: 'node check.cjs', timeout: 120 }] },
   },

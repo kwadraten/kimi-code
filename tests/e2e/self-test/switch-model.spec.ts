@@ -5,7 +5,7 @@ import { ACCOUNT_FLASH, ACCOUNT_PRO, expect, selfTest, selfTestCase } from '../s
 const FIRST = 'testkit-model';
 const SECOND = 'Second Model';
 const TWO_MODELS = { config: { models: { second: { provider: 'testkit', model: 'testkit-second-model', maxContextSize: 262_144, displayName: SECOND } } } };
-const ACCOUNT = { kimiAccount: 'only', accountModels: [ACCOUNT_FLASH, ACCOUNT_PRO], except: { acp: 'An editor sets the model of a session itself, and kimi acp has no request that asks the user about it.' } } as const;
+const ACCOUNT = { kimiAccount: 'only', accountModels: [ACCOUNT_FLASH, ACCOUNT_PRO] } as const;
 const WARNING = 'Switching to a K3.1 series model in this session may affect output quality.';
 
 selfTest('switchModel', {

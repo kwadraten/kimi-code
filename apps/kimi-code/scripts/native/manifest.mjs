@@ -1,5 +1,4 @@
 export const NATIVE_ASSET_MANIFEST_VERSION = 2;
-export const WEB_ASSET_MANIFEST_VERSION = 1;
 
 export function buildManifestKey(target) {
   return `native/${target}/manifest.json`;
@@ -7,12 +6,4 @@ export function buildManifestKey(target) {
 
 export function buildAssetKey(target, packageRoot, relativePath) {
   return `native/${target}/${packageRoot}/${relativePath}`;
-}
-
-export function buildWebManifestKey(target) {
-  return `web/${target}/manifest.json`;
-}
-
-export function buildWebAssetKey(target, relativePath) {
-  return `web/${target}/web-dist/${relativePath}`;
 }

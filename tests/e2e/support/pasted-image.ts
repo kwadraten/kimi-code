@@ -1,8 +1,6 @@
 import { withoutReminders, type FakeModel, type ModelRequest } from '@moonshot-ai/testkit/model';
 import { PNG } from 'pngjs';
 
-import type { PictureColor } from './verbs';
-
 export interface PastedImage {
   readonly source: Uint8Array;
   readonly firstRequest: number;
@@ -88,15 +86,4 @@ async function checkPixels(expected: Uint8Array, url: string, model: Pick<FakeMo
   if (source.width !== actual.width || source.height !== actual.height || !source.data.equals(actual.data)) {
     throw new Error(`The pixels of image ${position} delivered to the model differ from the copied PNG.`);
   }
-}
-
-const COLOR_PROFILE_SHIFT = 70;
-
-export function mostlyColored(screenshot: Uint8Array, color: PictureColor): boolean {
-  const { data, width, height } = PNG.sync.read(Buffer.from(screenshot));
-  let matching = 0;
-  for (let at = 0; at < data.length; at += 4) {
-    if (color.every((wanted, channel) => Math.abs(wanted - data[at + channel]!) <= COLOR_PROFILE_SHIFT)) matching += 1;
-  }
-  return matching > (width * height) / 2;
 }

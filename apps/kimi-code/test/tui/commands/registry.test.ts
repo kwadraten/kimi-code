@@ -202,14 +202,12 @@ describe('built-in slash command registry', () => {
         'add-dir',
         'compact',
         'btw',
-        'desktop',
         'editor',
         'exit',
         'export-debug-zip',
         'find',
         'fork',
         'help',
-        'import-sessions',
         'init',
         'login',
         'logout',
@@ -276,13 +274,6 @@ describe('built-in slash command registry', () => {
     expect(resolveSlashCommandAvailability(command!, 'status')).toBe('always');
     expect(resolveSlashCommandAvailability(command!, 'teardown')).toBe('always');
     expect(resolveSlashCommandAvailability(command!, 'Ship feature X')).toBe('always');
-  });
-
-  it('registers remote-control as always available', () => {
-    const command = findBuiltInSlashCommand('remote-control');
-    expect(command).toBeDefined();
-    expect((command as BuiltinSlashCommandSpec).experimentalFlag).toBeUndefined();
-    expect(resolveSlashCommandAvailability(command!, '')).toBe('always');
   });
 
   describe('command visibility', () => {

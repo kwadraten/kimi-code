@@ -9,11 +9,7 @@ const WATCH = 'watch the kiln';
 
 scenario(
   'asks before it stops the background command another terminal still runs, then stops it, takes the session over and sends the message once',
-  {
-    onlyOn: ['tui', 'web'],
-    reason:
-      'kimi acp has no "Session in use" prompt to take a session over from. Desktop hides sessions that kimi in a terminal creates until the user imports them, and it shares these dialogs with Web.',
-  },
+  {},
   async ({ product, model, workspace, secondTerminal, idleSessionsReleased }) => {
     model.script(
       say('The kiln is lit.'),

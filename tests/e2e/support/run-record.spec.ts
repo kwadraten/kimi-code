@@ -55,8 +55,8 @@ function input(overrides: Partial<RecordInput> = {}): RecordInput {
       intent: '批准后命令只跑一次',
       source: '#5327',
       notes: null,
-      project: 'acp',
-      surface: 'acp',
+      project: 'tui',
+      surface: 'tui',
       variant: null,
       platform: 'linux',
     },
@@ -124,7 +124,7 @@ test('names the failed step with the expected and received values, and the frame
 test('names the step that raised the error of the attempt, not an earlier step whose rejection the scenario expected', () => {
   const message = '批准后模型只收到一行 hi\n\nExpected: ["hi"]\nReceived: []';
   const steps = [...input().steps];
-  steps[2] = { ...(steps[2] as ReportedStep), error: { message: 'kimi acp rejected the prompt: unknown command /help' } };
+  steps[2] = { ...(steps[2] as ReportedStep), error: { message: 'kimi rejected the prompt: unknown command /help' } };
   steps[3] = { ...(steps[3] as ReportedStep), error: { message } };
   const record = buildRecord(
     input({
@@ -251,7 +251,7 @@ test('checks that the terminal replay marks every action step once and in order'
   expect(missing.problems, '少一个标记时报出对不上的那一步').toEqual([
     'the replay has 0 step marker(s) for 1 action step(s); they first differ at action 1: the step is "用户发送「Append hi.」", the marker is null',
   ]);
-  expect(buildRecord(input()).problems, '没有回放（Web、Desktop 或 E2E_RECORD=off）时不检查标记').toEqual([]);
+  expect(buildRecord(input()).problems, '没有回放（Web 或 E2E_RECORD=off）时不检查标记').toEqual([]);
 });
 
 test('checks the second terminal’s markers against its own actions across a main terminal restart', () => {
@@ -333,31 +333,6 @@ test('counts an action the scenario runs inside an assertion when it checks the 
   steps.splice(4, 0, nested);
   const record = buildRecord(input({ steps, replays: [{ name: 'tui-1.cast', contentType: REPLAY_TYPES.cast, text: cast.render() }] }));
   expect(record.problems, '断言里跑的动作也打了标记，核对时要算上').toEqual([]);
-});
-
-test('keeps earlier Desktop exits and never invents a duration for a pending close', () => {
-  const common = { exitMs: 75, exitCode: 0, signal: null, processCloseMs: 80, pipesReleasedMs: null, observedMs: 100 };
-  const desktopShutdown = [
-    { ...common, launch: 1, context: 'fulfilled', contextMs: 83 },
-    { ...common, launch: 2, context: 'pending', contextMs: null, processCloseMs: null, pipesReleasedMs: 10_088, observedMs: 20_088 },
-  ] as const;
-  const record = buildRecord(input({ data: { ...DATA, launches: 2, desktopShutdown } }));
-  expect(record.desktopShutdown).toEqual(desktopShutdown);
-  expect(recordProblems(record)).toEqual([]);
-  const markdown = renderMarkdown(record);
-  expect(markdown).toContain('Playwright 关闭完成于 83 ms');
-  expect(markdown).toContain('观察至 20088 ms 仍未完成');
-});
-
-test('refuses a passing record without a clean Desktop exit or with an unexplained close', () => {
-  const clean = { launch: 1, exitMs: 70, exitCode: 0, signal: null, processCloseMs: 72, pipesReleasedMs: null, observedMs: 75 };
-  const record = buildRecord(input());
-  for (const context of ['pending', 'rejected'] as const) {
-    const item = { ...clean, context, contextMs: context === 'pending' ? null : 75 };
-    expect(recordProblems({ ...record, desktopShutdown: [item] })).toHaveLength(1);
-  }
-  const item = { ...clean, exitCode: 19, context: 'fulfilled' as const, contextMs: 75 };
-  expect(recordProblems({ ...record, desktopShutdown: [item] })).toContain('Desktop launch 1 has no clean exit');
 });
 
 const timeoutMessage = 'WaitTimeoutError: Timed out after 20000 ms waiting for a request to reach hold "list"';

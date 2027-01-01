@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 import { nodeResult } from './unit-coverage-node.mjs';
 
 const SOURCE = 'unit-coverage';
-const PACKAGE = /^(apps\/vis\/[^/]+|apps\/[^/]+|packages\/[^/]+)\//;
+const PACKAGE = /^(apps\/[^/]+|packages\/[^/]+)\//;
 
 function metric(name, value, unit, kind, labels = {}) {
   return { name, value, unit, kind, baseline: null, labels };

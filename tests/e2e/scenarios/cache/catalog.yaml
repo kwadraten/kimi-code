@@ -5,7 +5,7 @@ entries:
     coverage:
       - kind: explicit
         test: tests/e2e/scenarios/cache/restart-keeps-the-prefix.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: keeps every main request and every request of a subagent on the prompt cache prefix through a retry, compaction, a restart, an automatic compaction and a subagent
 
@@ -32,7 +32,7 @@ entries:
         test: tests/e2e/scenarios/cache/manual-compaction-keeps-the-prefix-across-a-restart.spec.ts
       - kind: implicit
         test: tests/e2e/scenarios/conversation/compact-builds-the-next-turn-from-the-summary.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: keeps every main request and every request of a subagent on the prompt cache prefix through a retry, compaction, a restart, an automatic compaction and a subagent
 
@@ -48,7 +48,7 @@ entries:
         test: tests/e2e/scenarios/cache/quit-during-the-first-reply-after-compaction.spec.ts
       - kind: explicit
         test: tests/e2e/scenarios/cache/automatic-compaction-keeps-the-prefix.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: keeps every main request and every request of a subagent on the prompt cache prefix through a retry, compaction, a restart, an automatic compaction and a subagent
       - kind: engine
@@ -155,9 +155,9 @@ entries:
     operation: After crashing during a question, restart with a smaller window and compact before processing the correction
     promise: keeps
     coverage:
-      - kind: kap
-        test: tests/scenarios/compaction-cache-recovery.test.ts
-        case: keeps the pending correction across a crash during a question, a smaller window and another restart
+      - kind: integration
+        test: tests/scenarios/compaction.test.ts
+        case: a correction sent after a crash during a question survives the compaction a smaller window forces, and another restart
 
   - id: A15
     operation: Keep the pending correction and resume the completed summary across restart after a window-squeezed summary was truncated and retried
@@ -174,7 +174,7 @@ entries:
         test: tests/e2e/scenarios/cache/permission-mode-changes-keep-the-prefix-across-a-restart.spec.ts
       - kind: implicit
         test: tests/e2e/scenarios/approval/permission-mode-changes-what-asks.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: switching to manual approvals
 
@@ -184,7 +184,7 @@ entries:
     coverage:
       - kind: explicit
         test: tests/e2e/scenarios/cache/plan-mode-keeps-the-prefix.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: turning plan mode on
 
@@ -209,7 +209,7 @@ entries:
     operation: Hold a whole conversation with every experimental feature on
     promise: keeps
     coverage:
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: every experimental feature on
 
@@ -217,15 +217,15 @@ entries:
     operation: Turn swarm, tower or goal mode on between two turns
     promise: keeps
     coverage:
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: turning swarm mode on
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: turning tower mode on
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
-        case: keeps the goal turn on the same prompt cache prefix
+        case: keeps a goal turn on the same prompt cache prefix
 
   - id: B7
     operation: Add a workspace directory with /add-dir between two turns
@@ -245,7 +245,7 @@ entries:
     operation: Turn a next-session experimental feature on or off with /experiments in the middle of a session
     promise: keeps
     coverage:
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: turning a next-session experimental feature off and reloading the session
 
@@ -313,7 +313,7 @@ entries:
     operation: Load a deferred tool with select_tools while on-demand tool loading is on
     promise: keeps
     coverage:
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: a deferred MCP server behind progressive tool loading
 
@@ -324,28 +324,14 @@ entries:
       - kind: explicit
         test: tests/e2e/scenarios/cache/skill-keeps-the-prefix.spec.ts
 
-  - id: C5
-    operation: Turn the Desktop built-in browser control off and on again
-    promise: keeps
-    coverage:
-      - kind: explicit
-        test: tests/e2e/scenarios/cache/turning-the-browser-control-off-and-on-keeps-the-prefix.spec.ts
-
-  - id: C6
-    operation: An ACP editor passes MCP servers in session/new or session/load
-    promise: keeps
-    coverage:
-      - kind: explicit
-        test: tests/e2e/scenarios/cache/editor-mcp-server-on-session-load-keeps-the-prefix.spec.ts
-
   - id: C7
     operation: Enable a plugin with /plugins in the middle of a session
     promise: keeps
     coverage:
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: enabling a plugin
-    gap: The plugin skill scenario enables a plugin and then starts a new session. Only the KAP test checks the next request in the same session.
+    gap: The plugin skill scenario enables a plugin and then starts a new session. Only the integration test checks the next request in the same session.
 
   - id: C8
     operation: Send an image or a video with a prompt, or let the model read a media file, then continue the conversation
@@ -355,10 +341,8 @@ entries:
         test: packages/agent-core-v2/test/integration/conversation/randomSequences/grammar.ts
         case: prompt with an image
       - kind: implicit
-        test: tests/e2e/scenarios/files/attached-image-reaches-the-model.spec.ts
-      - kind: implicit
         test: tests/e2e/scenarios/files/pasted-image-reaches-the-model.spec.ts
-    gap: The attachment and paste scenarios keep an image across restart. They do not cover video, ReadMediaFile, upload retries or switching to a text-only model and back.
+    gap: The paste scenario keeps an image across restart. It does not cover video, ReadMediaFile, upload retries or switching to a text-only model and back.
 
   - id: C9
     operation: A program that embeds the engine registers or removes its own tool in the middle of a session
@@ -415,9 +399,9 @@ entries:
         test: tests/e2e/scenarios/turn/steer-reaches-the-running-turn.spec.ts
       - kind: implicit
         test: tests/e2e/scenarios/turn/steer-twice-while-thinking.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
-        case: resends the interrupted request on the same prompt cache prefix
+        case: resends a request interrupted by a steered message on the same prompt cache prefix
 
   - id: D5
     operation: Stop a turn, then send the next message
@@ -429,8 +413,6 @@ entries:
         test: tests/e2e/scenarios/turn/stop-mid-turn.spec.ts
       - kind: implicit
         test: tests/e2e/scenarios/turn/stop-running-command.spec.ts
-      - kind: implicit
-        test: tests/e2e/scenarios/approval/stop-while-waiting-drops-the-command.spec.ts
 
   - id: D6
     operation: The model service fails once after a finished turn, the product retries, and the conversation goes on
@@ -438,7 +420,7 @@ entries:
     coverage:
       - kind: explicit
         test: tests/e2e/scenarios/cache/retry-after-a-finished-turn-keeps-the-prefix.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: keeps every main request and every request of a subagent on the prompt cache prefix through a retry, compaction, a restart, an automatic compaction and a subagent
 
@@ -448,9 +430,7 @@ entries:
     coverage:
       - kind: explicit
         test: tests/e2e/scenarios/cache/subagent-requests-extend-each-other.spec.ts
-      - kind: implicit
-        test: tests/e2e/scenarios/turn/background-task-reply-reaches-acp-editor.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: keeps every main request and every request of a subagent on the prompt cache prefix through a retry, compaction, a restart, an automatic compaction and a subagent
       - kind: engine
@@ -458,11 +438,11 @@ entries:
         case: applies subagent restrictions uniformly to task subagents on restricted models across steps
 
   - id: D8
-    operation: A background task finishes while the editor waits between prompts
+    operation: A background task finishes while the terminal waits between prompts
     promise: keeps
     coverage:
       - kind: implicit
-        test: tests/e2e/scenarios/turn/background-task-reply-reaches-acp-editor.spec.ts
+        test: tests/e2e/scenarios/shell/backgrounded-command-reports-back-when-it-finishes.spec.ts
 
   - id: D9
     operation: Ask a side question with /btw, then go back to the main conversation
@@ -505,7 +485,7 @@ entries:
     coverage:
       - kind: explicit
         test: tests/e2e/scenarios/cache/agents-md-written-mid-session-keeps-the-prefix.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: writing AGENTS.md into the workspace
 
@@ -595,27 +575,12 @@ entries:
         test: packages/agent-core-v2/test/integration/conversation/subagent-restriction.test.ts
         case: applies subagent restrictions uniformly to task subagents on restricted models across steps
 
-  - id: F1
-    operation: Two clients follow the same session
-    promise: keeps
-    coverage:
-      - kind: kap
-        test: tests/scenarios/prompt-cache.test.ts
-        case: keeps the next request on the same prompt cache prefix when a second client subscribes in the middle of the session
-
   - id: F2
     operation: Resize the window between two turns
     promise: keeps
     coverage:
       - kind: implicit
         test: tests/e2e/scenarios/layout/narrow-window-keeps-the-reply-whole.spec.ts
-
-  - id: F3
-    operation: Refresh the Web page between two turns
-    promise: keeps
-    coverage:
-      - kind: explicit
-        test: tests/e2e/scenarios/cache/page-refresh-keeps-the-prefix.spec.ts
 
 sources:
   - kind: resolver
@@ -861,7 +826,7 @@ sources:
   - kind: record
     name: mcp.tools_discovered
     affects: request
-    entries: [C1, C2, C6]
+    entries: [C1, C2]
 
   - kind: record
     name: permission.record_approval_result
@@ -1044,11 +1009,6 @@ sources:
     entries: [B7]
 
   - kind: command
-    name: afk
-    affects: request
-    entries: [B1]
-
-  - kind: command
     name: auto
     affects: request
     entries: [B1]
@@ -1059,11 +1019,6 @@ sources:
     entries: [D9]
 
   - kind: command
-    name: clear
-    affects: request
-    entries: [A2, A12]
-
-  - kind: command
     name: compact
     affects: request
     entries: [A3]
@@ -1072,11 +1027,6 @@ sources:
     name: copy
     affects: nothing
     reason: Copies the last reply to the clipboard.
-
-  - kind: command
-    name: desktop
-    affects: request
-    entries: [F1]
 
   - kind: command
     name: editor
@@ -1092,11 +1042,6 @@ sources:
     name: exit
     affects: nothing
     reason: Quits the product; what the next start sends is rebuilt by restoreLoopJournal.
-
-  - kind: command
-    name: export
-    affects: nothing
-    reason: Writes the conversation to a file.
 
   - kind: command
     name: export-debug-zip
@@ -1132,16 +1077,6 @@ sources:
     name: help
     affects: nothing
     reason: Shows the command list.
-
-  - kind: command
-    name: import
-    affects: nothing
-    reason: Sends the content of a file as a prompt, at the end of the history.
-
-  - kind: command
-    name: import-sessions
-    affects: nothing
-    reason: Imports sessions from other tools as new sessions; the open conversation is untouched.
 
   - kind: command
     name: init
@@ -1209,16 +1144,6 @@ sources:
     reason: Reloads only the TUI preferences in tui.toml.
 
   - kind: command
-    name: remote-control
-    affects: request
-    entries: [F1]
-
-  - kind: command
-    name: reset
-    affects: request
-    entries: [A12]
-
-  - kind: command
     name: secondary-model
     affects: request
     entries: [D7, B10]
@@ -1279,11 +1204,6 @@ sources:
     reason: Shows the product version.
 
   - kind: command
-    name: web
-    affects: request
-    entries: [F1]
-
-  - kind: command
     name: workspace
     affects: request
     entries: [E9]
@@ -1337,11 +1257,6 @@ sources:
     name: defaultPlanMode
     affects: request
     entries: [B2]
-
-  - kind: config
-    name: environments
-    affects: request
-    entries: [E7]
 
   - kind: config
     name: experimental

@@ -5,8 +5,6 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'answers with the model the user picks with -m, also after reopening the session',
   {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI is started from a shell with command-line arguments.',
     args: ['-m', 'testkit-large'],
     config: { models: { 'testkit-large': { provider: 'testkit', model: 'testkit-large', maxContextSize: 262_144 } } },
   },

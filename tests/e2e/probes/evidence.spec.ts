@@ -1,21 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { repliesOf } from '../surfaces/acp';
 import { acrossPages, replyCount, screenOf, showsTool, transcriptCount, withoutScrollbar } from '../surfaces/tui';
-
-test('ACP joins streamed text only within an assistant message', () => {
-  const chunk = (text: string) => ({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }) as const;
-  expect(repliesOf([
-    { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'echo' } },
-    chunk('Read '), chunk('2 files'),
-    { sessionUpdate: 'tool_call', toolCallId: 'read', title: 'Read 2 files' },
-    chunk('after the tool'),
-    { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hidden' } },
-    chunk('after the thought'),
-    { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'again' } },
-    chunk('after the user'),
-  ])).toEqual(['Read 2 files', 'after the tool', 'after the thought', 'after the user']);
-});
 
 test('terminal replies exclude old turns, prompts and tool cards, and count repeated answers', () => {
   const rows = [

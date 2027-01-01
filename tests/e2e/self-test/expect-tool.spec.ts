@@ -8,7 +8,6 @@ const PRINT_TWO_LINES_THEN_WAIT = `printf 'st%s\\n' art; ${PRINT_READY}; sleep 3
 const PRINT_ROWS = 'for ((i = 1; i <= 60; i++)); do echo row$i; done';
 const LONG_ANSWER = Array.from({ length: 40 }, (_, index) => `Paragraph number ${index + 1}.`).join('\n\n');
 const TERMINAL_LAG_MS = 45;
-const LAG_ONLY_ON_TUI = 'Only the terminal UI driver can see the output of the product late; the case before it reads the same transcript on every surface.';
 
 const GATED_BUILD = "printf 'rea%s\\n' dy; while [ ! -f gate.txt ]; do sleep 0.1; done; printf 'don%s\\n' e";
 const LONG_BUILD = "printf 'rea%s\\n' dy; sleep 300";
@@ -18,22 +17,11 @@ const TWO_WAITS = [
   taskOutput({ timeout: 90 }),
   held('reported', say('The build finished.')),
 ] as const;
-const ONLY_OVER_ACP = {
-  tui: 'This case waits for the usage updates that only an ACP editor receives; the case before it covers the other surfaces.',
-  desktop: 'This case waits for the usage updates that only an ACP editor receives; the case before it covers the other surfaces.',
-  web: 'This case waits for the usage updates that only an ACP editor receives; the case before it covers the other surfaces.',
-};
-const FINISHED_WAIT_ON_ACP =
-  'When the wait sees its task finish, the agent ends the turn and answers in a turn it starts on its own; an ACP editor sees no start of that turn, so the steps cannot wait for its reply.';
-const NO_TASK_STOP_ON_ACP = 'The background command outlives the turn, and the editor has no way to stop it before the scenario ends.';
 const QUESTION = 'Which database should we use?';
 const ASK = askUserQuestion({ questions: [{ question: QUESTION, header: 'Database', options: [{ label: 'Postgres' }, { label: 'SQLite' }], multi_select: false }] });
-const DISMISSED_WITHOUT_QUESTION_ON_TUI = 'The terminal UI shows a dismissed question only as dismissed, without the question it asked.';
-const NO_AGENT_OPENED_TURN_ON_ACP =
-  'An ACP editor sees no start of a turn the agent opens on its own, only the usage_update at its end, so the steps cannot wait for the reply of the report turn; turn/background-task-reply-reaches-acp-editor covers that delivery with waitForUsageUpdates.';
 const COUNT = { prompt: 'Count the workspace files and report the number', description: 'Count files' };
 
-type WaitObserver = Pick<ScenarioContext<'tui' | 'desktop' | 'web' | 'acp'>['product'], 'expectTool'>;
+type WaitObserver = Pick<ScenarioContext<'tui'>['product'], 'expectTool'>;
 
 async function checkPendingWait(product: WaitObserver): Promise<void> {
   await product.expectTool({ name: 'TaskOutput', status: 'done', outcome: 'timed out' });
@@ -59,7 +47,7 @@ async function checkFinishedWait(product: WaitObserver): Promise<void> {
 
 selfTest('expectTool', {
   positive: {
-    'finds a wait that timed out, then one that saw its task finish': selfTestCase({ except: { acp: FINISHED_WAIT_ON_ACP } }, async ({ product, model, workspace }) => {
+    'finds a wait that timed out, then one that saw its task finish': selfTestCase({}, async ({ product, model, workspace }) => {
       model.script(...TWO_WAITS);
       await product.send('Run the slow build and wait for it.');
       await product.approve();
@@ -72,20 +60,7 @@ selfTest('expectTool', {
       await product.expectReply('The build finished.');
       await product.expectTool({ name: 'TaskOutput', status: 'done', outcome: 'finished' });
     }),
-    'finds a wait that timed out, then one that saw its task finish, over ACP': selfTestCase({ except: ONLY_OVER_ACP }, async ({ product, model, workspace }) => {
-      model.script(...TWO_WAITS);
-      await product.send('Run the slow build and wait for it.');
-      await product.approve();
-      await product.expectTool({ name: 'TaskOutput', status: 'done', outcome: 'timed out' });
-      await product.expectTool({ name: 'TaskOutput', status: 'running' });
-      await workspace.write('gate.txt', '');
-      await model.hold('reported').reached();
-      model.hold('reported').release();
-      await product.waitForUsageUpdates(2);
-      await product.expectTool({ name: 'TaskOutput', status: 'done', outcome: 'finished' });
-      await product.expectTranscript('The build finished.');
-    }),
-    'finds a wait that new input interrupted, before the message that interrupted it': selfTestCase({ except: { acp: NO_TASK_STOP_ON_ACP } }, async ({ product, model }) => {
+    'finds a wait that new input interrupted, before the message that interrupted it': selfTestCase({}, async ({ product, model }) => {
       model.script(bash({ command: LONG_BUILD, description: 'Run the long build', run_in_background: true }), taskOutput({ timeout: 90 }), say('Looking at the logs.'));
       await product.send('Run the long build and wait for it.');
       await product.approve();
@@ -128,7 +103,7 @@ selfTest('expectTool', {
         await product.expectReply('Paragraph number 40.');
       },
     },
-    'finds a command and the last line it printed after a long answer pushed them off the screen, while the terminal shows the output late': selfTestCase({ terminalLagMs: TERMINAL_LAG_MS, onlyOn: ['tui'], reason: LAG_ONLY_ON_TUI }, async ({ product, model }) => {
+    'finds a command and the last line it printed after a long answer pushed them off the screen, while the terminal shows the output late': selfTestCase({ terminalLagMs: TERMINAL_LAG_MS }, async ({ product, model }) => {
       model.script(bash(PRINT_ROWS), say(LONG_ANSWER));
       await product.send('Print sixty rows, then answer at length.');
       await product.approve();
@@ -136,7 +111,7 @@ selfTest('expectTool', {
       await product.expectTool({ name: 'Bash', target: PRINT_ROWS, status: 'done', output: 'row60' });
       await product.expectReply('Paragraph number 40.');
     }),
-    'finds a read that a long reply pushed off the screen while a background agent still runs': selfTestCase({ workspace: { 'a.txt': 'hello\n' }, except: { acp: NO_AGENT_OPENED_TURN_ON_ACP } }, async ({ product, model }) => {
+    'finds a read that a long reply pushed off the screen while a background agent still runs': selfTestCase({ workspace: { 'a.txt': 'hello\n' } }, async ({ product, model }) => {
       model.script(agent({ ...COUNT, run_in_background: true }), read('a.txt'), say(LONG_ANSWER), say('The count is done: 42 files.'));
       model.scriptFor(COUNT.prompt, held('counting', say('Counted 42 files.')));
       await product.send('Count the workspace files with a helper, read a.txt, then answer at length.');
@@ -249,20 +224,9 @@ selfTest('expectTool', {
         await product.expectReply('Noted the choice.');
       },
     },
-    'finds a dismissed question by the question it asked': {
-      except: { tui: DISMISSED_WITHOUT_QUESTION_ON_TUI },
-      run: async ({ product, model }) => {
-        model.script(ASK, say('I will pick one myself.'));
-        await product.send('Help me choose a database.');
-        await product.dismissQuestion();
-        await product.waitIdle();
-        await product.expectTool({ name: 'AskUserQuestion', target: QUESTION, status: 'done' });
-        await product.expectReply('I will pick one myself.');
-      },
-    },
   },
   negative: {
-    'fails when the wait is over, or ended in another way': selfTestCase({ except: { acp: FINISHED_WAIT_ON_ACP } }, async ({ product, model, workspace }) => {
+    'fails when the wait is over, or ended in another way': selfTestCase({}, async ({ product, model, workspace }) => {
       model.script(...TWO_WAITS);
       await product.send('Run the slow build and wait for it.');
       await product.approve();
@@ -273,18 +237,6 @@ selfTest('expectTool', {
       await product.waitIdle();
       await product.expectReply('The build finished.');
       await checkFinishedWait(product);
-    }),
-    'fails when the wait is over, or ended in another way, over ACP': selfTestCase({ except: ONLY_OVER_ACP }, async ({ product, model, workspace }) => {
-      model.script(...TWO_WAITS);
-      await product.send('Run the slow build and wait for it.');
-      await product.approve();
-      await checkPendingWait(product);
-      await workspace.write('gate.txt', '');
-      await model.hold('reported').reached();
-      model.hold('reported').release();
-      await product.waitForUsageUpdates(2);
-      await checkFinishedWait(product);
-      await product.expectTranscript('The build finished.');
     }),
     'fails when the question asked was a different one': {
       run: async ({ product, model }) => {
@@ -298,8 +250,6 @@ selfTest('expectTool', {
       },
     },
     'fails on the terminal UI for a dismissed question, whose card does not show the question': {
-      onlyOn: ['tui'],
-      reason: DISMISSED_WITHOUT_QUESTION_ON_TUI,
       run: async ({ product, model }) => {
         model.script(ASK, say('I will pick one myself.'));
         await product.send('Help me choose a database.');

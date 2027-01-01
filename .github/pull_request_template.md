@@ -26,7 +26,7 @@ See https://github.com/MoonshotAI/kimi-code/blob/main/CONTRIBUTING.md for more.
 
 ## 公开 API 变更
 
-<!-- 按包写，pi-tui 和 kap-server 有变化时必须写。可以用 diff 或 ts 代码块。 -->
+<!-- 按包写，pi-tui 和 node-sdk 有变化时必须写。可以用 diff 或 ts 代码块。 -->
 
 ## 测试与验证
 

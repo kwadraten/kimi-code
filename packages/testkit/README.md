@@ -1,16 +1,14 @@
 # @moonshot-ai/testkit
 
-Shared test infrastructure for this repository: a protocol-level fake model, fake Kimi managed services, a driver for the Kimi Agent Protocol (KAP), and the fixtures around them. The package depends on no `@moonshot-ai/*` package, so the tests of any package can use it. Code that needs a product package, such as the server, is passed in by the caller.
+Shared test infrastructure for this repository: a protocol-level fake model, fake Kimi managed services, and the fixtures around them. The package depends on no `@moonshot-ai/*` package, so the tests of any package can use it. Code that drives a product package, such as the engine, lives next to the tests that use it.
 
 | Import | What it provides |
 |---|---|
 | `@moonshot-ai/testkit/model` | the fake model, the step DSL, tool-call builders, and the provider config that points the product at the fake model |
 | `@moonshot-ai/testkit/services` | fake Kimi managed services: session titles, feedback with signed uploads, client configs and the plugin marketplace with its archives, scripted and recorded like the fake model; a fake HTTP CONNECT proxy and a fake models.dev-format model catalog |
-| `@moonshot-ai/testkit/kap` | `startKap`: an in-process KAP server backed by the fake model; `KapProcess`: the CLI's `web --json` server in a child process; `KapClient`: the session operations both of them share, with REST and WebSocket clients and a turn reducer |
-| `@moonshot-ai/testkit/fixtures` | a loopback browser site with server-side save/upload records, temporary homes, a `config.toml` writer, git repositories with a linked worktree, environment isolation, the network guard, child processes that stay offline, the CLI command and environment, repository paths, directory snapshots, waits, timeouts, media samples, normalizers, zip archives, and fake MCP servers over stdio, streamable HTTP and SSE, and an Electron preload that stands in for the system browser |
-| `@moonshot-ai/testkit/contract` | a field-per-line summary of OpenAPI and AsyncAPI documents, a check that lists contract changes as breaking, non-breaking or unclassified, and a digest that ignores wording, for pinning an API level |
+| `@moonshot-ai/testkit/fixtures` | temporary homes, a `config.toml` writer, git repositories with a linked worktree, environment isolation, the network guard, child processes that stay offline, the CLI command and environment, repository paths, directory snapshots, waits, timeouts, media samples, normalizers, zip archives, fake MCP servers over stdio, streamable HTTP and SSE, and a stand-in for the system browser |
 | `@moonshot-ai/testkit/vitest` | fixture definitions for `test.extend` and the network guard hooks |
-| `@moonshot-ai/testkit/vitest/preset` | `useIsolatedTestProcess` and `useNetworkGuard` alone, for setup files: every test file runs its setup, so this entry leaves out the KAP harness and the fake model |
+| `@moonshot-ai/testkit/vitest/preset` | `useIsolatedTestProcess` and `useNetworkGuard` alone, for setup files: every test file runs its setup, so this entry leaves out the fake model |
 | `@moonshot-ai/testkit/vitest/global-setup` | `warmModuleGraph(project, entries)`, for a project's `globalSetup`: Vite transforms every module the entries reach, statically or dynamically, before any test file starts, so the first test that imports a large module graph does not spend its timeout waiting for transforms that every file shares. It runs no module code. It fails when an entry itself cannot be transformed, with Vite's own error as the cause, and skips the modules it reaches that cannot |
 | `@moonshot-ai/testkit/vitest/failures` | `checkReportedFailures()` checks errors a listener, UI or logger received even if its caller caught them |
 | `@moonshot-ai/testkit/vitest/timers` | `nextTimeout(ms)`, which resolves once the code under test schedules a `setTimeout` of exactly that delay, so a test on fake timers advances the clock only after the timer it means to fire exists; `holdTimeout(ms)`, which keeps that one timer from running until the test fires it and leaves every other timer real, for tests that also use real `fetch` |
@@ -26,14 +24,14 @@ This is a private workspace package. When adopting it in another package, add `"
 | How the product signs in to a Kimi account, refreshes its token and chats with the account's model | [The fake Kimi services](#the-fake-kimi-services) |
 | What the product sends through `HTTP_PROXY` or `HTTPS_PROXY` | [The fake HTTP proxy](#the-fake-http-proxy) |
 | How the product reads models.dev or a custom model registry | [The fake model catalog](#the-fake-model-catalog) |
-| What a KAP client sees during tool use, approval, cancellation or restart | [编写 KAP 场景测试](docs/kap-scenarios.md) |
+| What a session does through the SDK during tool use, approval or a restart | [集成场景](../../tests/scenarios/AGENTS.md) |
 | Code that reads configuration, uses a workspace or produces snapshots | [夹具、隔离与快照](docs/fixtures.md) |
-| A Playwright test that drives Kimi Code Desktop against a scripted provider | [在桌面端接入假模型](docs/model.md#在桌面端接入假模型) |
+| A Playwright test that drives a Kimi Code interface against a scripted provider | [在 E2E 里接入假模型](docs/model.md#在-e2e-里接入假模型) |
 
 To try the tool-call example or run both suites, use these commands from the repository root.
 
 ```sh
-pnpm exec vitest run --reporter=agent tests/scenarios/conversation.test.ts -t 'runs a tool call'
+pnpm exec vitest run --reporter=agent tests/scenarios/providers.test.ts
 pnpm exec vitest run --reporter=agent packages/testkit tests/scenarios
 ```
 
@@ -47,60 +45,39 @@ If a test deliberately triggers a failure, declare it with `expectFailure(operat
 
 The [corpus directory](corpus/) contains sessions written by published `@moonshot-ai/kimi-code` versions. Import the helpers from `@moonshot-ai/testkit/fixtures`: `releasedCorpora()` lists them, `releasedCorpus(version)` selects one or reports the available versions, and `latestRichCorpus()` selects the highest numeric version with the rich recipe. `installCorpus(corpus, home)` copies its product data into a test home and replaces captured paths, including the workspace folder name under `sessions/` and the project name in `projects.json`; expected snapshots stay in the corpus.
 
-Run `pnpm qa:capture-released <version>` from the repository root to add a corpus. Pass `--interactive` for a single-turn session with a title and last prompt, `--tools` for a Web-server session with `TodoList` and `ReadMediaFile`, `--undo-and-steer` for a Web-server session with an undone exchange and a message steered into a running answer, or `--interactive-tools` (recent npm versions with KAP server support) for a KAP-driven session with ~20 real tool calls across Bash (foreground/background `disable_timeout`/`timeout`), task stop/wait/output/list, file write/read/edit, search, TodoList, Skill, CronCreate/CronDelete, plan mode and ExitPlanMode, ReadMediaFile (`full_resolution`), FetchURL (loopback), Agent subagents, AskUserQuestion, ExitPlanMode approvals and GetGoal, with interactions answered through `/interactions` and a title and last prompt. Published corpora are never rewritten.
+Run `pnpm qa:capture-released <version>` from the repository root to add a corpus. Pass `--interactive` for a single-turn session with a title and last prompt, `--tools` for a Web-server session with `TodoList` and `ReadMediaFile`, `--undo-and-steer` for a Web-server session with an undone exchange and a message steered into a running answer, or `--interactive-tools` (recent npm versions) for a Web-server session with ~20 real tool calls across Bash (foreground/background `disable_timeout`/`timeout`), task stop/wait/output/list, file write/read/edit, search, TodoList, Skill, CronCreate/CronDelete, plan mode and ExitPlanMode, ReadMediaFile (`full_resolution`), FetchURL (loopback), Agent subagents, AskUserQuestion, ExitPlanMode approvals and GetGoal, with interactions answered and a title and last prompt. The last three drive the `kimi web` server of the published version, which this build no longer has. Published corpora are never rewritten.
 
 ## A scenario test
 
 ```ts
-import { createServerLogger, startServer, type RunningServer } from '@moonshot-ai/kap-server';
 import { bash, say } from '@moonshot-ai/testkit/model';
-import { kapFixtures, type KapFixtures } from '@moonshot-ai/testkit/vitest';
-import { test as base, expect } from 'vitest';
+import { expect, test as base } from 'vitest';
 
-const test = base.extend<KapFixtures<RunningServer>>(kapFixtures({ startServer, createServerLogger, config: { defaultPermissionMode: 'yolo' } }));
+import { engineFixtures, type EngineFixtures } from './support/engine';
 
-test('runs a tool and answers', async ({ kap, model }) => {
+const test = base.extend<EngineFixtures>(engineFixtures());
+
+test('runs a tool and answers', async ({ engine, model }) => {
   model.script(bash('echo hi'), say('done'));
-  const session = await kap.createSession();
+  const id = await engine.create();
 
-  await kap.prompt(session.id, 'run it');
-  await kap.waitIdle(session.id);
+  expect(await engine.run(id, 'run it')).toMatchObject({ reason: 'completed' });
 
   expect(model.request(1).view.messages.at(-1)).toMatchObject({ role: 'tool', text: 'hi\n' });
 });
 ```
 
+`engineFixtures()` is the harness of [`tests/scenarios`](../../tests/scenarios/support/engine.ts): it writes `config.toml` into a temporary home with the fake model as the default model and starts the engine through the SDK. `engine.close()` followed by any call on the same session resumes it from disk, and `startKimi()` in the same file runs the CLI on that home.
+
 Define `test` in the test file itself with `base.extend(...)`. The repository's `vitest/no-standalone-expect` lint rule recognizes only `extend` chains of vitest's own `test` in the same file, so a `test` imported from a helper module fails lint.
 
-The `model` fixture calls `model.verify()` after the test and prints a request summary on failure. The `kap` fixture runs verification before shutdown so an unreleased hold stays visible. It then stops the server and removes the temporary home. A fixture that owns another driver of the model, such as the engine harness's `testkitAgentFixtures()`, calls `verifyModelOnce(model)` before tearing that driver down; the `model` fixture then skips its own verification.
+The `model` fixture calls `model.verify()` after the test and prints a request summary on failure. The `engine` fixture runs verification before shutdown so an unreleased hold stays visible. It then closes the engine and removes the temporary home. A fixture that owns another driver of the model, such as the engine harness's `testkitAgentFixtures()`, calls `verifyModelOnce(model)` before tearing that driver down; the `model` fixture then skips its own verification.
 
 For models created by hand through `@moonshot-ai/testkit/model`, call `verify()` after your assertions and close the model in `finally`. The Vitest preset checks outstanding work when a passing test finishes. It checks a shared model in the test that scripts it and checks scripts from `beforeAll` at suite teardown. Adding work after `verifyModelOnce()` requires another check. When the model closes first, the preset saves verification errors before shutdown releases held requests. A failed test keeps its original error. Outside Vitest the caller owns verification and cleanup.
 
-Make assertions that need `kap` or `model` while the fixture is active. Teardown removes each instance from the Vitest task context so completed tests can release their servers and request histories. Failure hooks still print the saved diagnostics.
-
-With `verifyInvariants: true`, the `kap` fixture also calls `verifyKapInvariants(kap)` after a test that passed, then verifies the model again so a request sent while the sessions settle is checked too. It looks at every session the test created with `kap.createSession()` or `kap.fork()` or saw on a WebSocket, and fails the test when:
-
-- the session is not idle, without a pending interaction and with an empty prompt queue, by the deadline (`TIMEOUTS.wait` for the whole check, `timeoutMs` to change it); background work counts;
-- once it is idle, a turn or item of its main agent, of an agent a client subscribed to, or of a subagent a tool call refers to in `agent_refs` is still `running`;
-- a client's frames for an agent it subscribed to, including one whose stream ended when that agent finished, fold into other turns than REST returns; after a paged snapshot (`has_more`), the turns before that page are left out unless they started after it, as after an undo;
-- a client's latest `session` frame disagrees with REST on `activity`, `pending_interaction`, `last_turn_outcome` or `archived`; a frame without `pending_interaction`, like an `archived` frame, counts as `none`;
-- a client got a `session` frame saying nothing is pending while an `interaction` frame it was sent was still pending; that ends once the client stops receiving the session, because it unsubscribed or the last subagent it subscribed to ended, and on an `archived` or `deleted` frame.
-
-Sessions and agents REST no longer knows (HTTP 404 or a `404xx` code), such as a deleted session or a closed side agent, are skipped. `tests/scenarios` turns this on for every scenario.
-
-The fixture then calls `verifyKapSchemas(kap)`. It reads the contract the server under test publishes at `/openapi.json` and `/asyncapi.json` and checks with Ajv every JSON response of an `/api/` route the test or the invariant check requested through `kap.rest`, and every WebSocket frame a client of `kap` received. A response fails when its route, method or HTTP status is not declared or its body does not match the declared schema; a frame fails when its `type` is not a server message or it does not match that message's payload. Frames that are not JSON objects fail too. Each kind of problem is listed once, with how often it happened and the first offending value. The published schemas come from the server's zod schemas, so a check zod expresses as a refinement, such as the ISO date format, is not checked.
-
-Last, the fixture verifies the model and calls `verifyKapRestart(kap, model)`, which checks that every session still answers after a server restart. It takes the sessions the invariant check looked at that REST still knows, that are not archived and that have a turn. It sends each of them one message, restarts the server and sends each of them one more message; the fake model answers these messages with a plain reply, whatever the test scripted. The request before the restart only sets the baseline, so a session the test left right after a rewrite, such as an undo, needs no declaration. The main request after the restart must stay under the same cache key, model and protocol and extend it, so a product that rebuilds a resumed session's request differently, or sends it under a new cache key, fails every scenario that touched such a session, not only the tests that restart. Afterwards the invariant check runs again and the model is verified. The check fails when a message does not end in a completed turn with a main request, and when several sessions send their main requests to the same model over the same protocol under the same cache key or without one, because the ledger could not tell their conversations apart; give each session its own model.
-
-A test whose sessions cannot take another message, for example because it removed the provider from the configuration, calls `kap.skipRestartCheck(reason)`. A test whose product rewrites the request on purpose when a session resumes calls `kap.expectRestartBreak(reason, { at, keepsBefore })`. It takes the options of `model.expectCacheBreak()`, and the check declares the break on the model right after the restart, so it explains only a break in a request sent after the restart. Both need a reason. The check fails when breaks are declared but no session is resumed, and the model check fails when no request after the restart makes a declared break.
-
-Call `verifyKapInvariants(kap)`, `verifyKapSchemas(kap)`, `model.verify()` and `verifyKapRestart(kap, model)` yourself when you start KAP with `startKap()`. A test that calls the `kap` fixture function directly passes its test context with the model: `fixtures.kap({ ...context, model }, run)`.
+Make assertions that need `model` while the fixture is active. Teardown removes the instance from the Vitest task context so completed tests can release their request histories. Failure hooks still print the saved diagnostics.
 
 The network guard allows local TCP connections. It checks both numeric ports and port strings accepted by Node, and passes Unix socket paths and Windows named pipes through to Node. For IPv4, use a valid address in the loopback range (`127.0.0.0/8`). When guards overlap, their `allowHosts` lists combine. Uninstalling one guard removes its list.
-
-The [KAP v1 cases](../../tests/scenarios/v1-compatibility.test.ts) use `KapClient.uploadFile(name, bytes, mediaType, expiresInSec?)` and `deleteFile(id)` for multipart uploads. A case can attach a new `KapTrace` to `client.trace` before its first request. Share that trace only between clients in the same case. Call `client.closeSockets()` to drain connections, including pending opens. `writeKapReport(directory, traces)` writes JSON and an HTML timeline in a fresh subdirectory for each run. The [runner](../klient/README.md#kap-v1-regression-cases) shows how to check a dedicated local server.
-
-Failed KAP tests also print summaries of the most recent 32 WebSocket frames and 32 server log entries. Pass the server package’s `createServerLogger` to collect info-level logs in memory for that test. The scenario suite does this by default. Frames show their type, IDs and error code. Logs show their level, message and request ID. The fixture respects an explicit `serverOptions.logger` or `serverOptions.logLevel` and reports when the diagnostic log stream is unavailable.
 
 ## The fake model
 
@@ -108,8 +85,8 @@ Failed KAP tests also print summaries of the most recent 32 WebSocket frames and
 
 - `model.fetch` serves requests in process. `await model.listen()` also serves them on `127.0.0.1` with a random port; then `model.baseUrl` is `http://127.0.0.1:<port>/v1` and `model.origin` has no path.
 - The request path picks the protocol: OpenAI chat completions (`kimi` and `openai` providers), OpenAI Responses (`…/responses`, the `openai_responses` provider and Kimi's Responses protocol), Anthropic messages, or Google GenAI. `GET …/models` lists `options.models`.
-- `fakeModelConfig(model, { type })` produces the provider and model entries for `config.toml`. `startKap` adds them for you. New tests should use the default `kimi` type, because only that type sends the request metadata that routes subagent and compaction requests (see Lanes).
-- `alias` names the configured model, `providerAlias` names its provider (defaults to `alias`), and `modelName` is sent to the provider. For example, the desktop fixture registers `e2e/stub` under provider `e2e` and sends `stub` on the wire.
+- `fakeModelConfig(model, { type })` produces the provider and model entries for `config.toml`. New tests should use the default `kimi` type, because only that type sends the request metadata that routes subagent and compaction requests (see Lanes).
+- `alias` names the configured model, `providerAlias` names its provider (defaults to `alias`), and `modelName` is sent to the provider. For example, `{ alias: 'e2e/stub', providerAlias: 'e2e', modelName: 'stub' }` registers `e2e/stub` under provider `e2e` and sends `stub` on the wire.
 
 ### Scripts and steps
 
@@ -251,7 +228,7 @@ The check leaves some cases to the test: side requests, a subagent's first reque
 
 ```ts
 model.script(held('slow', say('late answer')));
-await kap.prompt(session.id, 'go');
+await session.prompt('go');
 const request = await model.hold('slow').reached();
 model.hold('slow').release();
 ```
@@ -271,7 +248,7 @@ Use `createFakeModel({ files: { upload, read } })` when exercising media recover
 - Sign-in: point the product's OAuth host at `services.origin` (`KIMI_CODE_OAUTH_HOST`) and its base URL at `services.baseUrl`. `POST …/api/oauth/device_authorization` with a `client_id` hands out the device code `testkit-device-N` and the user code `TESTKIT-N` with `interval: 1`, and names a sign-in page at `…/device?user_code=TESTKIT-N` under the same path prefix. `POST …/api/oauth/token` with the device-code grant answers `authorization_pending` until a `GET` of that page, which stands for the user approving in the browser, and then hands out a token pair once. After `services.declineNextSignIn()` the next sign-in page stands for the user declining instead, and polling answers `access_denied`. `services.approveCancelledSignIn(userCode)` stands for the user approving, in a tab still open, a pending sign-in the product has already cancelled: the sign-in counts as approved without its token being expected, and if the product polls for it afterwards the services answer `access_denied` and report a problem. `services.signIns()` lists each sign-in with its user code, page and state (`pending`, `approved`, `denied`, `signed-in`). A real browser that opens the page also asks for `/favicon.ico`; the services answer it with 404 and do not count it as a problem.
 - Tokens: the first pair is the `accessToken` option (or `testkit-access-token`) with the refresh token `testkit-refresh-token`; every later sign-in and every refresh with the `refresh_token` grant hands out a new pair with `-2`, `-3`, … appended, and only the latest pair counts: `services.accessToken` is the access token the services accept now. With the `accessToken` option that pair counts from the start, as if the user had signed in before the test, so the first sign-in or refresh in the test already hands out the `-2` pair and no pair is ever handed out twice. `services.expireAccessToken()` makes the current token fail with 401 until the product refreshes it. An older or expired token gets 401 quietly, the way a real service answers a client that has to refresh; a token or refresh token the services never handed out also fails `verify()`. Without the `accessToken` option nothing checks tokens until the first sign-in.
 - Account: `GET …/models` lists one model, `services.modelName` (`kimi-testkit`) shown as `services.modelDisplayName` (`Kimi testkit`), `GET …/me` a member account named `services.nickname` (`Testkit User`), `GET …/workspaces` one personal workspace and `GET …/usages` no quotas; these check the bearer token like every other endpoint. Model calls under the base URL (`…/chat/completions` and the other paths the fake model serves) that carry the current token go to the `model` option's `serve()`, so the fake model records, scripts and holds them as usual; without the `model` option a model call fails `verify()`.
-- Session titles: `services.title('A title', serviceError(503, 'unavailable'))` queues replies for `POST …/tools` `chat_title` calls, in order. A signed-in product asks after a turn: the CLI after each finished turn until a title arrives, Desktop and Web once after the first turn of a session, `kimi acp` never. Script a reply for each request the product will make, or turn `auto_session_title` off in its config.
+- Session titles: `services.title('A title', serviceError(503, 'unavailable'))` queues replies for `POST …/tools` `chat_title` calls, in order. A signed-in product asks after a turn: the CLI after each finished turn until a title arrives. Script a reply for each request the product will make, or turn `auto_session_title` off in its config.
 - Feedback: `POST …/feedback` returns ids from 1, `…/feedback/update` and `…/feedback/upload_url` answer 409 for an id the services did not hand out, and the upload URL points at `services.origin`. Storage rejects an `Authorization` header or a method other than the signed one (`services.uploadMethod('POST')` changes it). `services.feedback()` lists each submission with its updates, uploads, stored bytes and completion.
 - Client and resource configs: `services.clientConfig('survey_popup', config)` and `services.resourceConfig(name, config)` answer `POST …/client_configs` and `POST …/resource_configs` for the `name` in the request body with `{ name, config }`, on every request until a later call replaces the reply. `serviceError(500)` in place of the config answers with that status. A name with no reply gets 404, the same answer `kimiServiceStubs()` gives the CLI. The `configs: { client, resource }` option gives configs that answer from the start, survive `reset()` and may go unasked; a scripted reply for the same name wins. `OFFICIAL_CONFIGS` holds what the official services handed out to a signed-out client on 2026-12-30, such as when the product asks before it switches the model or the thinking effort. Give a managed model `reasoning.effort` (`{ valid, default }`) to offer its efforts.
 - Plugin marketplace: `services.pluginMarketplace(catalog)` answers `GET …/plugins/marketplace` with that catalog on every request; the latest call wins, and `serviceError(503)` in its place answers with that status. With nothing scripted the catalog answers 404, so a product that loads it in the background stays offline. `services.pluginArchive('demo-1.0.0.zip', zipArchive({ 'kimi.plugin.json': manifest }))` hosts a plugin archive and returns its `url`, `sha256` and `size` to put in a catalog entry. `{ requireToken: true }` answers 401 to a download without an `Authorization` header. `zipArchive` comes from `@moonshot-ai/testkit/fixtures`.
@@ -280,7 +257,7 @@ Use `createFakeModel({ files: { upload, read } })` when exercising media recover
 - `services.requests(endpoint?)` lists every request with its path, headers, `authorization`, the `accessToken` it carried (the bearer token, or the `x-api-key` header of a request without `authorization`) and parsed JSON. Once tokens count, a wrong bearer token gets 401, as described under Tokens. Client and resource configs also answer a request with no token, which the product sends before sign-in and for some configs after it.
 - `await services.reset()` releases held requests and waits until each one is answered as the earlier test scripted it. Then it forgets every scripted reply, hosted archive, hold, recorded request and feedback submission, so the next test starts from a blank service at the same address. It also forgets sign-ins and goes back to the token it started with. Feedback, upload and device codes and token pairs keep counting, so a late request from before the reset cannot reach a newer record. `useKimiServices()` calls `verify()` and then `reset()` after every test.
 
-`services.verify()` fails on an unexpected request, a device authorization without a `client_id`, a token request for an unknown or already used device code or with another grant, a sign-in page opened for an unknown user code, an approved sign-in whose token the product never collected, a token or refresh token the services never handed out, a model call without the `model` option, a title request with no scripted reply, a scripted title nobody asked for, a config request without a name, a scripted config nobody asked for (including one replaced before anyone asked for it), a scripted marketplace catalog nobody asked for, a published archive nobody downloaded, a request for an archive the test did not publish, a hold never reached or never released, an upload completed before its bytes reached storage, with the wrong etag or for an unknown upload, and a storage request that carried a token or used the wrong method. `packages/account/test/kimi-services-contract.test.ts` drives the real device sign-in, account and managed clients against these services, `packages/product/test/kimi-services-contract.test.ts` drives the real `ClientConfigClient` through both transports, and `packages/agent-core-v2/test/features/plugin/app/fake-marketplace-contract.test.ts` reads the catalog with the real marketplace client and installs an archive with the real plugin manager.
+`services.verify()` fails on an unexpected request, a device authorization without a `client_id`, a token request for an unknown or already used device code or with another grant, a sign-in page opened for an unknown user code, an approved sign-in whose token the product never collected, a token or refresh token the services never handed out, a model call without the `model` option, a title request with no scripted reply, a scripted title nobody asked for, a config request without a name, a scripted config nobody asked for (including one replaced before anyone asked for it), a scripted marketplace catalog nobody asked for, a published archive nobody downloaded, a request for an archive the test did not publish, a hold never reached or never released, an upload completed before its bytes reached storage, with the wrong etag or for an unknown upload, and a storage request that carried a token or used the wrong method. `packages/product/test/kimi-services-contract.test.ts` drives the real device sign-in, account and managed clients against these services, `packages/product/test/kimi-services-contract.test.ts` drives the real `ClientConfigClient` through both transports, and `packages/agent-core-v2/test/features/plugin/app/fake-marketplace-contract.test.ts` reads the catalog with the real marketplace client and installs an archive with the real plugin manager.
 
 ### Account scenarios
 
@@ -310,27 +287,6 @@ Use `failNextStorage(serviceError(503, 'busy'))` to fail a signed upload once af
 - `createWebbridge({ statusSequence, binary })` serves local daemon status and the Webbridge binary. Use `createAssetDownload(bytes, advertisedBytes)` for an installer or a direct archive. Both expose `fetch` and the requested `downloads`.
 - `startHttpFixture(listener)` from `@moonshot-ai/testkit/fixtures` exposes `origin` and `close()` for protocol clients that need custom socket behavior, such as a deliberately truncated HTTP body. Keep malformed samples and expected bytes independent of the implementation being tested.
 
-## Desktop browser downloads
-
-Pass `{ directory, receipt }` to `systemBrowserEnv(log, { directory, receipt })` when launching Electron with `ELECTRON_BROWSER_PRELOAD`. Use the temporary Downloads directory and a fresh receipt path for each launch. The preload sets Electron's download path and writes the effective path to that file. The Desktop driver checks it before the first action. On macOS, setting `HOME` alone does not redirect Electron downloads.
-
-The loopback site from `startBrowserSite()` serves two attachments on `/reports`. The receipt has fixed contents. The archive has no declared length. It sends at most 101 MiB with backpressure and waits for the browser to disconnect.
-
-Use `await site.waitForArchiveInterruption()` for the single archive download. The site must receive the request within 5 seconds. The last chunk is the first to cross 100 MiB. The client has 5 seconds to disconnect from that write or the start of the wait, whichever comes later. The entire wait is capped at 10 seconds. A second request or site shutdown fails the wait.
-
-An interruption that already happened is available immediately. The returned count measures bytes submitted by the server. Check it against the limit, then verify the browser's reason and the files on disk. `site.interruptedArchiveBytes` stays undefined while the response is open.
-
-## The fake Remote Control relay
-
-`await startRemoteControlRelay({ refreshToken })` serves the Remote Control relay on `127.0.0.1`. Point the product at `relay.origin` (or a path prefix under it) through `KIMI_CODE_REMOTE_CONTROL_RELAY_URL` or the client's `relayOrigin`. Paths are matched by their end, like the Kimi services. With `refreshToken` set, a WebSocket or session exchange with another token is refused and fails `verify()`.
-
-- Registration: a WebSocket to `…/v1/remote/create` sending `{ type: 'register' }` gets `register_ack`. `relay.register(registrationRejected('DEVICE_LIMIT_REACHED', 'too many devices'))` queues a `register_nak` for the next registration instead. `relay.holdNextRegistration()` holds the next registration until `release()`; when the client closes the socket while held, the hold is dropped without an answer, and `hold.settled()` resolves with `'abandoned'`. `relay.registrations()` lists each registration with its device id, payload, bearer token and reply.
-- HTTP tunnel: `…/v1/remote/http?device_id=…` opens only for a device whose registration was acknowledged on a connection that is still open. `relay.tunnels()` lists the device of each tunnel, `await relay.forward('GET /api/v1/healthz HTTP/1.1\r\n…')` sends one raw request down the newest tunnel and returns the raw response, and `relay.disconnect('user_requested')` sends `disconnect` on the newest registered connection.
-- Devices: `POST …/auth/exchange` sets a `rc_session=session-N` cookie (`relay.exchange(serviceError(401, 'expired'))` queues a failure). `GET …/v1/remote/devices` returns the list from `relay.devices([device], { maxDevices })`, and `PATCH`, `DELETE` and `POST …/deactivate` on `…/v1/remote/devices/:id` answer 204. Without a session cookie these answer 401, as the real relay does, so the client exchanges again.
-- `relay.requests(endpoint?)` lists every HTTP request with its endpoint, path, cookie, device id and parsed JSON.
-
-`relay.verify()` fails on an unexpected HTTP request or WebSocket path, a wrong token, a tunnel without a registration, a registration without `device_id` and `client_version`, a rename without an alias, scripted exchange or registration replies nobody used, and a hold never reached or reached and never released. `packages/remote-control/test/fake-relay-contract.test.ts` drives the real tunnel and device clients against it; that package's own `remote-control.test.ts` keeps hand-written relays for the frames and failures this fake does not model.
-
 ## The fake HTTP proxy
 
 `await startHttpProxy()` serves an HTTP proxy on `127.0.0.1`. Point the product at `proxy.url` through `HTTP_PROXY` or `HTTPS_PROXY`. The proxy tunnels each `CONNECT host:port` to `127.0.0.1:port`, so the client can ask for any host name, such as `api.example.test`, while the traffic reaches a local server listening on that port.
@@ -349,29 +305,7 @@ An interruption that already happened is available immediately. The returned cou
 - With `apiKey` set, a request whose bearer token differs gets 401.
 - `catalog.requests()` lists each request with its path, headers and `authorization`.
 
-`catalog.verify()` fails on a request that is not a `GET`, a request with the wrong key, a request when no catalog was scripted, and a scripted catalog nobody asked for. A test that needs the fetch itself to fail, as if the catalog were unreachable, still hands the product a `fetchImpl` that throws. `packages/account/test/fake-model-catalog-contract.test.ts` drives the real custom registry client against it.
-
-## The KAP harness
-
-`startKap({ startServer, model, provider, config, mcpServers, env, serverOptions, home, token })` writes `config.toml` into a temporary home with the fake model as the default model and model-catalog refresh turned off, writes `mcpServers` (from `fakeMcpServer`) into `mcp.json`, points `HOME` at that home, and starts the server on `127.0.0.1` with a random port, silent logs and no instance registry.
-
-| Method | What it does |
-|---|---|
-| `createSession`, `session`, `prompt`, `steer`, `prompts`, `cancel`, `undo`, `fork`, `compact` | the REST calls of the same names |
-| `turns(sessionId, agentId?)` | every persisted turn, across pages |
-| `interactions`, `answer`, `waitForInteraction` | pending approvals and questions |
-| `wait(sessionId, ms)` | returns one long-poll result, including pending interactions and whether the poll timed out |
-| `waitIdle(sessionId, { onInteraction })` | waits for the active prompt and queue to clear. A pending interaction requires an answer or an `onInteraction` handler |
-| `connect()` | a `KapSocket` that answers server pings, with `subscribe`, `command`, `waitFor`, `conversation` and `turns` |
-| `restart()` | restarts the server on the same home and token |
-| `rest` | a `KapRest` client for routes without a helper |
-| `server` | the running server returned by `startServer`, including `core` and `app` for white-box tests that need its internals |
-
-`socket.subscribe(sessionId, { agentIds })` waits for each agent's initial snapshot. Repeating a subscription reuses snapshots on that connection. A `turns.failed` snapshot raises a `KapCommandError` carrying the server’s code, message, session and agent. Set `waitForSnapshot: false` to wait for the command acknowledgement alone.
-
-`socket.turns(sessionId)` rebuilds turns from the live frames. After `turn.ended` has arrived it equals `kap.turns(sessionId)`, which is how a test checks that streaming and persistence agree.
-
-`runTurns(kap, model, { sessionId, from, to, turn? })` runs numbered turns one after another on a session of `startKap` or `KapProcess` and returns, for each turn, how long the first model request took to arrive, how long the turn took to go idle, and how many main requests it made. By default each turn reads `LONG_SESSION_NOTES`, which `longSessionNotes()` writes, and answers with the next turn's number; see [building a long session](docs/kap-scenarios.md#构造长会话).
+`catalog.verify()` fails on a request that is not a `GET`, a request with the wrong key, a request when no catalog was scripted, and a scripted catalog nobody asked for. A test that needs the fetch itself to fail, as if the catalog were unreachable, still hands the product a `fetchImpl` that throws. `packages/agent-core-v2/test/features/providerCatalog/config/fake-model-catalog-contract.test.ts` drives the real custom registry client against it.
 
 ## Engine behaviors worth knowing
 
@@ -384,5 +318,4 @@ An interruption that already happened is available immediately. The returned cou
 ## Known limitations
 
 - Request indexes and the default tool-call ids follow arrival order. When subagents run concurrently, find their requests by lane and content (`waitForRequest(predicate)`) and take ids from `model.callId(request.index, k)`, or give the calls fixed ids with `call(name, args, { id })`.
-- `startKap` points `process.env.HOME` at the test home while the server runs, because user-level skills are read from the OS home. Do not run KAP tests concurrently in one worker.
-- Not built yet: general model recording/replay and an ACP driver in this package. The terminal session driver lives in the CLI tests and starts the CLI through `TestProcess`. See the [testing guide](../../tests/AGENTS.md).
+- Not built yet: general model recording/replay. The terminal session driver lives in the CLI tests and starts the CLI through `TestProcess`. See the [testing guide](../../tests/AGENTS.md).

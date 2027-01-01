@@ -14,7 +14,7 @@ const MARKUP = ['# Release', '**', '*fully', '|---', '| editor'];
 
 scenario(
   'shows a formatted reply instead of its Markdown source',
-  { except: { acp: 'The agent sends Markdown to the editor as written; the editor renders it.' } },
+  {},
   async ({ product, model }) => {
     model.script(say(REPLY));
     await product.send('Summarise the release.');

@@ -23,26 +23,26 @@ const cli = resultsOf({
     { title: 'installed package passes the bundle smoke', passed: true, note: '' },
   ],
 });
-const desktop = resultsOf({
-  project: 'desktop-packaged',
+const native = resultsOf({
+  project: 'native-binary',
   platform: 'linux',
-  artifact: { kind: 'desktop', file: null, version: null, sha: null },
-  errors: ['none of the 40 newest releases is a Desktop canary'],
+  artifact: { kind: 'native', file: null, version: null, sha: null },
+  errors: ['no binary was built'],
   checks: [],
 });
 
 await test('smokeMetrics reports checks ran, failed, the pass rate and errors for each expected artifact, and a missing one as an error', () => {
-  const metrics = smokeMetrics([desktop, cli], ['cli', 'vscode', 'desktop']);
+  const metrics = smokeMetrics([native, cli], ['cli', 'sdk', 'native']);
   const cliLabels = { artifact: 'cli', version: '2.9.1' };
   assert.deepEqual(metrics, [
     { name: 'artifacts.checks.ran', value: 4, unit: 'checks', kind: 'count', baseline: null, labels: cliLabels },
     { name: 'artifacts.checks.failed', value: 1, unit: 'checks', kind: 'count', baseline: null, labels: cliLabels },
     { name: 'artifacts.checks.pass_rate', value: 0.75, unit: 'ratio', kind: 'ratio', baseline: null, labels: cliLabels },
     { name: 'artifacts.errors', value: 0, unit: 'errors', kind: 'count', baseline: null, labels: cliLabels },
-    { name: 'artifacts.errors', value: 1, unit: 'errors', kind: 'count', baseline: null, labels: { artifact: 'vscode', reason: 'no results file' } },
-    { name: 'artifacts.checks.ran', value: 0, unit: 'checks', kind: 'count', baseline: null, labels: { artifact: 'desktop' } },
-    { name: 'artifacts.checks.failed', value: 0, unit: 'checks', kind: 'count', baseline: null, labels: { artifact: 'desktop' } },
-    { name: 'artifacts.errors', value: 1, unit: 'errors', kind: 'count', baseline: null, labels: { artifact: 'desktop' } },
+    { name: 'artifacts.errors', value: 1, unit: 'errors', kind: 'count', baseline: null, labels: { artifact: 'sdk', reason: 'no results file' } },
+    { name: 'artifacts.checks.ran', value: 0, unit: 'checks', kind: 'count', baseline: null, labels: { artifact: 'native' } },
+    { name: 'artifacts.checks.failed', value: 0, unit: 'checks', kind: 'count', baseline: null, labels: { artifact: 'native' } },
+    { name: 'artifacts.errors', value: 1, unit: 'errors', kind: 'count', baseline: null, labels: { artifact: 'native' } },
   ]);
   for (const entry of metrics) {
     assert.match(entry.name, METRIC_NAME);

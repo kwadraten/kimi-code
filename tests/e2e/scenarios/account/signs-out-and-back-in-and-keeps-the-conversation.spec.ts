@@ -6,9 +6,6 @@ scenario(
   'goes on with the same conversation after the user signs out and back in, on the new sign-in',
   {
     kimiAccount: 'only',
-    except: {
-      acp: 'Product gap: after logout and a sign-in from the terminal, kimi acp keeps answering the session the editor already had with "Model … is not configured in config.toml"; only a new session picks up the account again.',
-    },
   },
   async ({ product, model, kimi }) => {
     model.script(say('Noted: lantern.'), say('You asked me to remember lantern.'));

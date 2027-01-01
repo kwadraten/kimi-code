@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'recalls the prompt that started the conversation with the up key',
-  { except: { acp: 'An editor writes prompts in its own input and keeps its own prompt history.' } },
+  {},
   async ({ product, model }) => {
     const opener = 'Start with this question.';
     model.script(say('Here is the answer.'));

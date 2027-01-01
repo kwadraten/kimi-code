@@ -41,9 +41,6 @@ export * from '#/environment/environment';
 export * from '#/app/environment/environment';
 export * from '#/app/environment/environmentService';
 export * from '#/environment/environmentRegistry';
-export * from '#/environment/environmentProvider';
-export * from '#/remote/declaration/remoteEnvironmentDeclaration';
-import '#/remote/declaration/configSection';
 export * from '#/program/program';
 export * from '#/project/projectInstance/projectInstance';
 export * from '#/project/projectInstance/projectInstanceManager';
@@ -53,8 +50,6 @@ export * from '#/agent/environmentBinding/environmentBindingService';
 export * from '#/agent/environmentBinding/agentEnvironment';
 export * from '#/app/sessionManager/sessionManager';
 export * from '#/app/sessionManager/sessionManagerService';
-export * from '#/app/environmentDeclaration/environmentDeclaration';
-export * from '#/app/environmentDeclaration/environmentDeclarationService';
 
 export * from '#/_base/log/log';
 export * from '#/_base/log/logConfig';
@@ -149,7 +144,6 @@ export type { LlmSampling as SamplingOptions } from '@moonshot-ai/core/llm/reque
 export type { LLMRequestTrace } from '#/agent/loop/requestObservation';
 export type { KimiThinkingConfig } from '@moonshot-ai/core/llm/builtin/provider/kimi/protocol';
 
-export * from '#/app/sessionIndex/flag';
 export * from '#/app/sessionIndex/sessionIndex';
 export * from '#/app/sessionIndex/sessionIndexService';
 export * from '#/app/sessionIndex/sessionIndexMirrorService';
@@ -483,7 +477,6 @@ export * from '#/project/sessionLifecycle/sessionLifecycle';
 export * from '#/project/sessionLifecycle/sessionLifecycleEvents';
 export * from '#/project/sessionLifecycle/sessionLifecycleService';
 export * from '#/project/sessionLifecycle/coldSessionArchive';
-export * from '#/project/sessionLifecycle/importSessions';
 export * from '#/project/sessionLifecycle/sessionMetadataPatch';
 export * from '#/project/sessionLifecycle/internal/addressing';
 import '#/features/sessionExport/errors';

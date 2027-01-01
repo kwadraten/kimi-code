@@ -62,10 +62,10 @@ import {
   IMcpOAuthService,
   ISessionIndex,
   ISessionManager,
+  setSessionArchived,
   ISessionMcpHandle,
   ISessionLockService,
   IProjectInstanceManager,
-  IEnvironmentService,
   IProjectService,
   MAIN_AGENT_ID,
   OsProcessErrors,
@@ -80,12 +80,9 @@ import { AGENT_WIRE_RECORD_KEY } from '@moonshot-ai/agent-core-v2/wire/record';
 import { CapabilityService } from '@moonshot-ai/agent-core-v2/app/capability/capabilityService';
 import { ISessionAgentProfileCatalog } from '@moonshot-ai/agent-core-v2/session/sessionAgentProfileCatalog/sessionAgentProfileCatalog';
 import { attachmentFileSource } from '@moonshot-ai/agent-core-v2/agent/tools/fileReadSource';
-import { HostFileSystem } from '@moonshot-ai/agent-core-v2/os/backends/node-local/hostFsService';
 import { encodeWorkDirKey } from '@moonshot-ai/agent-core-v2/_base/utils/workdir-slug';
 import { IProjectPersistence } from '@moonshot-ai/agent-core-v2/app/project/projectPersistence';
 import { HostProcessService } from '@moonshot-ai/agent-core-v2/os/backends/node-local/hostProcessService';
-import { FakeEnvironment } from '@moonshot-ai/agent-core-v2/environment/fakeEnvironment';
-import { RemoteEnvironmentProviderFactory } from '@moonshot-ai/agent-core-v2/remote';
 
 import { McpOAuthService as McpOAuthServiceV2 } from '@moonshot-ai/agent-core-v2/mcpCore/oauth/service';
 import { TowerStore } from '@moonshot-ai/agent-core-v2/features/tower/protocol/store';
@@ -171,26 +168,10 @@ async function findSessionDir(homeDir: string, sessionId: string): Promise<strin
   throw new Error(`no persisted directory found for session ${sessionId}`);
 }
 
-async function attachFakeBoxEnvironment(client: SDKRpcClientV2, hostInfo: { homeDir?: string } = {}) {
-  const attached = await (client as unknown as {
-    remoteEnvironmentProvider: Promise<{ dispose(): void | Promise<void> } | undefined>;
-  }).remoteEnvironmentProvider;
-  await attached?.dispose();
-  return client.engineAccessor.get(IEnvironmentService).addProvider({
-    id: 'fake-box-provider',
-    attach: async (host) => {
-      const fake = new FakeEnvironment(
-        { environmentId: 'fake-box', generation: 'fake-generation' },
-        { capabilities: ['fs', 'process'], host: hostInfo, pathClass: process.platform === 'win32' ? 'win32' : 'posix' },
-      );
-      const environment = Object.assign(fake, {
-        fs: new HostFileSystem(),
-        process: new HostProcessService(),
-      });
-      const registration = host.registerEnvironment(environment);
-      return { dispose: () => registration.remove() };
-    },
-  });
+async function bindSavedSessionToAnotherMachine(homeDir: string, sessionId: string): Promise<void> {
+  const file = join(await findSessionDir(homeDir, sessionId), 'state.json');
+  const meta = JSON.parse(await readFile(file, 'utf-8')) as Record<string, unknown>;
+  await writeFile(file, JSON.stringify({ ...meta, environmentId: 'my-box', environmentCwd: '/srv/app' }), 'utf-8');
 }
 
 describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
@@ -448,7 +429,7 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
     tempDirs.push(homeDir, workDir);
     const agentFile = join(homeDir, 'reviewer.md');
     await writeFile(agentFile, '---\nname: print-reviewer\ndescription: Reviews code.\n---\n\nReview the project.\n');
-    await writeFile(join(homeDir, 'config.toml'), (runtimeConfigToml('/remote/work') + '\n[prompt_prediction]\nenabled = false\n'));
+    await writeFile(join(homeDir, 'config.toml'), (runtimeConfigToml() + '\n[prompt_prediction]\nenabled = false\n'));
     const client = new SDKRpcClientV2({
       homeDir,
       identity: TEST_IDENTITY,
@@ -468,10 +449,9 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
     }
   });
 
-  it('resolves relative agent files, skill dirs and extra dirs from the directory each local or remote session starts in', async () => {
+  it('resolves relative agent files, skill dirs and extra dirs from the directory each session starts in', async () => {
     const homeDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-'));
-    const remoteDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-remote-'));
-    tempDirs.push(homeDir, remoteDir);
+    tempDirs.push(homeDir);
     const { main, worktree } = await gitWorktreeLayout();
     const subdir = join(worktree, 'src');
     const agentFile = (name: string) => `---\nname: ${name}\ndescription: ${name}\n---\n\nYou are ${name}.\n`;
@@ -485,7 +465,7 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
     await mkdir(subdir);
     await writeFile(join(subdir, 'reviewer.md'), agentFile('subdir-reviewer'));
     await writeFile(
-      join(homeDir, 'config.toml'), (`extra_skill_dirs = ["team-skills"]\nextra_agent_dirs = ["team-agents"]\n${runtimeConfigToml('/remote/work')}` + '\n[prompt_prediction]\nenabled = false\n'),
+      join(homeDir, 'config.toml'), (`extra_skill_dirs = ["team-skills"]\nextra_agent_dirs = ["team-agents"]\n${runtimeConfigToml()}` + '\n[prompt_prediction]\nenabled = false\n'),
     );
     const client = new SDKRpcClientV2({
       homeDir,
@@ -493,7 +473,6 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
       skillDirs: ['./cli-skills'],
       agentFiles: ['./reviewer.md'],
     });
-    const provider = await attachFakeBoxEnvironment(client);
     const configured = (skills: readonly { readonly name: string }[]) =>
       skills.map((skill) => skill.name).filter((name) => /^(main|fix)-/.test(name)).toSorted();
     try {
@@ -502,24 +481,20 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
         [worktree, 'fix-reviewer', 'fix'],
         [subdir, 'subdir-reviewer', 'fix'],
       ] as const) {
-        for (const environment of [{}, { environmentId: 'fake-box', environmentCwd: remoteDir }]) {
-          const session = await client.engineAccessor.get(ISessionManager).create({
-            workDir,
-            ...environment,
-            mainAgentBinding: { profile: reviewer },
-          });
-          const agents = session.accessor.get(ISessionAgentProfileCatalog).list()
-            .map((profile) => profile.name)
-            .filter((name) => /-(team|reviewer)$/.test(name))
-            .toSorted();
+        const session = await client.engineAccessor.get(ISessionManager).create({
+          workDir,
+          mainAgentBinding: { profile: reviewer },
+        });
+        const agents = session.accessor.get(ISessionAgentProfileCatalog).list()
+          .map((profile) => profile.name)
+          .filter((name) => /-(team|reviewer)$/.test(name))
+          .toSorted();
 
-          expect(agents).toEqual([`${tag}-team`, reviewer].toSorted());
-          expect(configured(await client.listSkills({ sessionId: session.id }))).toEqual([`${tag}-explicit`, `${tag}-extra`]);
-        }
+        expect(agents).toEqual([`${tag}-team`, reviewer].toSorted());
+        expect(configured(await client.listSkills({ sessionId: session.id }))).toEqual([`${tag}-explicit`, `${tag}-extra`]);
         expect(configured(await client.listWorkspaceSkills(workDir))).toEqual([`${tag}-explicit`, `${tag}-extra`]);
       }
     } finally {
-      await provider.dispose();
       await client.close();
     }
   });
@@ -578,7 +553,7 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
     }
   });
 
-  function runtimeConfigToml(defaultCwd: string): string {
+  function runtimeConfigToml(): string {
     return [
       'default_model = "stub"',
       '',
@@ -592,19 +567,14 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
       'model = "stub"',
       'max_context_size = 1000',
       '',
-      '[environments.fake-box]',
-      'type = "ssh"',
-      'host = "fake-box"',
-      `defaultCwd = ${JSON.stringify(defaultCwd)}`,
-      '',
     ].join('\n');
   }
 
-  async function makeEnvironmentHarness(options: { readonly defaultCwd?: string } = {}): Promise<{ harness: KimiHarness; client: SDKRpcClientV2; homeDir: string }> {
+  async function makeConfiguredHarness(): Promise<{ harness: KimiHarness; client: SDKRpcClientV2; homeDir: string }> {
     vi.stubEnv('KIMI_CODE_EXPERIMENTAL_FLAG', 'false');
     const homeDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-'));
     tempDirs.push(homeDir);
-    await writeFile(join(homeDir, 'config.toml'), (runtimeConfigToml(options.defaultCwd ?? '/remote/work') + '\n[prompt_prediction]\nenabled = false\n'), 'utf-8');
+    await writeFile(join(homeDir, 'config.toml'), (runtimeConfigToml() + '\n[prompt_prediction]\nenabled = false\n'), 'utf-8');
     const client = new SDKRpcClientV2({ homeDir, identity: TEST_IDENTITY });
     const harness = new KimiHarness(client, {
       identity: client.identity,
@@ -620,13 +590,8 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
 
   it.each([
     {
-      name: 'a valid default next to an invalid entry',
-      config: '[environments]\ndefault = "good"\n\n[environments.good]\ntype = "ssh"\nhost = "example.com"\ndefault_cwd = "/remote/work"\n\n[environments.bad]\ntype = "ssh"\n',
-      readFailure: false,
-    },
-    {
-      name: 'an invalid default reference',
-      config: '[environments]\ndefault = "missing"\n',
+      name: 'a remote environment an earlier version made the default',
+      config: '[environments]\ndefault = "my-box"\n\n[environments.my-box]\ntype = "ssh"\nhost = "example.com"\ndefault_cwd = "/srv/app"\n',
       readFailure: false,
     },
     {
@@ -653,6 +618,7 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
     try {
       const implicit = await harness.createSession({ workDir });
       expect(implicit.id).not.toBe('');
+      expect(await implicit.getEnvironment()).toEqual({ environmentId: 'local' });
       await implicit.close();
       const resumed = await harness.resumeSession({ id: implicit.id });
       expect(resumed.id).toBe(implicit.id);
@@ -669,243 +635,79 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
 
   it('resolves creation defaults without creating a session', async () => {
     const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-default-work-'));
-    const remoteDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-default-target-'));
-    tempDirs.push(workDir, remoteDir);
-    const { harness, client } = await makeEnvironmentHarness({ defaultCwd: remoteDir });
-    const provider = await attachFakeBoxEnvironment(client);
+    tempDirs.push(workDir);
+    const { harness, client } = await makeConfiguredHarness();
     try {
-      await client.engineAccessor.get(IConfigService).set('environments', { default: 'fake-box' });
-      expect(await harness.resolveSessionEnvironment({ workDir })).toEqual({ environmentId: 'fake-box', cwd: remoteDir });
+      expect(await harness.resolveSessionEnvironment({ workDir })).toEqual({ environmentId: 'local', cwd: undefined });
       expect(await harness.resolveSessionEnvironment({ workDir, environmentId: 'local' })).toEqual({ environmentId: 'local', cwd: undefined });
       expect(await harness.resolveSessionEnvironment({
         workDir,
         environmentId: 'local',
         environmentCwd: workDir,
       })).toEqual({ environmentId: 'local', cwd: slashPathOf(workDir) });
+      await expect(harness.resolveSessionEnvironment({ workDir, environmentId: 'my-box' })).rejects.toMatchObject({
+        code: 'environment.not_found',
+      });
       expect(client.engineAccessor.get(ISessionManager).list()).toHaveLength(0);
     } finally {
-      await provider.dispose(); await harness.close();
+      await harness.close();
     }
   });
 
-  it('resolves relative additional directories against the same remote cwd on cold resume', async () => {
+  it('resolves relative additional directories against the same pinned directory on cold resume', async () => {
     const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-resume-local-'));
     const target = await mkdtemp(join(tmpdir(), 'kimi-sdk-resume-target-'));
-    const remoteDir = join(target, 'project');
+    const pinnedDir = join(target, 'project');
     const sharedDir = join(target, 'shared');
     tempDirs.push(workDir, target);
-    await mkdir(remoteDir); await mkdir(sharedDir);
-    const { harness, client } = await makeEnvironmentHarness({ defaultCwd: remoteDir });
-    const provider = await attachFakeBoxEnvironment(client);
+    await mkdir(pinnedDir); await mkdir(sharedDir);
+    const { harness, client } = await makeConfiguredHarness();
     try {
-      const session = await harness.createSession({ workDir, environmentId: 'fake-box', additionalDirs: ['../shared'] });
+      const session = await harness.createSession({ workDir, environmentId: 'local', environmentCwd: pinnedDir, additionalDirs: ['../shared'] });
       await session.close();
       const restored = await harness.resumeSession({ id: session.id, additionalDirs: ['../shared'] });
-      expect(restored.summary?.workDir).toBe(slashPathOf(workDir));
+      expect(restored.summary?.workDir).toBe(slashPathOf(pinnedDir));
       expect(restored.summary?.additionalDirs).toContain(slashPathOf(sharedDir));
-      expect(await restored.getEnvironment()).toMatchObject({ environmentId: 'fake-box', cwd: remoteDir });
-      expect(getLiveSessionById(client.engineAccessor, session.id)!.accessor.get(ISessionContext).cwd).toBe(slashPathOf(workDir));
+      expect(await restored.getEnvironment()).toMatchObject({ environmentId: 'local', cwd: slashPathOf(pinnedDir) });
+      expect(getLiveSessionById(client.engineAccessor, session.id)!.accessor.get(ISessionContext).cwd).toBe(slashPathOf(pinnedDir));
     } finally {
-      await provider.dispose(); await harness.close();
+      await harness.close();
     }
   });
 
-  it('keeps remote AGENTS.md context reminders on the session workdir across reloads', async () => {
-    const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-agents-local-'));
-    const remoteDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-agents-remote-'));
-    const remoteHome = await mkdtemp(join(tmpdir(), 'kimi-sdk-agents-home-'));
-    tempDirs.push(workDir, remoteDir, remoteHome);
-    const remoteAgentsMd = join(remoteDir, 'AGENTS.md');
-    const remotePersonalAgentsMd = join(remoteHome, '.agents', 'AGENTS.md');
-    await writeFile(join(workDir, 'AGENTS.md'), 'local project');
-    await writeFile(remoteAgentsMd, 'remote v1');
-    await mkdir(join(remoteHome, '.agents'));
-    await writeFile(remotePersonalAgentsMd, 'remote personal');
-    const { harness, client, homeDir } = await makeEnvironmentHarness({ defaultCwd: remoteDir });
-    await writeFile(join(homeDir, 'AGENTS.md'), 'local personal');
-    const provider = await attachFakeBoxEnvironment(client, { homeDir: remoteHome });
+  it('refuses to open or fork a session from another machine here and still lists, exports, archives and deletes it', async () => {
+    const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-elsewhere-work-'));
+    const outDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-elsewhere-out-'));
+    tempDirs.push(workDir, outDir);
+    const { harness, client, homeDir } = await makeConfiguredHarness();
+    const spawn = vi.spyOn(HostProcessService.prototype, 'spawn');
     try {
-      const session = await harness.createSession({ workDir, environmentId: 'fake-box' });
-      const main = () => getLiveSessionById(client.engineAccessor, session.id)!.accessor
-        .get(IAgentLifecycleService)
-        .handleOf(MAIN_AGENT_ID)!;
-      const contextMessages = () => main().accessor.get(IAgentLoopService).history()
-        .filter((message) => message.origin?.kind === 'injection' && message.origin.variant === 'agents_md_context')
-        .map((message) => message.content.map((part) => (part.type === 'text' ? part.text : '')).join(''));
-      const prompt = main().accessor.get(IAgentLoopService).getSystemPrompt();
-      expect(prompt).not.toContain('remote v1');
-      expect(prompt).not.toContain('local personal');
-      expect(prompt).not.toContain('local project');
-      expect(prompt).not.toContain('remote personal');
-
-      await runLoopStepHooks(main().accessor.get(IAgentLoopService));
-      const initialContext = contextMessages();
-      expect(initialContext).toHaveLength(1);
-      expect(initialContext[0]).toContain('remote v1');
-      expect(initialContext[0]).not.toContain('local project');
-
-      await harness.reloadSession({ id: session.id });
-      expect(
-        main().accessor.get(IAgentLoopService).history()
-          .filter((m) => m.origin?.kind === 'injection' && m.origin.variant === 'agents_md_change'),
-      ).toHaveLength(0);
-
-      await writeFile(remoteAgentsMd, 'remote v2');
-      await harness.reloadSession({ id: session.id });
-      await runLoopStepHooks(main().accessor.get(IAgentLoopService));
-      const updated = contextMessages().at(-1)!;
-      expect(updated).toContain('AGENTS.md file(s) may have changed. Read them for the latest instructions:');
-      expect(updated).toContain(`- ${slashPathOf(remoteAgentsMd)}`);
-      expect(updated).not.toContain('remote v2');
-      expect(updated).not.toContain('remote v1');
-      expect(updated).not.toContain(slashPathOf(join(workDir, 'AGENTS.md')));
-
-      const countAfterUpdate = contextMessages().length;
-      await runLoopStepHooks(main().accessor.get(IAgentLoopService));
-      expect(contextMessages()).toHaveLength(countAfterUpdate);
-      expect(
-        main().accessor.get(IAgentLoopService).history()
-          .filter((m) => m.origin?.kind === 'injection' && m.origin.variant === 'agents_md_change'),
-      ).toHaveLength(0);
-    } finally {
-      await provider.dispose(); await harness.close();
-    }
-  });
-
-  it('discloses and loads the project MCP servers of the worktree a remote session is launched in', async () => {
-    const remoteDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-mcp-remote-'));
-    tempDirs.push(remoteDir);
-    const { main, worktree } = await gitWorktreeLayout();
-    const servers = (name: string) => JSON.stringify({ mcpServers: { [name]: { command: 'never-runs' } } });
-    await writeFile(join(main, '.mcp.json'), servers('main-server'), 'utf-8');
-    await writeFile(join(worktree, '.mcp.json'), servers('worktree-server'), 'utf-8');
-    const { harness, client } = await makeEnvironmentHarness({ defaultCwd: remoteDir });
-    const provider = await attachFakeBoxEnvironment(client);
-    const disclosed = async (options: { environmentId?: string; environmentCwd?: string; sessionId?: string }) =>
-      (await harness.getWorkspaceTrustInfo(worktree, options)).gatedMcpServers.map((server) => server.name);
-    const loaded = async (id: string) => {
-      const mcp = getLiveSessionById(client.engineAccessor, id)!.accessor.get(ISessionMcpHandle);
-      await mcp.ready;
-      return mcp.connectionManager.list().map((entry) => entry.name);
-    };
-    try {
-      const session = await harness.createSession({ workDir: worktree, environmentId: 'fake-box' });
-      expect(await loaded(session.id)).toEqual([]);
+      const session = await harness.createSession({ workDir, model: 'stub' });
       await session.close();
+      await bindSavedSessionToAnotherMachine(homeDir, session.id);
+      spawn.mockClear();
 
-      expect(await disclosed({ environmentId: 'fake-box', environmentCwd: remoteDir })).toEqual(['worktree-server']);
-      expect(await disclosed({ sessionId: session.id })).toEqual(['worktree-server']);
-      await harness.trustWorkspace(worktree);
-      const created = await harness.createSession({ workDir: worktree, environmentId: 'fake-box' });
-      const resumed = await harness.resumeSession({ id: session.id });
+      const refusal = {
+        code: 'environment.not_found',
+        message: expect.stringContaining('environment "my-box" is not available: this version runs files and commands only on this machine'),
+      };
+      const listed = async () => (await harness.listSessions({ workDir, includeArchived: true })).map(({ id }) => id);
+      await expect(harness.resumeSession({ id: session.id })).rejects.toMatchObject(refusal);
+      await expect(harness.renameSession({ id: session.id, title: 'From my box' })).rejects.toMatchObject(refusal);
+      await expect(harness.forkSession({ id: session.id })).rejects.toMatchObject(refusal);
 
-      expect(await loaded(created.id)).toEqual(['worktree-server']);
-      expect(await loaded(resumed.id)).toEqual(['worktree-server']);
+      expect(client.engineAccessor.get(ISessionManager).list()).toEqual([]);
+      expect(spawn).not.toHaveBeenCalled();
+      expect(await listed()).toEqual([session.id]);
+      const exported = await harness.exportSession({ id: session.id, outputPath: join(outDir, 'session.zip'), version: '0.0.0' });
+      expect((await readFile(exported.zipPath)).length).toBeGreaterThan(0);
+      await setSessionArchived(client.engineAccessor, session.id, true);
+      expect((await harness.listSessions({ workDir })).map(({ id }) => id)).toEqual([]);
+      await harness.deleteSession(session.id);
+      expect(await listed()).toEqual([]);
     } finally {
-      await provider.dispose(); await harness.close();
-    }
-  });
-
-  it('does not tag a remote session launched in a local worktree as a worktree session', async () => {
-    vi.stubEnv('KIMI_CODE_EXPERIMENTAL_FLAG', 'false');
-    const remoteDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-tel-remote-'));
-    const homeDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-tel-remote-home-'));
-    tempDirs.push(remoteDir, homeDir);
-    await writeFile(join(homeDir, 'config.toml'), (runtimeConfigToml(remoteDir) + '\n[prompt_prediction]\nenabled = false\n'), 'utf-8');
-    const { worktree } = await gitWorktreeLayout();
-    const records: TelemetryRecord[] = [];
-    const harness = createKimiHarness({ homeDir, identity: TEST_IDENTITY, telemetry: recordingTelemetry(records) });
-    const provider = await attachFakeBoxEnvironment(harness['rpc'] as SDKRpcClientV2);
-    try {
-      const remote = await harness.createSession({ workDir: worktree, environmentId: 'fake-box' });
-      const local = await harness.createSession({ workDir: worktree });
-
-      const started = records.filter((record) => record.event === 'session_started');
-      expect(started.find((row) => row.sessionId === remote.id)?.properties).toMatchObject({ is_worktree: false });
-      expect(started.find((row) => row.sessionId === remote.id)?.properties).not.toHaveProperty('worktree_origin');
-      expect(started.find((row) => row.sessionId === local.id)?.properties).toMatchObject({
-        is_worktree: true,
-        worktree_origin: 'external',
-      });
-    } finally {
-      await provider.dispose(); await harness.close();
-    }
-  });
-
-  it('keeps a remote session launched in a worktree open when the local.toml of its own directory is broken on reload', async () => {
-    const remoteDir = await realpath(await mkdtemp(join(tmpdir(), 'kimi-sdk-reload-remote-')));
-    tempDirs.push(remoteDir);
-    const { worktree } = await gitWorktreeLayout();
-    const { harness, client } = await makeEnvironmentHarness({ defaultCwd: remoteDir });
-    const provider = await attachFakeBoxEnvironment(client);
-    try {
-      const { id } = await harness.createSession({ workDir: worktree, environmentId: 'fake-box' });
-      const live = getLiveSessionById(client.engineAccessor, id);
-      await mkdir(join(remoteDir, '.kimi-code'));
-      await writeFile(join(remoteDir, '.kimi-code', 'local.toml'), '[workspace\n', 'utf-8');
-
-      await expect(harness.reloadSession({ id })).rejects.toThrow('Invalid TOML');
-
-      expect(getLiveSessionById(client.engineAccessor, id)).toBe(live);
-    } finally {
-      await provider.dispose(); await harness.close();
-    }
-  });
-
-  it('keeps launch-directory project agents out of remote sessions, which read only user agents', async () => {
-    const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-profiles-local-'));
-    const remoteDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-profiles-remote-'));
-    tempDirs.push(workDir, remoteDir);
-    const agentMd = (name: string): string => `---\nname: ${name}\ndescription: ${name} agent\n---\n\nYou are ${name}.\n`;
-    await mkdir(join(workDir, '.kimi-code', 'agents'), { recursive: true });
-    await writeFile(join(workDir, '.kimi-code', 'agents', 'launch-project.md'), agentMd('launch-project'));
-    await mkdir(join(remoteDir, '.kimi-code', 'agents'), { recursive: true });
-    await writeFile(join(remoteDir, '.kimi-code', 'agents', 'remote-project.md'), agentMd('remote-project'));
-    const { harness, client, homeDir } = await makeEnvironmentHarness({ defaultCwd: remoteDir });
-    await mkdir(join(homeDir, 'agents'), { recursive: true });
-    await writeFile(join(homeDir, 'agents', 'personal.md'), agentMd('personal'));
-    const provider = await attachFakeBoxEnvironment(client);
-    try {
-      const local = await harness.createSession({ workDir, environmentId: 'local' });
-      const remote = await harness.createSession({ workDir, environmentId: 'fake-box' });
-      const profileNames = (sessionId: string): string[] => getLiveSessionById(client.engineAccessor, sessionId)!.accessor
-        .get(ISessionAgentProfileCatalog)
-        .list()
-        .map((profile) => profile.name);
-
-      expect(profileNames(local.id)).toEqual(expect.arrayContaining(['launch-project', 'personal']));
-      expect(profileNames(remote.id)).toContain('personal');
-      expect(profileNames(remote.id)).not.toContain('launch-project');
-      expect(profileNames(remote.id)).not.toContain('remote-project');
-    } finally {
-      await provider.dispose(); await harness.close();
-    }
-  });
-
-  it('persists the creation binding in session meta and fails resume loudly when the environment cannot connect', async () => {
-    const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-meta-work-'));
-    const remoteDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-meta-remote-'));
-    tempDirs.push(workDir, remoteDir);
-    const { harness, client, homeDir } = await makeEnvironmentHarness({ defaultCwd: remoteDir });
-    const provider = await attachFakeBoxEnvironment(client);
-    try {
-      await expect(harness.createSession({ workDir, environmentId: 'fake-box', environmentCwd: join(remoteDir, 'missing') })).rejects.toMatchObject({
-        code: 'environment.invalid_cwd',
-      });
-      const session = await harness.createSession({ workDir, environmentId: 'fake-box', model: 'stub' });
-      const meta = JSON.parse(await readFile(join(await findSessionDir(homeDir, session.id), 'state.json'), 'utf-8'));
-      expect(meta).toMatchObject({ environmentId: 'fake-box', environmentCwd: remoteDir, cwd: slashPathOf(workDir) });
-      await client.engineAccessor.get(ISessionManager).close(session.id);
-      const fake = client.engineAccessor.get(IEnvironmentService).current('fake-box') as FakeEnvironment;
-      fake.setStatus('disconnected');
-      Object.assign(fake, { connect: async () => { throw new Error('ssh unreachable'); } });
-      await expect(client.engineAccessor.get(ISessionManager).resume(session.id)).rejects.toMatchObject({
-        code: 'environment.unavailable',
-        message: expect.stringContaining('ssh unreachable'),
-      });
-      expect(getLiveSessionById(client.engineAccessor, session.id)).toBeUndefined();
-    } finally {
-      await provider.dispose(); await harness.close();
+      spawn.mockRestore();
+      await harness.close();
     }
   });
 
@@ -980,39 +782,18 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
     }
   });
 
-  it('still refuses to resume a remote session whose directory is gone', async () => {
-    const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-remote-gone-work-'));
-    const remoteDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-remote-gone-target-'));
-    tempDirs.push(workDir);
-    const { harness, client } = await makeEnvironmentHarness({ defaultCwd: remoteDir });
-    const provider = await attachFakeBoxEnvironment(client);
-    try {
-      const session = await harness.createSession({ workDir, environmentId: 'fake-box', model: 'stub' });
-      await session.close();
-      await rm(remoteDir, { recursive: true });
-
-      await expect(client.engineAccessor.get(ISessionManager).resume(session.id)).rejects.toMatchObject({
-        code: 'environment.invalid_cwd',
-        message: expect.stringContaining(remoteDir),
-      });
-    } finally {
-      await provider.dispose(); await harness.close();
-    }
-  });
-
-  it('keeps attached originals readable in remote sessions, forks and cold resumes without staging files', async () => {
+  it('keeps attached originals readable in pinned sessions, forks and cold resumes without staging files', async () => {
     const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-attachment-work-'));
-    const remoteDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-attachment-target-'));
-    tempDirs.push(workDir, remoteDir);
-    const { harness, client, homeDir } = await makeEnvironmentHarness({ defaultCwd: remoteDir });
-    const provider = await attachFakeBoxEnvironment(client);
+    const pinnedDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-attachment-target-'));
+    tempDirs.push(workDir, pinnedDir);
+    const { harness, client, homeDir } = await makeConfiguredHarness();
     const bytes = Buffer.from('original-image-bytes');
     const read = async (sessionId: string, reference: string) => {
       const store = getLiveSessionById(client.engineAccessor, sessionId)!.accessor.get(ISessionMediaStore);
       return (await attachmentFileSource(reference, store)).readBytes();
     };
     try {
-      const session = await harness.createSession({ workDir, environmentId: 'fake-box' });
+      const session = await harness.createSession({ workDir, environmentId: 'local', environmentCwd: pinnedDir });
       const reference = await session.attachFile(bytes, { name: 'original.png', mimeType: 'image/png' });
       expect(reference).toMatch(/^kimi-file:\/\/f_attachment_/);
       expect(await read(session.id, reference)).toEqual(bytes);
@@ -1028,17 +809,17 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
       await client.engineAccessor.get(IAtomicDocumentStore).set('', 'session_index.jsonl', {
         sessionId: session.id,
         sessionDir: await findSessionDir(homeDir, session.id),
-        workDir: remoteDir,
+        workDir: pinnedDir,
       });
       await session.close();
       await harness.resumeSession({ id: session.id });
       expect(await read(session.id, reference)).toEqual(bytes);
-      expect(getLiveSessionById(client.engineAccessor, session.id)!.accessor.get(ISessionContext).cwd).toBe(slashPathOf(workDir));
+      expect(getLiveSessionById(client.engineAccessor, session.id)!.accessor.get(ISessionContext).cwd).toBe(slashPathOf(pinnedDir));
       await fork.close();
       const restoredFork = await harness.resumeSession({ id: fork.id });
-      expect(getLiveSessionById(client.engineAccessor, restoredFork.id)!.accessor.get(ISessionContext).cwd).toBe(slashPathOf(workDir));
+      expect(getLiveSessionById(client.engineAccessor, restoredFork.id)!.accessor.get(ISessionContext).cwd).toBe(slashPathOf(pinnedDir));
     } finally {
-      await provider.dispose(); await harness.close();
+      await harness.close();
     }
   });
 
@@ -1081,73 +862,6 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
       fetchStub.mockRestore();
       await model.close();
       await harness.close();
-    }
-  });
-
-  function stubGatedFakeBoxAttach(): { release(): void; restore(): void } {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const spy = vi
-      .spyOn(RemoteEnvironmentProviderFactory.prototype, 'attach')
-      .mockImplementation(async (host) => {
-        await gate;
-        const fake = new FakeEnvironment(
-          { environmentId: 'fake-box', generation: 'fake-generation' },
-          { capabilities: ['fs', 'process'] },
-        );
-        const environment = Object.assign(fake, {
-          fs: new HostFileSystem(),
-          process: new HostProcessService(),
-        });
-        const registration = host.registerEnvironment(environment);
-        return { dispose: () => registration.remove() };
-      });
-    return { release, restore: () => spy.mockRestore() };
-  }
-
-  it('waits for the remote environment provider attach before resuming a remote-bound session', async () => {
-    const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-race-work-'));
-    const remoteDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-race-remote-'));
-    tempDirs.push(workDir, remoteDir);
-    const { harness, client, homeDir } = await makeEnvironmentHarness({ defaultCwd: remoteDir });
-    const provider = await attachFakeBoxEnvironment(client);
-    let sessionId: string;
-    try {
-      const session = await harness.createSession({ workDir, environmentId: 'fake-box' });
-      sessionId = session.id;
-      await client.engineAccessor.get(ISessionManager).close(sessionId);
-    } finally {
-      await provider.dispose();
-      await harness.close();
-    }
-
-    const gated = stubGatedFakeBoxAttach();
-    const freshClient = new SDKRpcClientV2({ homeDir, identity: TEST_IDENTITY });
-    try {
-      let settled = false;
-      const resumePromise = freshClient.resumeSession({ id: sessionId }).then(
-        (summary) => {
-          settled = true;
-          return summary;
-        },
-        (error: unknown) => {
-          settled = true;
-          throw error;
-        },
-      );
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(settled).toBe(false);
-      gated.release();
-      await resumePromise;
-      expect(await freshClient.getEnvironment({ sessionId })).toMatchObject({
-        environmentId: 'fake-box',
-        cwd: remoteDir,
-      });
-    } finally {
-      gated.restore();
-      await freshClient.close();
     }
   });
 
@@ -2644,35 +2358,30 @@ key = "${titleOAuthRef.key}"
     }
   });
 
-  it('serves suggestFiles from a live remote session working directory', async () => {
+  it('serves suggestFiles from the directory a live session is pinned to', async () => {
     const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-work-'));
-    const remoteDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-remote-'));
-    tempDirs.push(workDir, remoteDir);
+    const pinnedDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-pinned-'));
+    tempDirs.push(workDir, pinnedDir);
     await mkdir(join(workDir, 'src'), { recursive: true });
-    await mkdir(join(remoteDir, 'src'), { recursive: true });
+    await mkdir(join(pinnedDir, 'src'), { recursive: true });
     await writeFile(join(workDir, 'src', 'local-only.ts'), 'local');
-    await writeFile(join(remoteDir, 'src', 'app.ts'), 'remote');
-    const { harness, client } = await makeEnvironmentHarness({ defaultCwd: remoteDir });
-    const provider = await attachFakeBoxEnvironment(client);
+    await writeFile(join(pinnedDir, 'src', 'app.ts'), 'pinned');
+    const { harness } = await makeConfiguredHarness();
     try {
-      const session = await harness.createSession({ workDir, environmentId: 'fake-box' });
-      expect(await session.getEnvironmentState()).toEqual({ environmentId: 'fake-box', cwd: remoteDir, type: 'ssh', status: 'ready' });
+      const session = await harness.createSession({ workDir, environmentId: 'local', environmentCwd: pinnedDir });
+      expect(await session.getEnvironment()).toEqual({ environmentId: 'local', cwd: slashPathOf(pinnedDir) });
       const matched = await harness.suggestFiles(workDir, { query: 'app', sessionId: session.id });
       expect(matched?.items).toContainEqual(
         expect.objectContaining({ kind: 'file', path: 'src/app.ts', name: 'app.ts' }),
       );
-      const remoteOnly = await harness.suggestFiles(workDir, { query: 'local', sessionId: session.id });
-      expect(remoteOnly?.items.some((item) => item.name === 'local-only.ts')).toBe(false);
+      const pinnedOnly = await harness.suggestFiles(workDir, { query: 'local', sessionId: session.id });
+      expect(pinnedOnly?.items.some((item) => item.name === 'local-only.ts')).toBe(false);
 
       const local = await harness.suggestFiles(workDir, { query: 'local' });
       expect(local?.items).toContainEqual(
         expect.objectContaining({ kind: 'file', path: 'src/local-only.ts' }),
       );
-
-      await provider.dispose();
-      expect(await session.getEnvironmentState()).toMatchObject({ environmentId: 'fake-box', status: 'disposed' });
     } finally {
-      await provider.dispose();
       await harness.close();
     }
   });
@@ -2687,24 +2396,6 @@ key = "${titleOAuthRef.key}"
           code: ErrorCodes.REQUEST_INVALID,
         });
       }
-    } finally {
-      await harness.close();
-    }
-  });
-
-  it('reads the [environments] section through getConfig and extends it through setConfig', async () => {
-    const { harness } = await makeEnvironmentHarness();
-    try {
-      const config = await harness.getConfig();
-      expect(config.environments?.['fake-box']).toMatchObject({
-        type: 'ssh',
-        host: 'fake-box',
-        defaultCwd: '/remote/work',
-      });
-      await harness.setConfig({ environments: { 'added-box': { type: 'ssh', host: 'added-box' } } });
-      const reread = await harness.getConfig({ reload: true });
-      expect(reread.environments?.['added-box']).toMatchObject({ type: 'ssh', host: 'added-box' });
-      expect(reread.environments?.['fake-box']).toMatchObject({ type: 'ssh', host: 'fake-box' });
     } finally {
       await harness.close();
     }
@@ -4123,73 +3814,6 @@ describe('SDKRpcClientV2 workspace trust', () => {
     }
   });
 
-  it('resolves trust paths against the bound environment', async () => {
-    const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-trust-local-'));
-    const remoteCwd = await mkdtemp(join(tmpdir(), 'kimi-sdk-trust-remote-'));
-    const remoteHome = await mkdtemp(join(tmpdir(), 'kimi-sdk-trust-remote-home-'));
-    const homeDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-trust-home-'));
-    const remoteAdditionalDir = join(remoteCwd, 'shared');
-    const remoteHomeAdditionalDir = join(remoteHome, 'home-shared');
-    tempDirs.push(workDir, remoteCwd, remoteHome, homeDir);
-    await mkdir(remoteAdditionalDir);
-    await mkdir(remoteHomeAdditionalDir);
-    await writeFile(
-      join(homeDir, 'config.toml'), (`[environments.fake-box]\ntype = "ssh"\nhost = "example.com"\ndefaultCwd = ${JSON.stringify(remoteCwd)}\n` + '\n[prompt_prediction]\nenabled = false\n'),
-      'utf8',
-    );
-    vi.stubEnv('KIMI_CODE_EXPERIMENTAL_FLAG', 'false');
-    const client = new SDKRpcClientV2({ homeDir, identity: TEST_IDENTITY });
-    const harness = new KimiHarness(client, {
-      identity: client.identity,
-      homeDir: client.homeDir,
-      configPath: client.configPath,
-      auth: client.auth,
-      telemetry: client.telemetry,
-      ensureConfigFile: () => client.ensureConfigFile(),
-      onClose: () => client.close(),
-    });
-    const attached = await (client as unknown as {
-      remoteEnvironmentProvider: Promise<{ dispose(): void | Promise<void> } | undefined>;
-    }).remoteEnvironmentProvider;
-    await attached?.dispose();
-    const provider = await client.engineAccessor.get(IEnvironmentService).addProvider({
-      id: 'fake-box-provider',
-      attach: async (host) => {
-        const fake = new FakeEnvironment(
-          { environmentId: 'fake-box', generation: 'fake-generation' },
-          { capabilities: ['fs', 'process'], host: { homeDir: remoteHome } },
-        );
-        const environment = Object.assign(fake, {
-          fs: new HostFileSystem(),
-          process: new HostProcessService(),
-        });
-        const registration = host.registerEnvironment(environment);
-        return { dispose: () => registration.remove() };
-      },
-    });
-
-    try {
-      const info = await harness.getWorkspaceTrustInfo(workDir, {
-        additionalDirs: ['shared', '~/home-shared'],
-        environmentId: 'fake-box',
-        environmentCwd: remoteCwd,
-      });
-
-      expect(info.gatedAdditionalDirs).toEqual([
-        await realpath(remoteAdditionalDir),
-        await realpath(remoteHomeAdditionalDir),
-      ]);
-      expect(info.additionalDirSources).toEqual([
-        await realpath(remoteAdditionalDir),
-        await realpath(remoteHomeAdditionalDir),
-      ]);
-
-    } finally {
-      await provider.dispose();
-      await harness.close();
-    }
-  });
-
   it('names the directories a session saved among the ones that trusting its project opens', async () => {
     const { harness } = await makeHarness();
     const { main } = await gitWorktreeLayout();
@@ -4209,15 +3833,13 @@ describe('SDKRpcClientV2 workspace trust', () => {
     }
   });
 
-  it.each([
-    ['an environment that cannot be reached', { environmentId: 'box', additionalDirs: ['shared'] }],
-    ['an environment that is not declared', { environmentId: 'typo' }],
-  ])('names the project to trust without a disclosure when %s is asked for', async (_label, options) => {
+  it('names the project to trust without a disclosure when an environment outside this machine is asked for', async () => {
+    const options = { environmentId: 'box', additionalDirs: ['shared'] };
     const { main, worktree } = await gitWorktreeLayout();
     await writeFile(join(main, '.mcp.json'), JSON.stringify({ mcpServers: { server: { command: 'cmd' } } }), 'utf-8');
     const homeDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-trust-home-'));
     tempDirs.push(homeDir);
-    await writeFile(join(homeDir, 'config.toml'), ('[environments.box]\ncommand = "/usr/bin/false"\nargs = []\ndefaultCwd = "/tmp"\n' + '\n[prompt_prediction]\nenabled = false\n'), 'utf8');
+    await writeFile(join(homeDir, 'config.toml'), '[prompt_prediction]\nenabled = false\n', 'utf8');
     const client = new SDKRpcClientV2({ homeDir, identity: TEST_IDENTITY });
     try {
       const info = await client.getWorkspaceTrustInfo(worktree, options);
@@ -4810,19 +4432,12 @@ describe('SDKRpcClientV2 workspace MCP servers', () => {
         sessions.create({ workDir, prepare: async () => { throw new Error('prepare failed'); } }),
     },
     {
-      session: 'resumed on an environment where its directory is gone',
+      session: 'that was created on another machine',
       open: async (sessions: ISessionManager, workDir: string, client: SDKRpcClientV2) => {
-        const remoteDir = join(workDir, 'remote');
-        await mkdir(remoteDir);
-        const provider = await attachFakeBoxEnvironment(client);
-        try {
-          const session = await sessions.create({ workDir, environmentId: 'fake-box', environmentCwd: remoteDir });
-          await sessions.close(session.id);
-          await rm(remoteDir, { recursive: true });
-          return await sessions.resume(session.id);
-        } finally {
-          await provider.dispose();
-        }
+        const session = await sessions.create({ workDir });
+        await sessions.close(session.id);
+        await bindSavedSessionToAnotherMachine(client.homeDir, session.id);
+        return sessions.resume(session.id);
       },
     },
     {
@@ -4964,35 +4579,10 @@ describe('SDKRpcClientV2 MCP servers of a working directory', () => {
     }
   }, 30_000);
 
-  it.each([
-    ['the project directory', 'home'],
-    ['a worktree', 'worktree'],
-  ] as const)('discloses for a remote session launched in %s what that directory holds even when its own directory also exists here', async (place, server) => {
-    const { main, worktree } = await repository();
-    await writeServers(main, { '.kimi-code/mcp.json': 'home', 'src/.kimi-code/mcp.json': 'own' });
-    await writeServers(worktree, { '.kimi-code/mcp.json': 'worktree' });
-    for (const checkout of [main, worktree]) await writeFile(join(checkout, 'AGENTS.md'), '# Instructions\n', 'utf-8');
-    const launchDir = place === 'a worktree' ? worktree : main;
-    const client = await makeClient('[environments.fake-box]\ntype = "ssh"\nhost = "example.com"\n');
-    try {
-      const { gatedMcpServers, instructionSources } = await client.getWorkspaceTrustInfo(
-        launchDir,
-        { environmentId: 'fake-box', environmentCwd: join(main, 'src') },
-      );
-
-      expect(gatedMcpServers.map(({ name }) => name)).toEqual([server]);
-      expect(instructionSources.agentsMdPaths).toEqual([join(launchDir, 'AGENTS.md')]);
-    } finally {
-      await client.close();
-    }
-  });
-
   it.each<[string, (layout: GitWorktreeLayout) => Parameters<KimiHarness['listWorkspaceMcpServers']>, string]>([
     ['a worktree', ({ worktree }) => [worktree], 'worktree'],
     ['a directory of the same checkout', ({ main }) => [main, { environmentId: 'local', environmentCwd: join(main, 'src') }], 'home'],
     ['a worktree a local environment pins it to', ({ main, worktree }) => [main, { environmentId: 'local', environmentCwd: worktree }], 'worktree'],
-    ['a remote directory', ({ main }) => [main, { environmentId: 'fake-box', environmentCwd: join(main, 'src') }], 'home'],
-    ['a remote directory, launched in a worktree', ({ main, worktree }) => [worktree, { environmentId: 'fake-box', environmentCwd: join(main, 'src') }], 'worktree'],
   ])('lists the servers of a new session in %s and stops them while the project stays open', async (_label, query, server) => {
     vi.stubEnv('KIMI_CODE_TRUST_WORKSPACE', '1');
     const layout = await repository();

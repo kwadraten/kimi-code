@@ -1,7 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
-import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import type { DeviceAuthorization } from '@moonshot-ai/kimi-code-account';
@@ -32,7 +30,6 @@ import type {
   WorkspaceTrustInfo,
 } from '@moonshot-ai/kimi-code-sdk';
 import { isTelemetryDisabledByEnv } from '@moonshot-ai/kimi-telemetry';
-import type { MigrationPlan } from '@moonshot-ai/migration-legacy';
 import {
   deleteAllKittyImages,
   type Component,
@@ -51,7 +48,6 @@ import { resolveAdditionalDirs } from '#/cli/launch-paths';
 import type { CLIOptions } from '#/cli/options';
 import { raceWithTimeout, signalExitCode } from '#/cli/run-prompt';
 import { getEarlyInput } from '#/early-input/slot';
-import { MigrationScreenComponent, type MigrationScreenResult } from '#/migration/index';
 import { TuiModePromptController } from '#/tui/controllers/tui-mode-prompt';
 import { DEFAULT_LOCALE, setLocale, t, type Locale, type LocalizedText } from '#/tui/i18n';
 import { copyTextToClipboard } from '#/utils/clipboard/clipboard-text';
@@ -85,7 +81,6 @@ import * as slashCommands from './commands/dispatch';
 import { parseSlashInput } from './commands/parse';
 import { resolveHostUserInput, skillVariantPathsForInput } from './commands/resolve';
 import { applyTranscriptPresentation, runQueuedModelSwitch } from './commands/config';
-import { promptSshPassword } from './commands/prompts';
 import { CacheHintController } from './controllers/cache-hint-controller';
 import { BannerComponent } from './components/chrome/banner';
 import { DeviceCodeBoxComponent } from './components/chrome/device-code-box';
@@ -218,7 +213,6 @@ import {
   type ModelSwitchPersistence,
   type QueuedMessage,
   type QueuedPromptMessage,
-  type EnvironmentSlotState,
   type SteerInputItem,
   type SteerOutcome,
   type StepRetryState,
@@ -324,8 +318,6 @@ export interface KimiTUIStartupInput {
   readonly isGitRepo?: boolean;
   readonly worktree?: AppState['worktree'];
   readonly startupNotice?: string;
-  readonly migrationPlan?: MigrationPlan | null;
-  readonly migrateOnly?: boolean;
   readonly telemetryDisabled?: boolean;
   readonly programResumeToken?: string;
 }
@@ -490,8 +482,6 @@ export class KimiTUI {
   private backgroundRefreshPromise: Promise<void> | undefined;
   private startupCommands: Promise<unknown> | undefined;
   private startupInputHistory: Promise<void> | undefined;
-  private readonly migrationPlan: MigrationPlan | null;
-  private readonly migrateOnly: boolean;
   private readonly telemetryDisabled: boolean;
   private startupNotice: string | undefined;
   private startupResume?: { readonly target: SessionSummary; readonly plan: ResumePlan };
@@ -547,11 +537,7 @@ export class KimiTUI {
 
   public onExit?: (exitCode?: number) => Promise<void>;
 
-  public exitOpenUrl: string | undefined;
-
   public exitError: string | undefined;
-
-  public exitForegroundTask: ((exitCode: number) => Promise<void>) | undefined;
 
   track(
     event: string,
@@ -600,10 +586,6 @@ export class KimiTUI {
         model: startupInput.cliOptions.model,
         additionalDirs: startupInput.additionalDirs,
         agentProfile: startupInput.agentProfile,
-        environment:
-          startupInput.cliOptions.worktree !== undefined ? 'local' : startupInput.cliOptions.environment,
-        environmentCwd:
-          startupInput.cliOptions.worktree !== undefined ? undefined : startupInput.cliOptions.environmentCwd,
         worktree:
           startupInput.cliOptions.worktree === undefined
             ? undefined
@@ -612,8 +594,6 @@ export class KimiTUI {
       },
     };
     this.options = tuiOptions;
-    this.migrationPlan = startupInput.migrationPlan ?? null;
-    this.migrateOnly = startupInput.migrateOnly ?? false;
     this.telemetryDisabled = startupInput.telemetryDisabled ?? false;
     this.startupNotice = startupInput.startupNotice;
     this.state = createTUIState(tuiOptions);
@@ -740,11 +720,6 @@ export class KimiTUI {
           signal,
         });
       }
-      if (this.environmentIdOf(this.state.appState.environment) !== 'local') {
-        return (async function* () {
-          yield* [];
-        })();
-      }
       return this.harness.suggestFilesStream(workDir, {
         query,
         limit: 20,
@@ -782,21 +757,15 @@ export class KimiTUI {
     this.state.editor.setSkillCommandNames(skillCommandNames);
   }
 
-  private environmentIdOf(environment: AppState['environment']): string {
-    return (environment ?? this.creationEnvironment)?.environmentId ?? this.options.startup.environment ?? 'local';
-  }
-
-  private footerGitBinding(state: AppState): FooterGitBinding | null {
-    const local = this.environmentIdOf(state.environment) === 'local';
+  private footerGitBinding(state: AppState): FooterGitBinding {
     const sessionId = state.sessionId === '' ? undefined : state.sessionId;
-    if (sessionId === undefined && !local) return null;
     const { workDir } = state;
     return {
-      key: [sessionId ?? '', workDir, local ? 'local' : 'remote'].join('\0'),
+      key: [sessionId ?? '', workDir].join('\0'),
       source: {
         status: () => this.harness.getGitStatus(workDir, { sessionId }),
         pullRequest: () => this.harness.getGitPullRequest(workDir, { sessionId }),
-        localWorkDir: local ? workDir : undefined,
+        localWorkDir: workDir,
       },
     };
   }
@@ -919,45 +888,6 @@ export class KimiTUI {
       trustPromptStartedLoop = await this.maybeRunWorkspaceTrustPrompt();
       startupTrace('trustPrompt:end');
       if (this.isShuttingDown) return;
-
-      if (this.migrationPlan !== null) {
-        if (!trustPromptStartedLoop) this.startEventLoop();
-        try {
-          const migrationResult = await this.runMigrationScreen(this.migrationPlan);
-          if (this.migrateOnly) {
-            const failed = migrationResult.decision === 'now' && migrationResult.migrated === false;
-            this.disposeTerminalTracking();
-            this.programResume.clearForExit();
-            this.state.ui.stop();
-            await this.onExit?.(failed ? 1 : 0);
-            return;
-          }
-          const startupSpinner = this.showProgressSpinner(this.startupProgressLabel());
-          const shouldReplayHistory = await this.initMainTui().then(
-            (result) => {
-              startupSpinner.dismiss();
-              return result;
-            },
-            (error: unknown) => {
-              startupSpinner.stop({
-                ok: false,
-                label: t({ en: 'Startup failed.', zh: '启动失败。' }),
-              });
-              throw error;
-            },
-          );
-          this.startBackgroundFdAutocomplete();
-          await this.finishStartup(shouldReplayHistory);
-          void this.replayEarlyKeys();
-        } catch (error) {
-          if (!trustPromptStartedLoop) {
-            this.disposeTerminalTracking();
-            this.state.ui.stop();
-          }
-          throw error;
-        }
-        return;
-      }
 
       startupTrace('initMainTui:begin');
       const early = getEarlyInput();
@@ -1126,10 +1056,6 @@ export class KimiTUI {
     if (startup.sessionFlag !== undefined || startup.continueLast) {
       return t({ en: 'Restoring session…', zh: '正在恢复会话…' });
     }
-    const environmentId = this.creationEnvironment?.environmentId ?? startup.environment;
-    if (environmentId !== undefined && environmentId !== 'local') {
-      return t({ en: `Connecting to ${environmentId}…`, zh: `正在连接 ${environmentId}…` });
-    }
     return t({ en: 'Preparing Kimi Code…', zh: '正在启动 Kimi Code…' });
   }
 
@@ -1263,7 +1189,6 @@ export class KimiTUI {
     this.applyResumedSessionState(this.session);
     if (this.session !== undefined) {
       this.sessionEventHandler.startSubscription();
-      void this.refreshEnvironmentSlot(this.session);
       void this.showSessionWarnings(this.session);
     }
     if (shouldReplayHistory) {
@@ -1283,9 +1208,7 @@ export class KimiTUI {
     if (this.options.startup.worktree !== undefined) {
       this.track('worktree_entry_selected', {
         source: 'cli_flag',
-        available:
-          this.state.appState.isGitRepo === true &&
-          this.environmentIdOf(this.state.appState.environment) === 'local',
+        available: this.state.appState.isGitRepo === true,
       });
       void this.worktreeCreation.run(this.options.startup.worktree, {
         enter: (location) => this.startSessionAt(location),
@@ -1475,11 +1398,7 @@ export class KimiTUI {
         }
       } else {
         await this.hydrateLazyConfigDefaults();
-        if (this.creationEnvironment?.environmentId !== undefined && this.creationEnvironment.environmentId !== 'local') {
-          void this.ensureSession();
-        } else {
-          this.appendStartupNotice(t(SESSIONLESS_STARTUP_NOTICE));
-        }
+        this.appendStartupNotice(t(SESSIONLESS_STARTUP_NOTICE));
       }
       if (session !== undefined && shouldReplayHistory) {
         await this.applyStartupOverridesToResumedSession(session);
@@ -2758,10 +2677,7 @@ export class KimiTUI {
     const pending = this.state.transcriptEntries.filter((entry) =>
       this.pendingPromptEntries.has(entry),
     );
-    if (
-      this.environmentIdOf(this.state.appState.environment) === 'local' &&
-      !sameDir(session.workDir, this.state.appState.workDir)
-    ) {
+    if (!sameDir(session.workDir, this.state.appState.workDir)) {
       const exists = await isDirectoryAsync(session.workDir);
       const fallback: WorkLocation = {
         cwd: session.workDir,
@@ -2773,10 +2689,7 @@ export class KimiTUI {
           fallback)
         : fallback;
       if (this.session === session) {
-        await this.applyWorkLocation(location, {
-          resolveEnvironment: exists,
-          environmentId: 'local',
-        });
+        await this.applyWorkLocation(location, { checkWorkDir: exists });
       }
     }
     await this.reloadCurrentSessionView(
@@ -3448,14 +3361,6 @@ export class KimiTUI {
     return hasResumableTranscriptContent(this.state.transcriptEntries);
   }
 
-  setExitOpenUrl(url: string): void {
-    this.exitOpenUrl = url;
-  }
-
-  setExitForegroundTask(task: (exitCode: number) => Promise<void>): void {
-    this.exitForegroundTask = task;
-  }
-
   async getStartupMcpMs(): Promise<number> {
     const session = this.session;
     if (session === undefined) return 0;
@@ -3494,7 +3399,7 @@ export class KimiTUI {
 
   async applyWorkLocation(
     location: WorkLocation,
-    options: { readonly resolveEnvironment?: boolean; readonly environmentId?: string } = {},
+    options: { readonly checkWorkDir?: boolean } = {},
   ): Promise<void> {
     const workDirChanged = !sameDir(location.cwd, this.state.appState.workDir);
     this.setAppState({
@@ -3503,9 +3408,7 @@ export class KimiTUI {
       isGitRepo: location.isGitRepo,
       worktree: location.worktree,
     });
-    if (options.resolveEnvironment !== false) {
-      await this.resolveCreationEnvironment(options.environmentId);
-    }
+    if (options.checkWorkDir !== false) await this.assertUsableWorkDir();
     this.setupAutocomplete();
     await this.refreshSkillCommands(this.session);
     if (workDirChanged) {
@@ -3527,7 +3430,7 @@ export class KimiTUI {
 
   private async applyWorkLocationOrRollback(
     location: WorkLocation,
-    options?: { readonly resolveEnvironment?: boolean; readonly environmentId?: string },
+    options?: { readonly checkWorkDir?: boolean },
   ): Promise<boolean> {
     const previous = this.currentWorkLocation();
     try {
@@ -3535,9 +3438,7 @@ export class KimiTUI {
       return true;
     } catch (error) {
       await this.applyWorkLocation(previous, {
-        resolveEnvironment:
-          options?.resolveEnvironment === false ? false : await isDirectoryAsync(previous.cwd),
-        environmentId: options?.environmentId,
+        checkWorkDir: options?.checkWorkDir === false ? false : await isDirectoryAsync(previous.cwd),
       }).catch(() => {});
       this.showError(formatErrorMessage(error));
       return false;
@@ -3552,13 +3453,12 @@ export class KimiTUI {
       if (replaced === undefined && !sameDir(previous.cwd, location.cwd)) {
         this.resolveStartupPathsForLocationChange(previous.cwd);
       }
-      if (!(await this.applyWorkLocationOrRollback(location, { environmentId: 'local' }))) return false;
+      if (!(await this.applyWorkLocationOrRollback(location))) return false;
       if (replaced === undefined) return true;
       await this.createNewSession({ environmentId: 'local' });
       if (this.session !== replaced) return true;
       await this.applyWorkLocation(previous, {
-        resolveEnvironment: await isDirectoryAsync(previous.cwd),
-        environmentId: 'local',
+        checkWorkDir: await isDirectoryAsync(previous.cwd),
       }).catch(() => {});
       return false;
     });
@@ -3568,8 +3468,7 @@ export class KimiTUI {
     return (
       this.session !== undefined &&
       !this.session.isClosed &&
-      this.hasSessionContent() &&
-      this.environmentIdOf(this.state.appState.environment) === 'local'
+      this.hasSessionContent()
     );
   }
 
@@ -3633,7 +3532,7 @@ export class KimiTUI {
         workDir: location.cwd,
       });
       try {
-        await this.applyWorkLocation(location, { environmentId: 'local' });
+        await this.applyWorkLocation(location);
         await this.reloadCurrentSessionView(moved);
         this.syncAdditionalDirs(moved);
       } catch (error) {
@@ -3682,7 +3581,7 @@ export class KimiTUI {
   async hydrateLazyConfigDefaults(includeModel = true): Promise<void> {
     const { startup } = this.options;
     const config = await this.harness.getConfig({ reload: true });
-    await this.resolveCreationEnvironment();
+    await this.assertUsableWorkDir();
     this.refreshSlashCommandAutocomplete();
     const patch: Partial<AppState> = includeModel
       ? lazyModelSelection(config, startup.model ?? config.defaultModel)
@@ -3698,47 +3597,17 @@ export class KimiTUI {
     this.setAppState(patch);
   }
 
-  private creationEnvironment?: { readonly environmentId: string; readonly cwd?: string };
-
-  private async resolveCreationEnvironment(environmentId?: string): Promise<void> {
-    const { startup } = this.options;
-    const resolvedEnvironmentId = environmentId ?? startup.environment;
-    this.creationEnvironment = await this.harness.resolveSessionEnvironment({
-      workDir: this.state.appState.workDir,
-      environmentId: resolvedEnvironmentId,
-      environmentCwd: resolvedEnvironmentId === 'local' ? undefined : startup.environmentCwd,
-    });
+  private async assertUsableWorkDir(): Promise<void> {
+    await this.harness.resolveSessionEnvironment({ workDir: this.state.appState.workDir });
   }
 
   async environmentForNewSession(): Promise<
     { readonly environmentId: string; readonly environmentCwd?: string } | undefined
   > {
-    const session = this.session;
-    if (session !== undefined) {
-      const binding = await session.getEnvironment();
-      if (binding.environmentId === 'local') {
-        const explicitCwd = binding.cwd !== undefined && !sameDir(binding.cwd, this.state.appState.workDir);
-        return { environmentId: 'local', environmentCwd: explicitCwd ? binding.cwd : undefined };
-      }
-      if (binding.cwd === undefined) {
-        throw new Error(
-          t({
-            en: `Cannot start a new session on ${binding.environmentId}: the current binding has no working directory`,
-            zh: `无法在 ${binding.environmentId} 上开始新会话：当前环境没有绑定工作目录`,
-          }),
-        );
-      }
-      return {
-        environmentId: binding.environmentId,
-        environmentCwd: binding.cwd,
-      };
-    }
-    const startupEnvironment = this.options.startup.environment;
-    if (startupEnvironment === undefined) return undefined;
-    return {
-      environmentId: startupEnvironment,
-      environmentCwd: this.options.startup.environmentCwd,
-    };
+    const binding = await this.session?.getEnvironment();
+    if (binding === undefined) return undefined;
+    const explicitCwd = binding.cwd !== undefined && !sameDir(binding.cwd, this.state.appState.workDir);
+    return { environmentId: binding.environmentId, environmentCwd: explicitCwd ? binding.cwd : undefined };
   }
 
   private async createSessionFromCurrentState(
@@ -3775,20 +3644,12 @@ export class KimiTUI {
       if (this.state.appState.agentProfile !== undefined) {
         options.agentProfile = this.state.appState.agentProfile;
       }
-      if (this.options.startup.environment !== undefined) {
-        options.environmentId = this.options.startup.environment;
-        options.environmentCwd = this.options.startup.environmentCwd;
-      }
     } else if (inherited !== undefined) {
       options.environmentId = inherited.environmentId;
       options.environmentCwd = inherited.environmentCwd;
     }
     const session = await this.harness.createSession(options);
     return session;
-  }
-
-  promptSshPassword(environmentId: string): Promise<string | undefined> {
-    return promptSshPassword(this, environmentId);
   }
 
   async ensureSession(): Promise<Session | undefined> {
@@ -3832,14 +3693,6 @@ export class KimiTUI {
 
   private async lazyCreateSession(): Promise<Session | undefined> {
     const releaseResume = this.programResume.hold();
-    const environmentId = this.creationEnvironment?.environmentId ?? this.options.startup.environment;
-    const progress = environmentId !== undefined && environmentId !== 'local'
-      ? this.showProgressSpinner(t({
-        en: `Connecting to ${environmentId}…`,
-        zh: `正在连接 ${environmentId}…`,
-      }))
-      : undefined;
-    let ready = false;
     try {
       let session: Session;
       try {
@@ -3862,15 +3715,8 @@ export class KimiTUI {
       if (this.state.appState.lazySessionThinking !== undefined) {
         this.setAppState({ lazySessionThinking: undefined });
       }
-      ready = true;
       return session;
     } finally {
-      progress?.stop({
-        ok: ready,
-        label: ready
-          ? t({ en: 'Session ready.', zh: '会话已就绪。' })
-          : t({ en: 'Session setup failed.', zh: '会话初始化失败。' }),
-      });
       releaseResume();
     }
   }
@@ -3909,37 +3755,6 @@ export class KimiTUI {
       goal: goalResult.goal,
     });
     this.syncAdditionalDirs(session);
-    await this.refreshEnvironmentSlot(session);
-  }
-
-  async refreshEnvironmentSlot(session: Session | undefined = this.session): Promise<void> {
-    if (session === undefined) return;
-    let next: EnvironmentSlotState;
-    try {
-      next = await session.getEnvironmentState();
-    } catch {
-      return;
-    }
-    if (this.session !== session) return;
-    const previous = this.state.appState.environment;
-    if (
-      previous !== undefined &&
-      previous.environmentId === next.environmentId &&
-      previous.type === next.type &&
-      previous.status === next.status &&
-      previous.cwd === next.cwd &&
-      previous.connectError === next.connectError
-    ) {
-      return;
-    }
-    this.setAppState({ environment: next });
-    if (
-      previous?.environmentId !== next.environmentId ||
-      previous?.type !== next.type ||
-      previous?.cwd !== next.cwd
-    ) {
-      this.setupAutocomplete();
-    }
   }
 
   private readonly rejectedStartupModes = { permission: false, plan: false };
@@ -4023,7 +3838,7 @@ export class KimiTUI {
     this.session = undefined;
     this.state.swarmModeEntry = undefined;
     this.harness.setTelemetryContext({ sessionId: null });
-    this.setAppState({ goal: null, environment: undefined });
+    this.setAppState({ goal: null });
     return previous;
   }
 
@@ -4042,7 +3857,6 @@ export class KimiTUI {
         (request, response) => {
           this.appendApprovalTranscriptEntry(request, response);
         },
-        () => this.resolveApprovalEnvironment(),
         this.programStatus,
         this.streamingUI.timeline,
         (agentId) => this.sessionEventHandler.subAgentEventHandler.descriptionOf(agentId),
@@ -4295,7 +4109,7 @@ export class KimiTUI {
         if (plan?.kind === 'switch') {
           if (
             !(await this.applyWorkLocationOrRollback(plan.location, {
-              resolveEnvironment: false,
+              checkWorkDir: false,
             }))
           ) {
             await Promise.resolve(session.close?.()).catch(() => {});
@@ -4358,7 +4172,6 @@ export class KimiTUI {
         );
       } finally {
         this.sessionEventHandler.startSubscription();
-        void this.refreshEnvironmentSlot(session);
       }
       this.applyResumedSessionState(session);
       this.showStatus(statusMessage);
@@ -4452,10 +4265,7 @@ export class KimiTUI {
     return this.newSessionPromise;
   }
 
-  private async fallbackToExistingProjectRootIfMissing(environmentId?: string): Promise<boolean> {
-    const resolvedEnvironmentId =
-      environmentId ?? this.environmentIdOf(this.state.appState.environment);
-    if (resolvedEnvironmentId !== 'local') return false;
+  private async fallbackToExistingProjectRootIfMissing(): Promise<boolean> {
     const { workDir, projectRoot } = this.state.appState;
     if (
       projectRoot === undefined ||
@@ -4471,7 +4281,7 @@ export class KimiTUI {
         projectRoot,
         isGitRepo: this.state.appState.isGitRepo ?? false,
       };
-    await this.applyWorkLocation(location, { environmentId: 'local' });
+    await this.applyWorkLocation(location);
     return true;
   }
 
@@ -4488,9 +4298,7 @@ export class KimiTUI {
       let session: Session;
       try {
         const environment = inherited ?? (await this.environmentForNewSession());
-        const fellBack = await this.fallbackToExistingProjectRootIfMissing(
-          environment?.environmentId,
-        );
+        const fellBack = await this.fallbackToExistingProjectRootIfMissing();
         session = await this.createSessionFromCurrentState(
           false,
           fellBack ? { environmentId: 'local' } : environment,
@@ -5664,34 +5472,6 @@ export class KimiTUI {
     this.programStatus.finishCompaction();
   }
 
-  private async runMigrationScreen(plan: MigrationPlan): Promise<MigrationScreenResult> {
-    await getEarlyInput()?.takeWaitingKeys();
-    const result = await new Promise<MigrationScreenResult>((resolve) => {
-      const screen = new MigrationScreenComponent({
-        plan,
-        sourceHome: plan.sourceHome,
-        targetHome: this.harness.homeDir,
-        skipDecisionStep: this.migrateOnly,
-        requestRender: () => {
-          this.state.ui.requestRender();
-        },
-        onComplete: (r) => {
-          resolve(r);
-        },
-      });
-      this.mountEditorReplacement(screen);
-      this.letStartupPromptAnswer();
-    });
-    getEarlyInput()?.holdAgain();
-    this.restoreEditor();
-    if (result.decision === 'never') {
-      try {
-        writeFileSync(join(this.harness.homeDir, '.skip-migration-from-kimi-cli'), '', 'utf-8');
-      } catch {}
-    }
-    return result;
-  }
-
   private async sessionToResumeHere(): Promise<string | undefined> {
     const { sessionFlag } = this.options.startup;
     if (sessionFlag === undefined || sessionFlag === '') return undefined;
@@ -5709,8 +5489,6 @@ export class KimiTUI {
       info = await this.harness.getWorkspaceTrustInfo(workDir, {
         sessionId,
         additionalDirs: this.state.appState.additionalDirs,
-        environmentId: this.options.startup.environment,
-        environmentCwd: this.options.startup.environmentCwd,
       });
     } catch (error) {
       if (isKimiError(error) && error.code === ErrorCodes.SESSION_NOT_FOUND) return false;
@@ -5804,17 +5582,6 @@ export class KimiTUI {
   private sessionsPageFetchInFlight: Promise<boolean> | undefined;
 
   async showWorktreePanel(): Promise<void> {
-    if (this.environmentIdOf(this.state.appState.environment) !== 'local') {
-      this.track('worktree_entry_selected', { source: 'slash_command', available: false });
-      this.showStatus(
-        t({
-          en: "Worktrees aren't available for remote environments.",
-          zh: '远程环境不支持工作树。',
-        }),
-        'warning',
-      );
-      return;
-    }
     this.track('worktree_entry_selected', {
       source: 'slash_command',
       available: this.state.appState.isGitRepo ?? false,
@@ -6121,12 +5888,6 @@ export class KimiTUI {
       this.patchLivePane({ pendingApproval: null });
       this.approvalController.cancelAll('Approval panel displaced', false);
     }, 'approval');
-  }
-
-  private resolveApprovalEnvironment(): string | undefined {
-    const environment = this.state.appState.environment;
-    if (environment === undefined || environment.environmentId === 'local') return undefined;
-    return `${environment.type}:${environment.environmentId}`;
   }
 
   private hideApprovalPanel(): void {

@@ -1,8 +1,3 @@
-import type {
-  ModelCatalogItem as KapModelCatalogItem,
-  ProviderCatalogItem as KapProviderCatalogItem,
-  SetDefaultModelResponse as KapSetDefaultModelResponse,
-} from '@moonshot-ai/kap-server/contract';
 import { z } from 'zod';
 
 import type { ServiceContract, StreamingProcedureContract } from '../types.js';
@@ -23,7 +18,7 @@ export const modelCatalogItemSchema = z.object({
     })
     .optional(),
   fold: z.boolean(),
-}) satisfies z.ZodType<KapModelCatalogItem>;
+});
 
 export const providerCatalogStatusSchema = z.enum(['connected', 'error', 'unconfigured']);
 
@@ -44,12 +39,12 @@ export const providerCatalogItemSchema = z.object({
       excluded: z.array(z.string()),
     })
     .optional(),
-}) satisfies z.ZodType<KapProviderCatalogItem>;
+});
 
 export const setDefaultModelResponseSchema = z.object({
   default_model: z.string(),
   model: modelCatalogItemSchema,
-}) satisfies z.ZodType<KapSetDefaultModelResponse>;
+});
 
 const generateInputSchema = z.object({
   systemPrompt: z.string(),

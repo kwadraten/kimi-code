@@ -24,7 +24,6 @@ import {
 import { takeProgramResumeToken } from '@moonshot-ai/pi-tui';
 
 import { CLI_CLIENT_KIND, CLI_SHUTDOWN_TIMEOUT_MS, CLI_UI_MODE, PROCESS_NAME } from '#/constant/app';
-import { runHeadlessMigrate, type MigrateCommandOptions } from '#/migration/index';
 import { pruneUnusedCompileCaches } from '#/native/compile-cache';
 import { installNativeModuleHook } from '#/native/module-hook';
 import { cleanupStaleNativeCacheForCurrent, pruneOtherVersionCachesForCurrent } from '#/native/native-assets';
@@ -32,7 +31,6 @@ import { runNativeAssetSmokeIfRequested } from '#/native/smoke';
 import { startupTrace } from '#/utils/startup-trace';
 
 import { createProgram } from './commands';
-import { runExecServerCommand } from './exec-server';
 import { finalizeHeadlessRun } from './headless-exit';
 import type { CLIOptions } from './options';
 import { OptionConflictError, validateOptions } from './options';
@@ -114,23 +112,6 @@ export async function handleMainCommand(
   return { headlessCompleted: false };
 }
 
-async function handleMigrateCommand(
-  version: string,
-  options: MigrateCommandOptions,
-): Promise<void> {
-  if (options.configOnly && !options.run) {
-    process.stderr.write('error: --config-only requires --run\n');
-    process.exitCode = 2;
-    return;
-  }
-  if (options.run) {
-    process.exitCode = await runHeadlessMigrate({ configOnly: options.configOnly });
-    return;
-  }
-  const { runShell } = await import('./run-shell');
-  await runShell(MIGRATE_CLI_OPTIONS, version, { migrateOnly: true });
-}
-
 export async function handleUpgradeCommand(version: string, yes: boolean): Promise<void> {
   const telemetryBootstrap = createCliTelemetryBootstrap();
   const telemetryClient: TelemetryClient = {
@@ -164,21 +145,6 @@ export async function handleUpgradeCommand(version: string, yes: boolean): Promi
   }
   process.exit(exitCode);
 }
-
-const MIGRATE_CLI_OPTIONS: CLIOptions = {
-  session: undefined,
-  continue: false,
-  yolo: false,
-  auto: false,
-  plan: false,
-  model: undefined,
-  outputFormat: undefined,
-  prompt: undefined,
-  skillsDirs: [],
-  agent: undefined,
-  agentFiles: [],
-  environment: undefined,
-};
 
 export function main(): void {
   process.title = PROCESS_NAME;
@@ -245,14 +211,6 @@ function bootstrap(): void {
           process.exit(exitCode);
         });
     },
-    (migrateOptions) => {
-      void handleMigrateCommand(version, migrateOptions).catch(async (error: unknown) => {
-        await logStartupFailure('run migration', error);
-        process.stderr.write(formatStartupError(error, { operation: 'run migration' }));
-        process.stderr.write(`See log: ${resolveGlobalLogPath(resolveKimiHome())}\n`);
-        process.exit(1);
-      });
-    },
     (entry, args) => {
       void runPluginNodeEntry(entry, args).catch(async (error: unknown) => {
         await logStartupFailure('run plugin node entry', error);
@@ -278,11 +236,6 @@ function bootstrap(): void {
           process.exit(1);
         },
       );
-    },
-    (listen) => {
-      void runExecServerCommand(listen).then((code) => {
-        process.exitCode = code;
-      });
     },
   );
 

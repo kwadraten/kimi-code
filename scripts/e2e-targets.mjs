@@ -20,14 +20,6 @@ const rules = [
     ],
   },
   { project: 'tui-regular', file: model, paths: ['apps/kimi-code/src/tui/commands/config.ts'] },
-  {
-    project: 'web',
-    file: model,
-    paths: [
-      'apps/desktop/src/renderer/features/settings/ModelPoolMenu.vue',
-      'apps/desktop/src/renderer/features/settings/SecondaryModelSettings.vue',
-    ],
-  },
 ];
 
 export function targetCases(files) {

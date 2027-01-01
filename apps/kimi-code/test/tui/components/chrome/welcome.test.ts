@@ -98,22 +98,6 @@ describe('WelcomeComponent', () => {
     expect(off).toBe(base);
   });
 
-  it('shows the remote environment cwd instead of the local work directory', () => {
-    const lines = new WelcomeComponent({
-      ...appState,
-      workDir: '/Users/local/project',
-      environment: {
-        environmentId: 'remote-env',
-        type: 'ssh',
-        status: 'ready',
-        cwd: '/home/remote/project',
-      },
-    }).render(80);
-
-    expect(lines.some((line) => line.includes('/home/remote/project'))).toBe(true);
-    expect(lines.some((line) => line.includes('/Users/local/project'))).toBe(false);
-  });
-
   it('adds a Worktree line under Directory only inside a worktree', () => {
     vi.stubEnv('HOME', '/Users/me');
     vi.stubEnv('USERPROFILE', '/Users/me');

@@ -110,7 +110,6 @@ export interface ApprovalPanelData {
   description: string;
   display: DisplayBlock[];
   choices: ApprovalPanelChoice[];
-  environment?: string;
   subagent?: string;
 }
 

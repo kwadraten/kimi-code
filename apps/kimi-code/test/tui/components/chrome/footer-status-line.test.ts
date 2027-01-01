@@ -198,30 +198,25 @@ describe('runStatusLineCommand', () => {
 });
 
 describe('FooterComponent status_line command', () => {
-  it('passes the remote binding cwd and suppresses the local git branch', async () => {
-    const captured = join(tmpdir(), 'remote-payload.json');
+  it('passes the work directory and no git branch outside a repository', async () => {
+    const captured = join(tmpdir(), 'status-line-payload.json');
     const updated = deferred();
     const footer = new FooterComponent({
       ...baseState,
       statusLine: {
         items: null,
         command: nodeShellCommand(
-          `let input = ""; process.stdin.setEncoding("utf8"); process.stdin.on("data", chunk => { input += chunk; }); process.stdin.on("end", () => { require("node:fs").writeFileSync(${JSON.stringify(captured)}, input); process.stdout.write("remote-cwd"); });`,
+          `let input = ""; process.stdin.setEncoding("utf8"); process.stdin.on("data", chunk => { input += chunk; }); process.stdin.on("end", () => { require("node:fs").writeFileSync(${JSON.stringify(captured)}, input); process.stdout.write("payload-written"); });`,
         ),
       },
-      environment: {
-        environmentId: 'dev-box',
-        type: 'ssh',
-        status: 'ready',
-        cwd: '/remote/proj',
-      },
+      workDir: '/home/me/proj',
     }, () => updated.resolve());
     try {
       footer.render(120);
       await updated.promise;
-      expect(plain(footer.render(120)[0]!)).toContain('remote-cwd');
+      expect(plain(footer.render(120)[0]!)).toContain('payload-written');
       expect(JSON.parse(readFileSync(captured, 'utf8'))).toMatchObject({
-        cwd: '/remote/proj',
+        cwd: '/home/me/proj',
         gitBranch: null,
       });
     } finally {

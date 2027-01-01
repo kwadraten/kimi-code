@@ -34,15 +34,6 @@ function describe(send) {
   function add(label, ms) {
     if (time(ms)) marks.push({ label, ms: Math.round(ms) });
   }
-  const web = send.web;
-  add('填好', web?.inputReadyMs);
-  add('发回车', web?.enterMs);
-  for (const [label, request] of [['创建', web?.create], ['配置', web?.profile], ['提交', web?.submit]]) {
-    add(`${label}发出`, request?.startMs);
-    const code = Number.isInteger(request?.status) ? ` HTTP ${request.status}` : '';
-    add(`${label}响应${code}`, request?.responseMs);
-  }
-  add('查到回显', web?.echoMs);
   add('发送返回', send.returnedMs);
   if (send.state === 'received') {
     add('模型收件', send.receivedMs);

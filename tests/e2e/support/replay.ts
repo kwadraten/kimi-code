@@ -6,12 +6,8 @@ export type RecordMode = (typeof RECORD_MODES)[number];
 
 export const REPLAY_TYPES = {
   cast: 'application/x-asciicast',
-  wire: 'application/x-ndjson',
-  video: 'video/webm',
-  trace: 'application/zip',
 } as const;
 
-export const TRACE = 'trace';
 export const SECOND_TERMINAL_CAST = 'tui-second-terminal.cast';
 
 export const PRODUCT_LOG = 'product-log-';
@@ -29,8 +25,6 @@ export interface RecordingStart {
 }
 
 const CAST_LIMIT = 8 * 1024 * 1024;
-const WIRE_LIMIT = 16 * 1024 * 1024;
-const WIRE_MESSAGE_LIMIT = 64 * 1024;
 const COMPACT_AFTER = 4096;
 export const TRUNCATED_MARKER = '录制超过上限，更早的内容已截掉';
 const LOG_TIME = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s/;
@@ -104,19 +98,6 @@ export class Timeline<T> {
 
 type CastCode = 'o' | 'i' | 'r' | 'x';
 
-function seconds(milliseconds: number): number {
-  return Math.round(Math.max(0, milliseconds)) / 1000;
-}
-
-function clipped(text: string, limit: number): { readonly text: string; readonly truncated?: number } {
-  const size = Buffer.byteLength(text);
-  if (size <= limit) return { text };
-  const bytes = Buffer.from(text);
-  let end = limit;
-  while (end > 0 && (bytes[end] ?? 0) >> 6 === 0b10) end -= 1;
-  return { text: bytes.subarray(0, end).toString(), truncated: size };
-}
-
 function epochOf(at: number): number {
   return Date.now() - performance.now() + at;
 }
@@ -171,56 +152,6 @@ export class CastRecorder {
   }
 }
 
-type WireFrom = 'editor' | 'agent';
-type WireLine = { readonly from: WireFrom; readonly message: unknown } | { readonly from: WireFrom; readonly text: string; readonly truncated?: number };
-
-export class WireRecorder {
-  readonly startedAt: number;
-  private readonly timeline: Timeline<WireLine>;
-
-  constructor({ limit = WIRE_LIMIT, now = () => performance.now() }: { readonly limit?: number; readonly now?: () => number } = {}) {
-    this.timeline = new Timeline(limit, now);
-    this.startedAt = now();
-  }
-
-  message(from: WireFrom, line: string): void {
-    const size = Buffer.byteLength(line);
-    if (size > WIRE_MESSAGE_LIMIT) {
-      this.text(from, line);
-      return;
-    }
-    let message: unknown;
-    try {
-      message = JSON.parse(line);
-    } catch {
-      this.timeline.add({ from, text: line }, size);
-      return;
-    }
-    this.timeline.add({ from, message }, size);
-  }
-
-  text(from: WireFrom, line: string): void {
-    const clip = clipped(line, WIRE_MESSAGE_LIMIT);
-    this.timeline.add({ from, ...clip }, Buffer.byteLength(clip.text));
-  }
-
-  mark(label: string): void {
-    this.timeline.mark(label);
-  }
-
-  render(): string {
-    const lines = this.timeline.entries().map((entry) => {
-      const t = seconds(entry.at - this.startedAt);
-      return JSON.stringify('marker' in entry ? { t, step: entry.marker } : { t, ...entry.value });
-    });
-    return lines.length === 0 ? '' : `${lines.join('\n')}\n`;
-  }
-
-  async save(path: string): Promise<void> {
-    await writeFile(path, this.render());
-  }
-}
-
 function jsonLines(text: string): unknown[] {
   return text
     .split('\n')
@@ -232,12 +163,6 @@ export function replayMarkers(contentType: string, text: string): string[] | und
   if (contentType === REPLAY_TYPES.cast) {
     const [, ...events] = jsonLines(text);
     return events.flatMap((event) => (Array.isArray(event) && event[1] === 'm' && typeof event[2] === 'string' ? [event[2]] : []));
-  }
-  if (contentType === REPLAY_TYPES.wire) {
-    return jsonLines(text).flatMap((line) => {
-      const step = typeof line === 'object' && line !== null && 'step' in line ? line.step : undefined;
-      return typeof step === 'string' ? [step] : [];
-    });
   }
   return undefined;
 }

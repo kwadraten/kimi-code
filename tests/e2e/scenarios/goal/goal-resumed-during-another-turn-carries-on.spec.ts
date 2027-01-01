@@ -6,7 +6,7 @@ const CONTINUE = /^Continue working toward the active goal\./;
 
 scenario(
   'resumes a paused goal while the agent answers another message, lets that answer finish, and then goes on with the goal',
-  { except: { desktop: 'Resuming during a turn is a slash command here; the desktop driver resumes only between turns.', web: 'Resuming during a turn is a slash command here; the page driver resumes only between turns.', acp: 'kimi acp does not publish /goal among its commands, and ACP has no request that starts, pauses, resumes or cancels a goal.' } },
+  {},
   async ({ product, model }) => {
     const question = 'What time is the release?';
     model.script(

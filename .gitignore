@@ -20,9 +20,6 @@ plugins/cdn/
 .kimi-code/local.toml
 .kimi-sandbox/
 .vscode/
-!apps/vscode/.vscode/
-!apps/vscode/.vscode/*.json
-apps/vscode/artifacts/
 
 Dockerfile
 docker-compose.yml
@@ -45,7 +42,7 @@ handover.md
 *-demo.html
 *-demos.html
 
-# desktop (kimi-code-app) local signing & test outputs
+# local signing & test outputs
 .env
 .ci-signing/
 mac_keys
