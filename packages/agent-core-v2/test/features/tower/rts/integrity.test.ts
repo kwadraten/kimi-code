@@ -23,7 +23,7 @@ import type { RtsEventType, RtsRole } from '#/features/tower/rts/roles';
 import { claimJobs, expireLeases, failJob, heartbeatJob, remainingBudget, settleJob, submitEvaluation } from '#/features/tower/rts/runner';
 import { summarizePairs } from '#/features/tower/rts/statistics';
 
-import { binding, COMMIT, conformance, ENGINE, evaluationKey, library as fixtureLibrary, playPanel, REPLAY, RUSH, RUSH_TO_SIEGE, SIEGE } from './fixtures';
+import { binding, COMMIT, conformance, ENGINE, evaluationKey, KERNEL, library as fixtureLibrary, playPanel, REPLAY, RUSH, RUSH_TO_SIEGE, SIEGE } from './fixtures';
 
 const { library, transitionSet } = fixtureLibrary();
 const TOWER = '2026-12-30T00:00:00.000Z';
@@ -496,6 +496,16 @@ describe('completion', () => {
       expect(problems(role)).toEqual([]);
     },
   );
+
+  it('holds back a method built on a task the kernel does not have', () => {
+    deliver('strategy');
+    const invented = { ...RUSH, methodId: 'sentries', subtasks: [...RUSH.subtasks, { id: 'place', task: 'place-sentry', after: [] }] };
+    record('strategy', 'rts.method-ready.v1', { method: invented });
+    expect(problems('strategy')).toEqual([]);
+    state.kernel = KERNEL;
+    expect(problems('strategy')).toEqual([expect.stringMatching(/"sentries@1" uses task\(s\) that kernel interface k0\.1 does not have: place-sentry/)]);
+    expect(problems('counter')).not.toContainEqual(expect.stringContaining('place-sentry'));
+  });
 
   it('leaves other missions out, and lets a degraded gap pass', () => {
     deliver('strategy');

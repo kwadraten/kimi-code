@@ -37,9 +37,9 @@ To change prompt text, add a version in `prompts/index.ts` instead of editing a 
 
 ## Messages
 
-RTS messages use `tower.send`. The subject is the event name, and the body is `{ "schemaVersion": 1, "eventId": "...", "payload": { ... } }`. A malformed event, or one that the sender's role may not send, is refused before anything is stored or delivered. A repeated event is neither registered nor delivered twice; the same `eventId` with other content is refused.
+RTS messages use `tower.send`. The subject is the event name, and the body is `{ "schemaVersion": 1, "eventId": "...", "payload": { ... } }`. A malformed event, or one that the sender's role may not send, is refused before anything is stored or delivered. A repeated event is neither registered nor delivered twice; the same `eventId` with other content is refused. `tower.rts.help({ event })` returns a valid example, the rules that the schema cannot express, and the schema. When a script ignores the result of a refused RTS message, `TowerExec` prints the refusal anyway.
 
-`rts.discipline-report.v1` carries the evidence for the disciplines: data sources and reused APIs, performance figures, and the visual check. `tower.complete` requires a report for the current branch tip, plus the deliverable of the role, a replay analysis for roles that study matches, and an answer to every blocker gap.
+`rts.discipline-report.v1` carries the evidence for the disciplines: data sources and reused APIs, performance figures, and the visual check. `tower.complete` requires a report for the current branch tip, plus the deliverable of the role, a replay analysis for roles that study matches, and an answer to every blocker gap. It also refuses a method whose subtasks use a task that the kernel does not have.
 
 ## Evaluation
 
@@ -100,4 +100,4 @@ Agents without a role keep the behavior they had before.
 
 - Engine work: profiling, Exact Fast and Approx Fast modes, and engine checkpoints. `rts.qualify` only judges measurements of such modes. The release gate accepts official L4 results only, so a fast mode can never support a release.
 - A game bot. `kernel.ts` is a small reference. A bot implements the same semantics in its own runtime and proves it with traces.
-- Results. No match, prompt experiment, or K1 release has been run with this module. [The audit](tower-rts-audit.md) lists what has been verified and what is blocked.
+- Results. No candidate has been evaluated in a real match, and no prompt experiment or K1 release has been run with this module. [The audit](tower-rts-audit.md) lists what has been verified and what is blocked.

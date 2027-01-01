@@ -148,14 +148,20 @@ export const MethodPackageSchema = z
       ctx.addIssue({ code: 'custom', path: ['entryStates'], message: `entry state "${id}" is declared twice` });
     }
     for (const state of method.entryStates ?? []) {
+      const refuse = (message: string): void => {
+        ctx.addIssue({ code: 'custom', path: ['entryStates'], message: `entry state "${state.id}" ${message}` });
+      };
+      if (state.id === 'start') refuse('is reserved: every method can start from the beginning without declaring it');
       const completed = new Set(state.completed);
-      const open = method.subtasks.filter((node) => completed.has(node.id) && node.after.some((dep) => !completed.has(dep)));
-      if (state.id === 'start' || state.completed.some((id) => !nodes.has(id)) || open.length > 0) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['entryStates'],
-          message: `entry state "${state.id}" must not be named "start" and must list nodes together with everything they follow`,
-        });
+      const unknown = state.completed.filter((id) => !nodes.has(id));
+      if (unknown.length > 0) {
+        refuse(`lists ${unknown.join(', ')}, but "completed" takes ids of this method's own subtasks: ${[...nodes].join(', ')}`);
+      }
+      for (const node of method.subtasks) {
+        const missing = node.after.filter((dep) => !completed.has(dep));
+        if (completed.has(node.id) && missing.length > 0) {
+          refuse(`completes "${node.id}" without ${missing.join(', ')}, which it follows`);
+        }
       }
     }
     if (topologicalOrder(method.subtasks) === undefined) {

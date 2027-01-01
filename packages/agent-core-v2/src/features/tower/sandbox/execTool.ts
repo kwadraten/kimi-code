@@ -67,6 +67,7 @@ import {
   RTS_MAIN_METHODS,
   RTS_WORKER_METHODS,
 } from '../rts/service';
+import { isRtsSubject } from '../rts/events';
 import { deliverTowerMessage, TowerCompleteOp, TowerReviewOp, TowerSendOp } from './ops/messaging';
 import { TowerSpawnOp } from './ops/spawn';
 import { TowerFindingOp, TowerMissionOp } from './ops/tracking';
@@ -251,6 +252,7 @@ export class TowerExecTool implements ITowerExecTool {
     const inflight = new Set<AgentToolExecutionHandler>();
     const callerStep = ctx.context.step;
     const step = callerStep === undefined ? -1 : -(callerStep + 1);
+    const refusedRts: string[] = [];
     let ops = 0;
     let sequence = 0;
 
@@ -280,6 +282,9 @@ export class TowerExecTool implements ITowerExecTool {
           return `${toolCallId}:${String(sequence)}`;
         },
       );
+      if (!outcome.ok && method === 'send' && isRtsSubject((payload as { subject: string }).subject)) {
+        refusedRts.push(outcome.output);
+      }
       if (
         !this.isWorker &&
         outcome.ok &&
@@ -318,6 +323,9 @@ export class TowerExecTool implements ITowerExecTool {
     if (result.stdout.length > 0) sections.push(result.stdout);
     if (result.returnValue !== undefined) sections.push(`return: ${result.returnValue}`);
     if (result.errorMessage !== undefined) sections.push(`Error: ${result.errorMessage}`);
+    const shown = sections.join('\n\n');
+    const unseen = refusedRts.filter((text) => !shown.includes(text) && !shown.includes(JSON.stringify(text).slice(1, -1)));
+    if (unseen.length > 0) sections.push(`Refused RTS messages (the script did not print them):\n${unseen.map((text) => `- ${text}`).join('\n')}`);
     if (sections.length === 0) sections.push('(no output)');
     const output = sections.join('\n\n');
     if (result.truncated) ctx.set({ truncated: true });

@@ -1356,8 +1356,8 @@ describe('TowerSpawnOp', () => {
       const result = await execute({ ...RTS_ARGS, instructions: 'Focus on tank rushes.' });
 
       expect(result.isError).toBeUndefined();
-      expect(result.output).toContain('role: strategy (claude-inspired-v1 v2)');
-      const layers = composeRtsLayers({ role: 'strategy', profile: 'claude-inspired-v1', version: '2' });
+      expect(result.output).toContain('role: strategy (claude-inspired-v1 v3)');
+      const layers = composeRtsLayers({ role: 'strategy', profile: 'claude-inspired-v1', version: '3' });
       const changed = createdLoopUpdate.mock.calls[0]![0];
       expect(changed.systemPrompt).toBe(`intro\n\n${TOWER_WORKER_ROLE}\n\n${layers}\n\noutro`);
       expect(changed.disallowedTools).toEqual(['CronCreate', 'CronDelete', 'CronList']);
@@ -1370,7 +1370,7 @@ describe('TowerSpawnOp', () => {
       expect(order).toEqual(order.toSorted((left, right) => left - right));
 
       expect((await store.load()).roster.agents[0]).toMatchObject({
-        role: 'strategy', promptProfile: 'claude-inspired-v1', promptVersion: '2',
+        role: 'strategy', promptProfile: 'claude-inspired-v1', promptVersion: '3',
       });
       const [run] = (await new RtsRegistry(store).load()).runs;
       expect(run).toMatchObject({
@@ -1392,7 +1392,7 @@ describe('TowerSpawnOp', () => {
     });
 
     it('takes the prompt profile for the A arm of an experiment', async () => {
-      await execute({ ...RTS_ARGS, prompt_profile: 'tower-core', prompt_version: '1' });
+      await execute({ ...RTS_ARGS, prompt_profile: 'tower-core' });
 
       const { systemPrompt } = createdLoopUpdate.mock.calls[0]![0];
       expect(systemPrompt).toContain(CORE_DISCIPLINES_PROMPT);

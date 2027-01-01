@@ -634,6 +634,21 @@ describe('TowerExecTool', () => {
         'gate:denied',
       ]);
 
+      const send = `tower.send({ to: 'tower', subject: 'rts.architecture-gap.v1', body: '{"extra":1}' })`;
+      const silent = await executeTool(workerExec, { args: { code: `await ${send};` }, ...execContext('worker_silent') });
+      expect(outputText(silent)).toMatch(/^Refused RTS messages \(the script did not print them\):\n- rts\.architecture-gap\.v1 envelope is invalid/);
+      const printed = await executeTool(workerExec, {
+        args: { code: `console.log(JSON.stringify(await ${send}));` },
+        ...execContext('worker_printed'),
+      });
+      expect(outputText(printed)).toContain('envelope is invalid');
+      expect(outputText(printed)).not.toContain('did not print them');
+      const plain = await executeTool(workerExec, {
+        args: { code: `await tower.send({ to: 'nobody', subject: 'hello', body: 'x' });` },
+        ...execContext('worker_plain'),
+      });
+      expect(outputText(plain)).toBe('(no output)');
+
       model.lane('main').script(say('Noted the M1 completion.'));
       const wakeTurnEnded = new Promise<void>((resolve) => {
         const subscription = agent.get(IEventBus).subscribe(CoreLoopEvent, (envelope) => {

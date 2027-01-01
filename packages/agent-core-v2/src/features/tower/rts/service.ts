@@ -47,6 +47,7 @@ import {
   EngineQualificationPolicySchema,
   qualifyEngineMode,
 } from './engineModes';
+import { RTS_EVENT_HELP } from './eventHelp';
 import { createRtsEvent, renderRtsBody, RTS_EVENT_PAYLOADS, type RtsEvent } from './events';
 import { comparePromptTrials, createPromptExperiment, PromptExperimentPlanSchema, PromptTrialSchema } from './experiment';
 import { assessFitness, evolve, searchEvidence, selectParents } from './genetic';
@@ -296,6 +297,7 @@ class RtsService {
       return {
         subject: input.event,
         body: { schemaVersion: RTS_SCHEMA_VERSION, eventId: '<unique id>', payload: '<payload>' },
+        ...RTS_EVENT_HELP[input.event],
         payloadSchema: toInputJsonSchema(RTS_EVENT_PAYLOADS[input.event]),
         roles: Object.entries(RTS_ROLE_DEFINITIONS)
           .filter(([, role]) => role.events.includes(input.event!))

@@ -377,6 +377,20 @@ export function completionProblems(input: {
       if (!issue(gap)) problems.push(`the discipline report cites gap "${gap}", but no rts.architecture-gap.v1 reported it`);
     }
   }
+  const { kernel } = registry;
+  if (kernel !== undefined) {
+    const tasks = new Set([...kernel.atomicTasks, ...kernel.compoundTasks].map((task) => task.id));
+    for (const record of events) {
+      if (record.type !== 'rts.method-ready.v1') continue;
+      const { method } = record.payload as RtsEventPayloads['rts.method-ready.v1'];
+      const unknown = [...new Set(method.subtasks.map((node) => node.task).filter((task) => !tasks.has(task)))];
+      if (unknown.length > 0) {
+        problems.push(
+          `method "${methodKey(method)}" uses task(s) that kernel interface ${kernel.interfaceVersion} does not have: ${unknown.join(', ')} — report the missing task with rts.architecture-gap.v1 and wait for it`,
+        );
+      }
+    }
+  }
   const files = (record: RtsEventRecord): readonly string[] => {
     if (record.type === 'rts.method-ready.v1') {
       return (record.payload as RtsEventPayloads['rts.method-ready.v1']).method.code.paths;

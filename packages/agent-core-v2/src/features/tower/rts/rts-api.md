@@ -12,7 +12,7 @@ Tower refuses three things for agents with a role: resuming a reviewer, starting
 
 - `await tower.rts.status()` — registered packages, evidence, jobs, budget, open issues, the three graphs, the current snapshot, and `recovery`: what to do with each agent after an interruption. Follow `recovery`; `ask-human` always means the user decides.
 - `await tower.rts.get({ kind, id })` — one full record. Kinds: method, transition, counter, library, transitionSet, genome, job, evidence, issue, snapshot, event, run, conformance, experiment.
-- `await tower.rts.help({ event })` — the payload schema of one RTS message.
+- `await tower.rts.help({ event })` — a valid example, the rules, and the payload schema of one RTS message.
 - `await tower.rts.gate({ genomeHash, candidateCommit, botBuild, baseline, engineVersion, policy? })` — release blocks, without changing anything.
 
 ## Search

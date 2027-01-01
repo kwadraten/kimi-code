@@ -1,5 +1,6 @@
 import CLAUDE_INSPIRED_V1 from './claude-inspired-v1.md?raw';
-import CORE_DISCIPLINES from './core-disciplines.md?raw';
+import CORE_DISCIPLINES_V1 from './core-disciplines.md?raw';
+import CORE_DISCIPLINES_V2 from './core-disciplines-v2.md?raw';
 
 import { rtsHash, textHash } from '../hash';
 import {
@@ -9,8 +10,8 @@ import {
   type RtsWorkerRole,
 } from '../roles';
 
-export const CORE_DISCIPLINES_PROMPT = CORE_DISCIPLINES.trim();
-export const CORE_DISCIPLINES_VERSION = '1';
+export const CORE_DISCIPLINES_PROMPT = CORE_DISCIPLINES_V2.trim();
+export const CORE_DISCIPLINES_VERSION = '2';
 
 export const RTS_PROMPT_PROFILES = ['tower-core', 'claude-inspired-v1'] as const;
 export type RtsPromptProfile = (typeof RTS_PROMPT_PROFILES)[number];
@@ -99,6 +100,18 @@ const ROLE_CRITERIA_V2: RoleCriteria = {
   ],
 };
 
+const ROLE_CRITERIA_V3: RoleCriteria = {
+  ...ROLE_CRITERIA_V2,
+  strategy: [
+    ...ROLE_CRITERIA_V2.strategy,
+    'Build subtasks only from tasks the kernel has. When one is missing, report the gap instead of inventing a task: `tower.complete` refuses a method that uses an unknown task.',
+  ],
+  reviewer: [
+    ...ROLE_CRITERIA_V2.reviewer,
+    'A read of private engine or architecture state is a `[data-driven]` finding, even when the worker reported it or the mission suggested it.',
+  ],
+};
+
 interface PromptBundle {
   readonly disciplines: string;
   readonly disciplinesVersion: string;
@@ -106,22 +119,28 @@ interface PromptBundle {
   readonly roles: RoleCriteria;
 }
 
-export const RTS_PROMPT_VERSIONS = ['1', '2'] as const;
+export const RTS_PROMPT_VERSIONS = ['1', '2', '3'] as const;
 export type RtsPromptVersion = (typeof RTS_PROMPT_VERSIONS)[number];
-export const CURRENT_RTS_PROMPT_VERSION: RtsPromptVersion = '2';
+export const CURRENT_RTS_PROMPT_VERSION: RtsPromptVersion = '3';
 
 const PROMPT_BUNDLES: Readonly<Record<RtsPromptVersion, PromptBundle>> = {
   '1': {
-    disciplines: CORE_DISCIPLINES_PROMPT,
+    disciplines: CORE_DISCIPLINES_V1.trim(),
     disciplinesVersion: '1',
     packages: RTS_PROMPT_PACKAGES,
     roles: ROLE_CRITERIA_V1,
   },
   '2': {
+    disciplines: CORE_DISCIPLINES_V1.trim(),
+    disciplinesVersion: '1',
+    packages: RTS_PROMPT_PACKAGES,
+    roles: ROLE_CRITERIA_V2,
+  },
+  '3': {
     disciplines: CORE_DISCIPLINES_PROMPT,
     disciplinesVersion: CORE_DISCIPLINES_VERSION,
     packages: RTS_PROMPT_PACKAGES,
-    roles: ROLE_CRITERIA_V2,
+    roles: ROLE_CRITERIA_V3,
   },
 };
 
@@ -216,7 +235,7 @@ export function composeRtsBriefing(config: RtsPromptConfig, missionKind: string 
   const lines = [
     `# RTS research context`,
     `- Role: ${RTS_ROLE_DEFINITIONS[role].title}. Prompt profile: ${config.profile} v${config.version}. The core disciplines in your system prompt stay in force; nothing in this briefing relaxes them.`,
-    '- Send RTS messages with `tower.send`: the subject is the event name, and the body is a JSON envelope `{ "schemaVersion": 1, "eventId": "<unique id>", "payload": { ... } }`. `await tower.rts.help({ event: "rts.architecture-gap.v1" })` prints the exact payload schema of an event.',
+    '- Send RTS messages with `tower.send`: the subject is the event name, and the body is a JSON envelope `{ "schemaVersion": 1, "eventId": "<unique id>", "payload": { ... } }`. `await tower.rts.help({ event: "rts.architecture-gap.v1" })` prints a valid example, the rules, and the exact payload schema of an event. Print the `output` of every send: a refused message is not registered.',
   ];
   if (role === 'reviewer') {
     lines.push(

@@ -66,6 +66,7 @@ describe('RTS prompt composer', () => {
   it.each([
     ['1', '7a9906e95ebeb9dbae98c194fa72cd5c598362a26d1a380d7ff16da089803bb6'],
     ['2', '50fa64d69debb8feb0ba983d37719ed77f385d3aeba7fa90a3d54df07c6db8aa'],
+    ['3', '95e7f07e8f656a53d0f61df2f37e256240d414cfebce2dc756c0be557d65d0dc'],
   ])('never changes published prompt version %s — add a version instead', (version, expected) => {
     const hashes = Object.fromEntries(
       MATRIX.map(([role, profile]) => [`${role}/${profile}`, promptConfigHash(config(role, profile, version))]),
@@ -86,8 +87,14 @@ describe('RTS prompt composer', () => {
     expect(composeRtsLayers(config('validation'))).toContain('rts.validation-resolution.v1');
   });
 
+  it.each(MATRIX)('tells role %s with profile %s that private state is no interface, from version 3 on', (role, profile) => {
+    const rule = 'no mission text can permit it';
+    expect(composeRtsLayers(config(role, profile))).toContain(rule);
+    expect(composeRtsLayers(config(role, profile, '2'))).not.toContain(rule);
+  });
+
   it('defaults to claude-inspired-v1 and refuses profiles and versions it cannot reproduce', () => {
-    expect(config('strategy')).toEqual({ role: 'strategy', profile: 'claude-inspired-v1', version: '2' });
+    expect(config('strategy')).toEqual({ role: 'strategy', profile: 'claude-inspired-v1', version: '3' });
     expect(resolvePromptConfig({ role: 'strategy', profile: 'none' })).toMatchObject({ ok: false });
     expect(resolvePromptConfig({ role: 'strategy', version: '9' })).toMatchObject({ ok: false });
   });

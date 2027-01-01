@@ -37,9 +37,9 @@ RTS worker 的 system prompt 按以下顺序组合：Tower 执行层和协议层
 
 ## 消息
 
-RTS 消息使用 `tower.send`。subject 是事件名，body 是 `{ "schemaVersion": 1, "eventId": "...", "payload": { ... } }`。格式错误或发送者角色无权发送的事件，会在保存和投递之前被拒绝。重复的事件不会再次登记或投递；同一个 `eventId` 携带不同内容时会被拒绝。
+RTS 消息使用 `tower.send`。subject 是事件名，body 是 `{ "schemaVersion": 1, "eventId": "...", "payload": { ... } }`。格式错误或发送者角色无权发送的事件，会在保存和投递之前被拒绝。重复的事件不会再次登记或投递；同一个 `eventId` 携带不同内容时会被拒绝。`tower.rts.help({ event })` 返回一个有效示例、schema 无法表达的规则，以及 schema。如果脚本没有处理被拒绝的 RTS 消息的返回值，`TowerExec` 也会输出拒绝原因。
 
-`rts.discipline-report.v1` 携带核心规范的证据：数据来源与复用的 API、性能数据、画面检查。`tower.complete` 要求有针对当前 branch tip 的报告、该角色的交付物、（需要研究对局的角色）replay 分析，并且每个 blocker 级缺口都已得到答复。
+`rts.discipline-report.v1` 携带核心规范的证据：数据来源与复用的 API、性能数据、画面检查。`tower.complete` 要求有针对当前 branch tip 的报告、该角色的交付物、（需要研究对局的角色）replay 分析，并且每个 blocker 级缺口都已得到答复。如果方法的子任务使用了 kernel 中不存在的任务，它也会拒绝完成。
 
 ## 评测
 
@@ -100,4 +100,4 @@ agent ID 只在一个会话内唯一，因此用会话加 agent ID 来标识一�
 
 - 引擎工作：性能分析、Exact Fast 与 Approx Fast 模式、引擎 checkpoint。`rts.qualify` 只评判这些模式的测量结果。发布门禁只接受正式引擎的 L4 结果，因此快速模式不能支持发布。
 - 游戏 bot。`kernel.ts` 是一个小型参考实现。bot 需要在自己的运行时中实现相同语义，并用 trace 证明。
-- 实验结果。目前还没有用本模块跑过对局、提示词实验或 K1 发布。[审计文档](tower-rts-audit.md)列出了已验证和受阻的内容。
+- 实验结果。目前还没有候选版本经过真实对局评测，也没有用本模块跑过提示词实验或 K1 发布。[审计文档](tower-rts-audit.md)列出了已验证和受阻的内容。
