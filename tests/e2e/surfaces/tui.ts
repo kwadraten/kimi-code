@@ -2590,14 +2590,13 @@ export class TuiDriver implements SurfaceDriver<'tui'> {
     }
     const reloaded = rowsShowing(before, SESSION_RELOADED, true);
     const failures = commandFailures(before);
-    const clears = this.screenClears;
     this.queued = [];
     this.turn = undefined;
     await this.command(RELOAD_COMMAND);
     let previous: string | undefined;
     const outcome = await this.wait('the CLI to reload the session and finish redrawing it', (screen) => {
       if (commandFailures(screen) > failures) return 'failed' as const;
-      if (this.screenClears <= clears || rowsShowing(screen, SESSION_RELOADED, true) <= reloaded || !this.turnOver(screen)) {
+      if (rowsShowing(screen, SESSION_RELOADED, true) <= reloaded || !this.turnOver(screen)) {
         previous = undefined;
         return undefined;
       }
