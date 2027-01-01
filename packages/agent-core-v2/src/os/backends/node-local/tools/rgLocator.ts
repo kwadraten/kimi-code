@@ -6,28 +6,19 @@ import { pipeline } from 'node:stream/promises';
 
 import { kimiRegionProfile, type KimiRegion } from '#/features/serviceRegion/profile';
 import { resolveKimiRegion } from '#/features/serviceRegion/resolve';
-import { dirname, join } from 'pathe';
+import { join } from 'pathe';
 
 import { abortable, throwIfAborted } from '#/_base/utils/abort';
 import { Error2 } from '#/_base/errors/errors';
-import { LOCAL_ENVIRONMENT_ID, type Environment } from '#/environment/environment';
-import {
-  getShareBinRgPath,
-  isOpenHarmonyEnvironment,
-  isRemoteEnvironment,
-  shareBinRgPath,
-} from '#/environment/shareBinRg';
+import type { Environment } from '#/environment/environment';
+import { getShareBinRgPath, isOpenHarmonyEnvironment } from '#/environment/shareBinRg';
 import { OsFsErrors } from '#/os/interface/hostFsErrors';
 import {
   extractBinaryFromTarGz,
   extractBinaryFromZip,
   verifyBinaryArchiveChecksum,
 } from './binaryArchive';
-import {
-  markRemoteBinaryExecutable,
-  stageAndInstallBinary,
-  writeRemoteStagedBinary,
-} from './binaryInstall';
+import { stageAndInstallBinary } from './binaryInstall';
 import { hasOhosElfCodeSign, isElfBinary, selfSignOhosElf } from './ohosElfCodeSign';
 
 export { getShareBinRgPath } from '#/environment/shareBinRg';
@@ -72,7 +63,6 @@ export interface EnsureRgPathOptions {
   readonly shareDir?: string | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly allowCachedFallback?: boolean;
-  readonly environment?: Environment | undefined;
   readonly resolveRegion?: () => KimiRegion | undefined;
 }
 
@@ -96,11 +86,6 @@ export async function ensureRgPath(
   options: EnsureRgPathOptions = {},
 ): Promise<RgResolution> {
   throwIfAborted(options.signal);
-  const environment = options.environment;
-  if (environment !== undefined && environment.identity.environmentId !== LOCAL_ENVIRONMENT_ID) {
-    const resolution = ensureRemoteRgPath(probe, environment, options);
-    return options.signal === undefined ? resolution : abortable(resolution, options.signal);
-  }
   const shareDir = options.shareDir ?? getShareDir();
   const resolution = resolveRgPath(probe, shareDir, options);
   return options.signal === undefined ? resolution : abortable(resolution, options.signal);
@@ -160,96 +145,6 @@ async function isSignedOhosElfFile(path: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-const remoteRgResolutions = new Map<string, Promise<RgResolution>>();
-
-function ensureRemoteRgPath(
-  probe: RgProbe,
-  environment: Environment,
-  options: EnsureRgPathOptions,
-): Promise<RgResolution> {
-  const key = `${environment.identity.environmentId} ${environment.identity.generation}`;
-  let pending = remoteRgResolutions.get(key);
-  if (pending === undefined) {
-    pending = resolveRemoteRgPath(probe, environment, options).catch((error: unknown) => {
-      remoteRgResolutions.delete(key);
-      throw error;
-    });
-    remoteRgResolutions.set(key, pending);
-  }
-  return pending;
-}
-
-async function resolveRemoteRgPath(
-  probe: RgProbe,
-  environment: Environment,
-  options: EnsureRgPathOptions,
-): Promise<RgResolution> {
-  throwIfAborted(options.signal);
-  const system = await probe.exec(['rg', '--version']).catch(() => ({ exitCode: -1 }));
-  if (system.exitCode === 0) return { path: 'rg', source: 'system-path' };
-  if (options.allowCachedFallback !== true) {
-    throw new Error2(OsFsErrors.codes.OS_FS_UNAVAILABLE, 'ripgrep (rg) is not available on PATH');
-  }
-  throwIfAborted(options.signal);
-  const binPath = shareBinRgPath(environment);
-  const binDir = environment.path?.dirname(binPath) ?? dirname(binPath);
-  const cached = await probe.exec([binPath, '--version']).catch(() => ({ exitCode: -1 }));
-  if (cached.exitCode === 0) return { path: binPath, source: 'share-bin-cached' };
-  throwIfAborted(options.signal);
-  await installRemoteRg(probe, environment, binDir, binPath, options.resolveRegion);
-  const installed = await probe.exec([binPath, '--version']).catch(() => ({ exitCode: -1 }));
-  if (installed.exitCode !== 0) {
-    throw new Error2(
-      OsFsErrors.codes.OS_FS_UNAVAILABLE,
-      `ripgrep was installed to ${binPath} but failed to run`,
-    );
-  }
-  return { path: binPath, source: 'share-bin-downloaded' };
-}
-
-async function installRemoteRg(
-  probe: RgProbe,
-  environment: Environment,
-  binDir: string,
-  binPath: string,
-  resolveRegion: (() => KimiRegion | undefined) | undefined,
-): Promise<void> {
-  const host = environment.host;
-  if (host === undefined) {
-    throw new Error2(
-      OsFsErrors.codes.OS_FS_UNAVAILABLE,
-      'environment does not provide host information for the ripgrep install',
-    );
-  }
-  const target = detectRemoteTarget(host.osKind, host.osArch);
-  if (target === undefined) {
-    throw new Error2(
-      OsFsErrors.codes.OS_FS_UNAVAILABLE,
-      `Unsupported platform/arch for ripgrep download: ${host.osKind}/${host.osArch}`,
-      { details: { osKind: host.osKind, osArch: host.osArch } },
-    );
-  }
-  const fs = environment.fs;
-  if (fs === undefined) {
-    throw new Error2(
-      OsFsErrors.codes.OS_FS_UNAVAILABLE,
-      'environment does not provide fs for the ripgrep install',
-    );
-  }
-  const binary = await downloadRgBinary(target, resolveRegion);
-  await writeRemoteStagedBinary(fs, binDir, binPath, binary);
-  if (host.pathClass === 'win32') return;
-  await markRemoteRgExecutable(probe, binPath, host.osKind);
-}
-
-export async function markRemoteRgExecutable(
-  probe: RgProbe,
-  binPath: string,
-  osKind: string,
-): Promise<void> {
-  return markRemoteBinaryExecutable(probe, binPath, osKind);
 }
 
 export async function findExistingRg(
@@ -325,10 +220,6 @@ export function detectTarget(): string | undefined {
         : process.platform === 'win32' ? 'Windows'
           : process.platform;
   return rgTargetFor(osKind, process.arch);
-}
-
-export function detectRemoteTarget(osKind: string, osArch: string): string | undefined {
-  return rgTargetFor(osKind, osArch);
 }
 
 function rgTargetFor(osKind: string, osArch: string): string | undefined {
@@ -455,23 +346,6 @@ async function downloadAndInstallRg(
   }
 }
 
-async function downloadRgBinary(
-  target: string,
-  resolveRegion: (() => KimiRegion | undefined) | undefined,
-): Promise<Uint8Array> {
-  const archive = rgArchiveForTarget(target, resolveRegion);
-  const tmp = await mkdtemp(join(tmpdir(), 'kimi-rg-'));
-  try {
-    const archivePath = join(tmp, archive.archiveName);
-    await fetchRgArchive(archive, archivePath);
-    const extracted = await extractRgArchive(archive, archivePath, tmp);
-    const bytes = await readFile(extracted);
-    return target === OHOS_RG_TARGET ? selfSignOhosElf(bytes) : bytes;
-  } finally {
-    await rm(tmp, { recursive: true, force: true });
-  }
-}
-
 export async function verifyArchiveChecksum(
   archivePath: string,
   archiveName: string,
@@ -497,22 +371,6 @@ export function rgUnavailableMessage(cause: unknown, environment?: Environment):
     ? 'Alternatively, drop an OpenHarmony rg binary'
     : 'Alternatively, drop a static rg binary';
   const selfSignNote = isOhos ? ' (unsigned binaries are self-signed automatically)' : '';
-  if (isRemoteEnvironment(environment)) {
-    const shareBin = shareBinRgPath(environment);
-    const remoteFallback = isOhos
-      ? `Alternatively, drop a signed OpenHarmony rg binary at ${shareBin} on the target (unsigned binaries are only self-signed locally)`
-      : `Alternatively, drop a static rg binary at ${shareBin} on the target`;
-    return (
-      `ripgrep (rg) is not available on environment "${environment.identity.environmentId}" and the automatic bootstrap failed.\n` +
-      `\n` +
-      `Error: ${detail}\n` +
-      `\n` +
-      `Fix options (install on the target):\n` +
-      `${fixOptions}\n` +
-      `\n` +
-      remoteFallback
-    );
-  }
   const shareBin = getShareBinRgPath();
   return (
     `ripgrep (rg) is not available and the automatic bootstrap failed.\n` +

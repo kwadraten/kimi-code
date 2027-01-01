@@ -16,7 +16,6 @@ import {
 import { t } from '#/tui/i18n';
 import type { TUIState } from '#/tui/tui-state';
 import type { AppState } from '#/tui/types';
-import { sessionWorktree } from '#/tui/utils/session-work-dir';
 import { abbreviateHome } from '#/utils/paths';
 import { quoteShellArg } from '#/utils/shell-quote';
 
@@ -77,7 +76,7 @@ export class WorktreeExitController {
   }
 
   async exit(): Promise<void> {
-    const worktree = sessionWorktree(this.host.state.appState);
+    const worktree = this.host.state.appState.worktree;
     if (worktree === undefined) return this.host.stop();
     if (this.leaving) return;
     this.leaving = true;

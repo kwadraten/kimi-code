@@ -44,7 +44,6 @@ describe('CLI options parsing', () => {
       expect(opts.agent).toBeUndefined();
       expect(opts.agentFiles).toEqual([]);
       expect(opts.addDirs).toEqual([]);
-      expect(opts.environment).toBeUndefined();
     });
   });
 
@@ -289,8 +288,6 @@ describe('CLI options parsing', () => {
     it.each([
       { args: ['--prompt', 'hi', '--auto'], message: 'Cannot combine --prompt with --auto.' },
       { args: ['--yolo', '--auto'], message: 'Cannot combine --yolo with --auto.' },
-      { args: ['--environment', ' '], message: 'Environment cannot be empty.' },
-      { args: ['--environment', 'box', '--environment-cwd', ' '], message: 'Environment cwd cannot be empty.' },
     ])('rejects $args', ({ args, message }) => {
       expect(() => validateOptions(parse(args))).toThrow(new OptionConflictError(message));
     });
@@ -647,26 +644,6 @@ describe('CLI options parsing', () => {
     });
   });
 
-  describe('--environment', () => {
-    it.each([
-      ['--session', 'ses_123'],
-      ['--continue'],
-    ])('rejects --environment with %s', (...resumeArgs: string[]) => {
-      const opts = parse(['--environment', 'dev-box', ...resumeArgs]);
-      expect(() => validateOptions(opts)).toThrow(OptionConflictError);
-      expect(() => validateOptions(opts)).toThrow(
-        'Cannot combine --environment with --session/--continue',
-      );
-    });
-  });
-
-  describe('--environment-cwd', () => {
-    it('requires --environment', () => {
-      const opts = parse(['--environment-cwd', '/remote/work']);
-      expect(() => validateOptions(opts)).toThrow('--environment-cwd requires --environment.');
-    });
-  });
-
   describe('-w/--worktree', () => {
     it('parses an optional worktree name and a base', () => {
       expect(parse(['-w']).worktree).toBe('');
@@ -695,12 +672,6 @@ describe('CLI options parsing', () => {
         expect(() => validateOptions(opts)).toThrow('Cannot combine -w/--worktree with -c/--continue or -S/--session');
       },
     );
-
-    it('rejects -w with --environment', () => {
-      expect(() => validateOptions(parse(['-w', '--environment', 'dev-box']))).toThrow(
-        'Cannot combine -w/--worktree with --environment',
-      );
-    });
   });
 
   describe('--add-dir', () => {

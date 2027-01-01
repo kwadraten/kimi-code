@@ -14,7 +14,7 @@ The managed root directory is a local system directory that holds all organizati
 | Linux | `/etc/kimi/code/` |
 | Windows | `C:\Program Files\Kimi\Code\` |
 
-The managed root path is fixed per operating system and cannot be changed through environment variables or user configuration, preventing regular users from redirecting lookups to an empty directory to bypass enforcement. On Windows, `C:\Program Files` is writable only by Administrators by default, so regular users cannot pre-create or modify the managed directory, and no environment-variable lookup or subprocess ACL check is needed. Managed directories and files must still pass [trust checks](#trust-checks-and-failure-semantics). Even when a session binds to a [remote environment](../guides/remote-environment.md), the managed directory is always read from the **local** filesystem running the Kimi Code engine.
+The managed root path is fixed per operating system and cannot be changed through environment variables or user configuration, preventing regular users from redirecting lookups to an empty directory to bypass enforcement. On Windows, `C:\Program Files` is writable only by Administrators by default, so regular users cannot pre-create or modify the managed directory, and no environment-variable lookup or subprocess ACL check is needed. Managed directories and files must still pass [trust checks](#trust-checks-and-failure-semantics).
 
 When the managed root directory does not exist, the managed layer stays inactive and Kimi Code behaves exactly as an unmanaged installation.
 
@@ -58,7 +58,7 @@ Built-in defaults → user config.toml → section env bindings → environment 
 
 ### What can be configured
 
-`config.toml` and `config.d/*.toml` in the managed root can override every configuration section in the user `config.toml`. The 33 registered configuration sections go through strict schema validation, and an invalid field type or value blocks startup:
+`config.toml` and `config.d/*.toml` in the managed root can override every configuration section in the user `config.toml`. The registered configuration sections go through strict schema validation, and an invalid field type or value blocks startup:
 
 | Category | Sections / top-level fields | Purpose |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ Built-in defaults → user config.toml → section env bindings → environment 
 | Permissions and security | `default_permission_mode`, `default_plan_mode`, `[permission]`, `[tools]`, `[workspace]` | Pin the default permission mode and initial Plan mode, define permission rules and guard switches (`dangerous_command_guard`, `sensitive_file_guard`), toggle global tools, and set workspace trust requirements |
 | Lifecycle and extensions | `[[hooks]]`, `extra_skill_dirs`, `extra_agent_dirs`, `merge_all_available_skills`, `builtin_product_skills`, `[hosts]`, `[experimental]` | Managed hooks, extra Skill / Agent search directories, built-in product Skills, remote host declarations, and Beta / experimental feature flags |
 | Loop and background tasks | `[loop_control]`, `[task]`, `[background]`, `[subagent]`, `[swarm]`, `[cron]` | Steps per turn, retry and compaction thresholds, background task retention and timeouts, subagent / swarm timeouts, and scheduled task switches |
-| MCP and external services | `[mcp]`, `[services]`, `[environments]` | Global MCP timeouts and lazy-loading defaults, built-in search / fetch endpoints, and remote environment declarations |
+| MCP and external services | `[mcp]`, `[services]` | Global MCP timeouts and lazy-loading defaults, and built-in search / fetch endpoints |
 | Tools and media | `[read]`, `[image]`, `[token_counting]` | `Read` character budgets, image compression and read budgets, and context token counting strategies |
 | System and identity | `telemetry`, `auto_session_title`, `disable_feedback_survey`, `update_channel`, `[identity]`, `[database]`, `[watch]` | Telemetry, automatic session titles, rating prompts, update channel, Agent identity name and slug, session index, and the global file-watch switch |
 
@@ -276,7 +276,7 @@ Common fields (shared by all three transports):
 | `env` | `object<string, string>` | No | Extra environment variables |
 | `cwd` | `string` | No | Working directory; **relative paths resolve against the managed root directory** (for example `"."` means `<osManagedRoot>`) |
 | `executor` | `"local" \| "kaos"` | No | Executor type |
-| `environment_id` | `string` | No | Target execution environment ID (set to `"local"` for local testing) |
+| `environment_id` | `string` | No | Only `"local"`, the default, is available |
 
 `http` and `sse` (remote endpoint) fields:
 

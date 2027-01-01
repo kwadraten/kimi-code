@@ -123,7 +123,6 @@ timeout = 5
 | [`workspace`](#workspace-trust) | `table` | — | 工作区设置，包括信任机制 |
 | [`services`](#services) | `table` | — | 内置外部服务配置 |
 | [`permission`](#permission) | `table` | — | 初始权限规则 |
-| [`environments`](#environments) | `table` | — | 远程环境声明 |
 | [`hooks`](../customization/hooks.md) | `array<table>` | — | 生命周期 hook |
 | [`identity`](#identity) | `table` | — | 自定义 Agent 身份 |
 
@@ -157,7 +156,7 @@ KIMI_BASE_URL = "https://api.moonshot.ai/v1"
 
 ## `provider_registries`
 
-每一项对应一个通过 `kimi provider add`、TUI 或 Web 设置导入的自定义 registry（列出多个供应商的 `api.json` 文档，下文称 api.json 源）。导入时创建这一项，并让它列出的每个供应商通过 `registry` 指向它。源的密钥以这里为准：轮换一次，源下所有供应商同时生效。导入、刷新和在 Web 设置里改密钥时，还会把同一把密钥复制到每个供应商的 `api_key`（或 `api_key_env`），供尚未升级的旧版本读取；当前版本忽略这份副本，手动修改它不会生效。
+每一项对应一个通过 `kimi provider add` 或 TUI 导入的自定义 registry（列出多个供应商的 `api.json` 文档，下文称 api.json 源）。导入时创建这一项，并让它列出的每个供应商通过 `registry` 指向它。源的密钥以这里为准：轮换一次，源下所有供应商同时生效。导入和刷新时，还会把同一把密钥复制到每个供应商的 `api_key`（或 `api_key_env`），供尚未升级的旧版本读取；当前版本忽略这份副本，手动修改它不会生效。
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
@@ -177,7 +176,7 @@ base_url = "https://llm.corp.example.com/openai/v1"
 registry = "llm-corp-example-com"
 ```
 
-条目的 id 由源的域名生成。在 Web 设置里删除源中的某一个供应商时，它会被记进 `exclude`；删除源里最后一个供应商，或者选择 **移除 api.json 源**，会把整个条目连同它下面的供应商一起删掉。旧版本写下的配置（每个导入的供应商各自带 `api_key` 和 `source` 子表）会在下次启动或刷新时自动迁移成这种结构。旧版本读不了迁移后的结构，降级后需要重新导入一次。
+条目的 id 由源的域名生成。删除源中的某一个供应商时，它会被记进 `exclude`；删除源里最后一个供应商时，整个条目也会删掉。旧版本写下的配置（每个导入的供应商各自带 `api_key` 和 `source` 子表）会在下次启动或刷新时自动迁移成这种结构。旧版本读不了迁移后的结构，降级后需要重新导入一次。
 
 ## `models`
 
@@ -272,11 +271,9 @@ rule = "常规检索与总结优先使用轻量模型，复杂任务使用高阶
 "kimi-code/kimi-for-coding-highspeed" = "速度快，适合小改动与总结。"
 ```
 
-池别名和 `providers` 引用的是供应商与 `[models]` 的当前配置：如果之后删除供应商、登出账号，或其刷新后的模型列表不再包含 `models` 中列出的某个别名，会话仍可正常启动，main agent 不受影响，但每次绑定到该别名的派生都会报出指明失效别名的配置错误；它是唯一候选时，所有派生都会失败。修正或移除对应条目即可恢复。系统不会自动改写 `[secondary_model]` 节。在 Web 设置页中，无法解析的模型会标注“不可用”，已删除的供应商仍列在“候选模型”中，可以直接在那里移除。
+池别名和 `providers` 引用的是供应商与 `[models]` 的当前配置：如果之后删除供应商、登出账号，或其刷新后的模型列表不再包含 `models` 中列出的某个别名，会话仍可正常启动，main agent 不受影响，但每次绑定到该别名的派生都会报出指明失效别名的配置错误；它是唯一候选时，所有派生都会失败。修正或移除对应条目即可恢复。系统不会自动改写 `[secondary_model]` 节。
 
 在交互式 TUI 中，可以用 [`/secondary-model`](../reference/slash-commands.md) 命令（别名 `/subagent-model`）让 subagent 只用一个模型：不带参数或传入模型别名时打开模型选择器，选择后将 `[secondary_model.models]` 设为仅含该模型，并移除其他候选（连同它们的描述）、`providers` 和 `follow_main`；所选模型已有的描述与档位以及 `rule` 会保留。已有多个候选时，选择器标题会提示选择后将替换现有候选池，按 Esc 可取消。`/secondary-model follow`（同义词 `reset`、`clear`、`off`）清空本节并恢复跟随主模型。
-
-在 Web 设置页的“智能体与会话 → 子智能体”下，“候选模型”多选框支持同时勾选“跟随当前会话”（对应 `follow_main`）和多个具体模型。每个供应商分组下还有“全部模型”选项：勾选后该供应商当前及后续刷新的模型都会加入候选，组内模型自动勾选；仍可单独编辑描述和思考强度（写入 `models` 覆盖），取消“全部模型”时移除该供应商下的全部已选模型。在下拉框或下方列表中移除整组选中的某个模型时（从下方列表移除有多个模型的整组中的某一项前会先弹出确认），该供应商不再整组选中（复选框转为半选态），其余模型改为单独选中并保留已有的描述和档位，此后该供应商新增的模型不再自动加入。已选模型逐行展示，可为每个具体模型选择实际生效的思考强度（不支持思考的模型标注“不支持思考”；仅单一固定档位的模型直接显示档位文本；未单独设置时显示模型自己的默认档位）。移除模型或整组供应商立即生效，其描述随之移除；在下方列表中移除最后一个具体模型后回到仅跟随当前会话（已有的规则会保留），而在下拉框内可先取消全部勾选再勾选新候选（未选任何项时按 Esc 或切走页面将放弃清空并保留原选择）。描述和规则的修改在编辑框失去焦点或关闭设置时自动保存，按 Esc 或点“取消”放弃。平级的“模型选择规则”卡片始终显示且可编辑，可添加、点击文本或按钮修改、清空规则；规则在实际候选模型不少于 2 个（含“跟随当前会话 + 1 个具体模型”）时生效。配置了 SSH 主机时，该区块会注明这些设置仅对本机项目生效。所有修改实时生效，当前会话下一次派生即按新配置执行，无需重启会话。
 
 配置模型池后，subagent 只会运行在候选模型上：当实际候选只有 1 个时，新的 subagent 自动绑定到该模型，系统提醒只把这个模型及其描述、档位告知 main agent，不要求传 `model`；当实际候选有 2 个及以上时，可选模型列表通过系统提醒注入上下文，main agent 每次派生新的 subagent 都必须通过 `Agent`、`AgentSwarm`（带 `items` 时）和 Tower 的 `tower.spawn`（在 `TowerExec` 内，用于 worker）的 `model` 参数指定其中一个（Tower 的 reviewer 可以省略 `model`，此时继承 Tower 当前模型）。系统提醒中 `follow_main` 列为 `inherit` 一条（注明当前主模型），条目档位标注 `[effort: ...]`，`rule` 附在 `Selection rule:` 之后，因此会话运行中修改 `[secondary_model]` 不会改变工具定义。池 key 只能引用已配置的 [`[models]`](#models) 条目。下面的 `kimi-code/*` 别名由 `/login` 自动提供：
 
@@ -346,7 +343,7 @@ k3-max = "同一模型的 max 思考强度。适合最难的子任务。"
 - 保留别名 `inherit` 成了池中候选（写在 `models` 里，或由 `providers` 展开得到）。
 - 未开启 `follow_main`，且 `models`、`providers` 展开后没有任何可用候选（例如所选供应商当前都没有配置模型）；`providers` 中有未配置的供应商时，报错会点名该供应商。
 
-每次派生都按当前配置检查，因此会话运行中修改的配置从下一次派生起生效。除上述情况外，`providers` 中未配置的供应商会被跳过；在 Web 设置页中，它仍列在“候选模型”中，可以直接取消勾选。
+每次派生都按当前配置检查，因此会话运行中修改的配置从下一次派生起生效。除上述情况外，`providers` 中未配置的供应商会被跳过。
 :::
 
 ## `model_overrides`
@@ -466,7 +463,7 @@ enabled = false
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `keep_alive_on_exit` | `boolean` | `false` | 会话关闭或 Kimi Code 退出时是否保留本机上仍在运行的后台 `Bash` 命令；后台子 Agent 以及远程环境中的命令始终会停止。保留的命令不再受 Kimi Code 管理，重新打开会话后显示为已丢失，需要自行结束。print 模式下另作 `print_background_mode` 的回退：`true` 等价于 `drain` |
+| `keep_alive_on_exit` | `boolean` | `false` | 会话关闭或 Kimi Code 退出时是否保留本机上仍在运行的后台 `Bash` 命令；后台子 Agent 始终会停止。保留的命令不再受 Kimi Code 管理，重新打开会话后显示为已丢失，需要自行结束。print 模式下另作 `print_background_mode` 的回退：`true` 等价于 `drain` |
 | `kill_grace_period_ms` | `integer` | `5000` | 任务被请求正常终止后，等待自行结束的宽限时间（毫秒），超时后强制停止 |
 | `bash_task_timeout_s` | `integer` | `0` | 后台 `Bash` 任务默认超时（秒），也用于前台命令转入后台后的重新计时；缺省或 `0` 表示无超时，任务运行到自行结束或被手动停止；单次调用显式传入的 `timeout` 不受影响 |
 | `print_background_mode` | `"exit" \| "drain" \| "steer"` | `"steer"` | 仅 print 模式生效；`"exit"` 立即退出、`"drain"` 等待终态（结果不回馈）、`"steer"` 由后台任务合成消息继续 turn（合成消息续跑至无未决任务） |
@@ -695,7 +692,7 @@ api_key = "sk-xxx"
 
 如果用户 `config.toml` 无法读取、TOML 解析失败或配置节校验失败，会话会使用默认值或最后一份有效的校验后配置继续运行，error 和 warning 诊断仍会显示在配置诊断及非交互输出中。文件无法读取或解析期间，配置写回仍会被阻止。
 
-项目规则仅在本地环境且工作区已受信任时从 `.kimi-code/local.toml` 读取，省略 `scope` 时默认为 `project`。远程环境不支持项目规则。项目规则修改后需要新建会话生效，不会热重载。
+项目规则仅在工作区已受信任时从 `.kimi-code/local.toml` 读取，省略 `scope` 时默认为 `project`。项目规则修改后需要新建会话生效，不会热重载。
 
 也可以在 `[permission]` 下设置 `dangerous_command_guard = false` 完全关闭所有内置 guard 确认策略：危险命令、敏感文件（如 `.env`、`id_rsa`）访问、git 控制路径访问在“Always Ask”和“Ask When Needed”模式下不再触发审批（“Never Ask”模式本就不启用这些策略），默认 `true`。环境变量 `KIMI_CODE_DANGEROUS_COMMAND_GUARD=false` 会覆盖文件设置。全部内置 guard 关闭后，“Ask When Needed”模式下只有你自己配置的 `ask` 规则仍会要求确认；“Always Ask”模式下未被自动放行的工具照旧逐个询问。`Read`/`Write`/`Edit` 对秘密文件的硬阻断保持不变。此开关只适用于已经在 Agent 之外统一命令限权的环境。
 
@@ -759,75 +756,6 @@ pattern = "Edit(secrets/**)"
 MCP server 的声明配置写在 `~/.kimi-code/mcp.json` 或项目内 `.kimi-code/mcp.json` 中，不在 `config.toml` 里。交互式配置入口是 `/mcp-config`，详见 [Model Context Protocol](../customization/mcp.md)。
 :::
 
-## `environments`
-
-`environments` 声明远程环境——SSH 主机、Docker 兼容容器或自定义启动命令——会话绑定后，Agent 的工具即在目标环境中执行。功能介绍、边界与限制见 [远程环境](../guides/remote-environment.md)。
-
-每个条目以环境 id 为键：不超过 64 个字符，首尾不能有空白，`local` 和 `default` 是保留字。同一条目内 `type` 与 `command` 互斥。
-
-远端工作目录必须是 POSIX 绝对路径或 Windows 驱动器路径，相对路径和 `~` 不会展开。Git Bash 和启动器的要求见 [Windows 目标](../guides/remote-environment.md#windows-目标)。
-
-可选的顶层 `default` 指定创建会话时未显式给出绑定时使用的环境。它必须指向一个已配置的条目，且该条目必须设置 `defaultCwd`——绑定由环境和工作目录成对构成，缺了工作目录的默认绑定会悬空。未设置 `default` 时，这些会话从 `local` 开始。TUI 的 `/new` 不用这个 default，而是保留当前环境。详见 [远程环境](../guides/remote-environment.md)。
-
-环境配置节非法时，隐式会话创建不会直接失败：有历史有效声明时沿用历史声明，否则回退到本地环境并给出警告。这可能改变命令的执行位置；依赖配置的远程环境前，请先查看配置诊断。
-
-### SSH 条目
-
-| 字段 | 类型 | 是否必填 | 说明 |
-| --- | --- | --- | --- |
-| `type` | `string` | 是 | `"ssh"` |
-| `host` | `string` | 是 | SSH 主机；经系统 `ssh` 启动，`~/.ssh/config`（用户、端口、密钥、`ProxyJump`、`ControlMaster`）照常生效 |
-| `remoteBin` | `string` | 否 | 目标环境上 `kimi` 的路径，支持含空格的绝对路径、目标账户主目录下的 `~/` 路径或目标 `PATH` 中的裸名称（如 `kimi`）。POSIX 未设置时会用一次 SSH 依次探测 `~/.kimi-code/bin/kimi`、`command -v kimi` 及常见安装目录并缓存可用路径。Windows 默认 `~/.kimi-code/bin/kimi.exe` |
-| `defaultCwd` | `string` | 否 | 绑定会话时工作目录的预填值，不在本机校验 |
-
-### Docker 条目
-
-| 字段 | 类型 | 是否必填 | 说明 |
-| --- | --- | --- | --- |
-| `type` | `string` | 是 | `"docker"` |
-| `container` | `string` | 是 | 运行中的容器名或 id，经 `docker exec` 接入 |
-| `context` | `string` | 否 | Docker context（例如 `orbstack`） |
-| `remoteBin` | `string` | 否 | 容器内 `kimi` 的路径，默认为容器用户 home 下的 `~/.kimi-code/bin/kimi`；启动命令经 `docker exec … sh -c` 执行，`~` 前缀由容器内的 shell 展开 |
-| `defaultCwd` | `string` | 否 | 绑定会话时工作目录的预填值 |
-
-### command 条目
-
-通用启动器形式，用于内置启动器未覆盖的环境（OrbStack 机器、`kubectl exec`、Apple Container、受管沙箱等）。`command` 与 `args` 描述如何进入目标：启动器必须在目标上执行跟在它后面的参数，`ssh host`、`kubectl exec -i pod --`、`docker exec -i container` 都是这样。Kimi Code 会在 `args` 末尾追加 `<remoteBin> exec-server`；`args` 已经调用 `exec-server` 时不追加。
-
-| 字段 | 类型 | 是否必填 | 说明 |
-| --- | --- | --- | --- |
-| `command` | `string` | 是 | 启动器可执行文件：按 `PATH` 解析的名称，或绝对路径。解析结果落在工作目录内会被拒绝，项目无法用同名二进制冒名顶替启动器 |
-| `args` | `array<string>` | 否 | 进入目标的启动器参数。某个参数已经调用 `exec-server` 时（例如 `--command "~/.kimi-code/bin/kimi exec-server"`），不再追加，按原样执行 |
-| `env` | `table<string, string>` | 否 | 本机启动器进程的环境变量，不会传播到目标环境执行的命令中 |
-| `remoteBin` | `string` | 否 | 目标环境上 `kimi` 的路径，追加在 `args` 之后，默认 `~/.kimi-code/bin/kimi`。应为不含空格和 shell 特殊字符的路径。只有经目标上的 shell 执行参数的启动器（如 ssh）会展开 `~`；`kubectl exec`、`docker exec` 这类原样传递参数的启动器需要绝对路径 |
-| `defaultCwd` | `string` | 否 | 绑定会话时工作目录的预填值 |
-
-```toml
-[environments]
-default = "dev-box"
-
-[environments.dev-box]
-type = "ssh"
-host = "dev-box"
-defaultCwd = "/home/me/projects"
-
-[environments.dev-container]
-type = "docker"
-container = "myapp-dev"
-
-[environments.sandbox]
-command = "sandbox"
-args = ["ssh", "i-1234567890", "--"]
-env = { SANDBOX_TOKEN = "..." }
-defaultCwd = "/home/me/kimi-code"
-
-[environments.k8s]
-command = "kubectl"
-args = ["exec", "-i", "dev-pod", "--"]
-remoteBin = "/root/.kimi-code/bin/kimi"
-defaultCwd = "/workspace"
-```
-
 ## 修改配置后的生效时机
 
 不同配置的生效时机不同。默认开启文件监听（`[watch] enabled = true` 且未设置 `KIMI_CODE_WATCH=false`）时，能自动感知的变更无需手动执行 `/reload`；关闭监听时，外部修改文件后需执行 `/reload` 重读。无论在哪种情况下，当前会话已冻结的顶层工具列表与系统提示词前缀都不会被原地改写，运行期新增的工具与内容变更通过提醒和 `select_tools` 按需披露。
@@ -837,7 +765,7 @@ defaultCwd = "/workspace"
 | 保存即生效（Harness 侧即时对账） | `[[hooks]]`、`mcp.json` 与插件 MCP 开关、`AGENTS.md`、Skill 目录、子 Agent `.md` 文件、`[permission]`、`default_permission_mode`、`[tools]`、`[watch]` | 开启监听时保存自动生效；Hook 下次触发即用新索引；MCP Server 自动建连/注销并在下一 Step 公告工具变化；`AGENTS.md`、Skill 与子 Agent 变更在下一 Step 提醒模型（新派生的子 Agent 直接使用最新定义）；KimiCU 等 Capability 安装就绪后自动重连此前失败的对应插件 MCP |
 | 下一 Step 或下次对应操作生效 | `[mcp]`（超时与重连参数）、`[loop_control]`、`[autoReview]`、`[token_counting]`、`[task]`、`[read]`、`[image]`、`[skills]`、`[subagent]`、`[swarm]` | 在下一步的压缩检查、下一次建连/重连、评审、文件读取、图片处理或子 Agent 派发时读取最新值 |
 | 仅新会话（或显式切换）生效 | `default_model`、`[providers]`、`[models]`、`[secondary_model]`、`[thinking]`、`defaultCwd`、插件 `sessionStart` 钩子，以及生效时机为“新会话”的实验开关 | 新建会话时使用新配置；已有会话保持启动时绑定的模型与目录，模型相关变更可通过 `/model` 显式切换，插件 `sessionStart` 仅在新会话运行 |
-| 必须重启进程生效 | `[database]`、`[services]`、`[environments]` 的运行时绑定，以及生效时机为“重启进程”的实验开关 | 进程启动时初始化，修改后需退出并重新启动 Kimi Code CLI |
+| 必须重启进程生效 | `[database]`、`[services]`，以及生效时机为“重启进程”的实验开关 | 进程启动时初始化，修改后需退出并重新启动 Kimi Code CLI |
 
 ## `tui.toml`
 

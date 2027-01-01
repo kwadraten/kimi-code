@@ -32,7 +32,7 @@ All flags are optional — run `kimi` directly to enter an interactive session:
 | `--worktree [name]` | `-w` | Start a new session in a fresh [Git worktree](../guides/worktrees.md). Generates a name when omitted |
 | `--worktree-base <ref>` | | Starting commit, branch, or tag for the new worktree. Requires `--worktree` |
 
-`-r` / `--resume` is a hidden alias for `--session`; `--yes` and `--auto-approve` are hidden aliases for `--yolo` and are not shown in help output. The hidden `--environment <id>` flag binds the new session to a configured remote environment, and `--environment-cwd <path>` overrides that environment's working directory (see [Remote environments](../guides/remote-environment.md#kimi-environment-and-environment-cwd)).
+`-r` / `--resume` is a hidden alias for `--session`; `--yes` and `--auto-approve` are hidden aliases for `--yolo` and are not shown in help output.
 
 ::: warning
 `--yolo` skips human approval for regular tool calls, including file writes and shell command execution. Use it only in trusted working directories. Plan mode exit approval is not bypassed by `--yolo`; `Bash` inside Plan mode is handled under the regular allow rules.
@@ -48,9 +48,7 @@ The following combinations are rejected at startup:
 - `--output-format` can only be used together with `--prompt`
 - `--stdin` and `--file` can only be used together with `--prompt`
 - Inline prompt text, `--stdin`, and `--file` are mutually exclusive — provide exactly one prompt source
-- `--environment` cannot be combined with `--session`/`--continue` — the environment is bound at session creation and the bound environment is restored automatically on resume
-- `--environment-cwd` requires `--environment`; both flags are creation-only and cannot be combined with `--session`/`--continue`
-- `--worktree` cannot be combined with `--session`, `--continue`, or `--environment`
+- `--worktree` cannot be combined with `--session` or `--continue`
 - `--worktree-base` requires `--worktree`
 
 Nobody can review a plan in non-interactive mode, so `default_plan_mode` is not applied to new sessions. A resumed session that is already in Plan mode still runs and stays in Plan mode, but its plan cannot be approved in non-interactive mode: it waits for your review the next time you open the session with `kimi -r`.

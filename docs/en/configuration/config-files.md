@@ -123,7 +123,6 @@ Fields in the config file fall into two categories: **top-level scalars** that d
 | [`workspace`](#workspace-trust) | `table` | — | Workspace settings, including the trust gate |
 | [`services`](#services) | `table` | — | Built-in external service configuration |
 | [`permission`](#permission) | `table` | — | Initial permission rules |
-| [`environments`](#environments) | `table` | — | Remote environment declarations |
 | [`hooks`](../customization/hooks.md) | `array<table>` | — | Lifecycle hooks |
 | [`identity`](#identity) | `table` | — | Custom agent identity |
 
@@ -157,7 +156,7 @@ Priority: `api_key` or `api_key_env` (mutually exclusive alternatives — set ex
 
 ## `provider_registries`
 
-Each entry describes one custom registry (an `api.json` document listing several providers) imported with `kimi provider add`, the TUI or the Web settings. The import creates the entry and points every provider it lists at it through `registry`. The registry key here is the one that counts, so rotating it once updates every provider of the registry. Importing, refreshing and changing the key in the Web settings also copy the same key onto each provider's `api_key` (or `api_key_env`) for older versions that have not been upgraded; the current version ignores that copy, so editing it by hand has no effect.
+Each entry describes one custom registry (an `api.json` document listing several providers) imported with `kimi provider add` or the TUI. The import creates the entry and points every provider it lists at it through `registry`. The registry key here is the one that counts, so rotating it once updates every provider of the registry. Importing and refreshing also copy the same key onto each provider's `api_key` (or `api_key_env`) for older versions that have not been upgraded; the current version ignores that copy, so editing it by hand has no effect.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -177,7 +176,7 @@ base_url = "https://llm.corp.example.com/openai/v1"
 registry = "llm-corp-example-com"
 ```
 
-The entry id is derived from the registry host. Deleting one provider of a registry in the Web settings adds it to `exclude`; deleting its last provider, or choosing **Remove api.json source**, removes the whole entry together with its providers. Configurations written by earlier versions, where each imported provider carried its own `api_key` and a `source` table, are migrated to this layout automatically on the next startup or refresh. Earlier versions cannot read the migrated layout; after downgrading, import the registry again.
+The entry id is derived from the registry host. Deleting one provider of a registry adds it to `exclude`; deleting its last provider removes the whole entry. Configurations written by earlier versions, where each imported provider carried its own `api_key` and a `source` table, are migrated to this layout automatically on the next startup or refresh. Earlier versions cannot read the migrated layout; after downgrading, import the registry again.
 
 ## `models`
 
@@ -272,11 +271,9 @@ rule = "Prefer lightweight models for routine search and summaries, and higher-t
 "kimi-code/kimi-for-coding-highspeed" = "Fast, good for small edits and summaries."
 ```
 
-Pool aliases and `providers` reference the current provider and `[models]` configuration: if a provider is later deleted or logged out, or its refreshed model list no longer contains an alias listed in `models`, sessions still start and the main agent keeps working, but every spawn that binds the broken alias fails with a configuration error naming it; when it is the only candidate, that is every spawn. Fix or remove the entry to recover. The `[secondary_model]` section itself is never rewritten automatically. In the Web settings, a model that no longer resolves is marked Unavailable and a deleted provider stays listed under Available models, so either can be removed there.
+Pool aliases and `providers` reference the current provider and `[models]` configuration: if a provider is later deleted or logged out, or its refreshed model list no longer contains an alias listed in `models`, sessions still start and the main agent keeps working, but every spawn that binds the broken alias fails with a configuration error naming it; when it is the only candidate, that is every spawn. Fix or remove the entry to recover. The `[secondary_model]` section itself is never rewritten automatically.
 
 In the interactive TUI, the [`/secondary-model`](../reference/slash-commands.md) command (alias `/subagent-model`) makes subagents use a single model: run it with no argument or a model alias to open the model selector; picking a model sets `[secondary_model.models]` to that model alone and removes the other candidates (with their descriptions), `providers`, and `follow_main`. The picked model's own description and effort and the `rule` are kept. When several candidates are configured, the selector title warns that picking one replaces the candidate pool, and Esc cancels. Run `/secondary-model follow` (synonyms `reset`, `clear`, `off`) to clear the section and follow the primary model.
-
-In Web settings under "Agent & Sessions → Subagents", the "Available models" multi-select lets you check "Follow current session" (which maps to `follow_main`) together with concrete models. Each provider group also has an "All models" option: checking it adds the provider's current and future refreshed models to the candidates and checks every model in that group. You can still edit a row's description and thinking effort (saved as an override in `models`); unchecking "All models" removes all models in that provider group. Removing one model of an "All models" provider (with a confirmation prompt when removing from the list below for a multi-model provider) turns the provider checkbox indeterminate and keeps its other models selected individually with their descriptions and efforts, while models the provider adds later are no longer included automatically. Each concrete model row lets you pick the effective thinking effort (models without Thinking support show "Thinking not supported"; single-effort models show a static effort label; a row without its own effort shows the model's own default). Removing a model or a provider group takes effect immediately and removes its descriptions with it; removing the last concrete model from the list below switches back to following the current session only and keeps an existing rule, while inside the dropdown you can uncheck every item before picking new candidates (pressing Esc or leaving the tab while nothing is checked discards the empty state and keeps the previous selection). Description and rule edits are saved when the editor loses focus or the settings close; press Esc or click Cancel to discard them. The peer "Model selection rule" card is always visible and editable, so you can add, click to edit, or clear the rule at any time; the rule takes effect when at least two candidates are selected (including "Follow current session" plus one concrete model). When SSH hosts are configured, the section notes that these settings apply to projects on this machine only. Changes take effect immediately for the next spawn in the current session, with no restart needed.
 
 Once a pool is configured, subagents only run on the candidates: when there is only one effective candidate, new subagents bind that model automatically, and the system reminder only tells the main agent which model that is (with its description and effort) without asking for `model`; when there are two or more candidates, the available models are injected into context via a system reminder and the main agent must name one through the `model` parameter of `Agent`, `AgentSwarm` (with `items`), and Tower's `tower.spawn` (inside `TowerExec`, for workers) for every new subagent (Tower reviewers may omit `model` and then inherit Tower's current model). In the system reminder, `follow_main` is listed as the `inherit` entry (naming the main agent's current model), per-entry efforts are marked `[effort: ...]`, and `rule` is appended under `Selection rule:`, keeping tool definitions static when `[secondary_model]` changes mid-session. Pool keys can only reference configured [`[models]`](#models) entries. The `kimi-code/*` aliases below are provisioned by `/login`:
 
@@ -347,7 +344,7 @@ Configuration errors fail loudly instead of falling back silently. They do not b
 - The reserved alias `inherit` becomes a pool candidate (written in `models` or expanded from `providers`).
 - `follow_main` is not enabled and `models` and `providers` expand to zero candidates (for example, every selected provider currently has no configured models); the error names any `providers` entry that is not a configured provider.
 
-Every spawn checks the current configuration, so an edit made mid-session applies from the next spawn. A `providers` entry that is not a configured provider is otherwise skipped; in the Web settings it stays listed under Available models so it can be unchecked.
+Every spawn checks the current configuration, so an edit made mid-session applies from the next spawn. A `providers` entry that is not a configured provider is otherwise skipped.
 :::
 
 ## `model_overrides`
@@ -467,7 +464,7 @@ enabled = false
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
-| `keep_alive_on_exit` | `boolean` | `false` | Whether to keep background `Bash` commands that are still running on this machine when the session closes or Kimi Code exits. Background subagents and commands in remote environments always stop. Kimi Code no longer manages a kept command: it shows as lost when you reopen the session, and you stop it yourself. In print mode, also a fallback when `print_background_mode` is unset (`true` = `drain`) |
+| `keep_alive_on_exit` | `boolean` | `false` | Whether to keep background `Bash` commands that are still running on this machine when the session closes or Kimi Code exits. Background subagents always stop. Kimi Code no longer manages a kept command: it shows as lost when you reopen the session, and you stop it yourself. In print mode, also a fallback when `print_background_mode` is unset (`true` = `drain`) |
 | `kill_grace_period_ms` | `integer` | `5000` | Grace period in milliseconds after a task is asked to terminate; still-running tasks are force-stopped when it elapses |
 | `bash_task_timeout_s` | `integer` | `0` | Default timeout (seconds) for background `Bash` tasks when the call omits `timeout`, also used to re-arm foreground commands moved to the background; unset or `0` (default) means no timeout, so tasks run until they finish on their own or are stopped manually. Explicit per-call `timeout` values are unaffected |
 | `print_background_mode` | `"exit" \| "drain" \| "steer"` | `"steer"` | Print mode only: how pending background tasks are handled when the main agent's turn ends; `"exit"` exits immediately, `"drain"` waits for terminal states without feeding results back, `"steer"` injects completions as synthetic user messages steering new turns until none are pending |
@@ -696,7 +693,7 @@ User rules are loaded from the user `config.toml` at session startup. For compat
 
 If the user `config.toml` cannot be read, parsed, or validated, sessions continue with default or last-known-good validated values, and error or warning diagnostics remain visible in config diagnostics and non-interactive outputs. Config writes remain blocked while the file cannot be read or parsed.
 
-Project rules are read from `.kimi-code/local.toml` only in the local environment when the workspace is trusted, with an omitted `scope` defaulting to `project`. Remote project rules are not supported. Project rule changes take effect in a new session and are not hot-reloaded.
+Project rules are read from `.kimi-code/local.toml` only when the workspace is trusted, with an omitted `scope` defaulting to `project`. Project rule changes take effect in a new session and are not hot-reloaded.
 
 You can also set `dangerous_command_guard = false` under `[permission]` to turn off every built-in guard confirmation policy entirely: dangerous commands, access to sensitive files such as `.env` or `id_rsa`, and access to git control paths no longer ask for confirmation in Always Ask and Ask When Needed mode (these policies are never active in Never Ask mode); the default is `true`. An environment variable `KIMI_CODE_DANGEROUS_COMMAND_GUARD=false` overrides the file setting. With all built-in guards off, only `ask` rules you configured yourself can still prompt in Ask When Needed mode; in Always Ask mode, tools that are not auto-approved continue to prompt as before. The hard block that stops `Read`/`Write`/`Edit` from touching secret files stays in effect. Use this switch only for environments that already gate commands outside the agent.
 
@@ -760,75 +757,6 @@ File rules do not apply to `Bash`. With the rules above, a command such as `cat 
 MCP server declarations are configured in `~/.kimi-code/mcp.json` or the project-local `.kimi-code/mcp.json`, not in `config.toml`. The interactive configuration entry point is `/mcp-config`; see [Model Context Protocol](../customization/mcp.md).
 :::
 
-## `environments`
-
-`environments` declares remote environments — SSH hosts, Docker-compatible containers, or custom launcher commands — that sessions can bind to so the agent's tools execute in the target environment. See [Remote environments](../guides/remote-environment.md) for the feature walkthrough, boundaries, and limitations.
-
-Each entry is keyed by its environment id: at most 64 characters, no leading or trailing whitespace, and `local` and `default` are reserved words. Within one entry, `type` and `command` are mutually exclusive.
-
-Remote working directories must be absolute POSIX paths or Windows drive paths; relative paths and `~` are not expanded. See [Windows targets](../guides/remote-environment.md#windows-targets) for the Git Bash and launcher requirements.
-
-The optional top-level `default` names the environment a session binds to when creation does not specify one. It must reference a configured entry, and that entry must set `defaultCwd` — a binding pairs an environment with a working directory, so a default without one would dangle. Without a `default`, those sessions start on the `local` environment. A TUI `/new` does not use this default: it keeps the current environment. See [Remote environments](../guides/remote-environment.md).
-
-If the environment section is invalid, implicit session creation uses the last valid declarations when available instead of failing, or falls back to the local environment with a warning otherwise. This can change where commands run; check config diagnostics before relying on a configured remote environment.
-
-### SSH entries
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `type` | `string` | Yes | `"ssh"` |
-| `host` | `string` | Yes | SSH host; spawned through the system `ssh`, so `~/.ssh/config` (user, port, key, `ProxyJump`, `ControlMaster`) applies |
-| `remoteBin` | `string` | No | Path to `kimi` on the target. Supports absolute paths with spaces, `~/` paths under the target account's home, or bare names on the target's `PATH`, such as `kimi`. When unset on POSIX, checks `~/.kimi-code/bin/kimi`, `command -v kimi`, and common install directories in one SSH pass and caches the working path. On Windows it defaults to `~/.kimi-code/bin/kimi.exe` |
-| `defaultCwd` | `string` | No | Working-directory prefill when binding a session; not validated locally |
-
-### Docker entries
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `type` | `string` | Yes | `"docker"` |
-| `container` | `string` | Yes | Running container name or id; attached with `docker exec` |
-| `context` | `string` | No | Docker context (for example `orbstack`) |
-| `remoteBin` | `string` | No | Path to `kimi` inside the container; defaults to `~/.kimi-code/bin/kimi` under the container user's home. The launcher runs through `docker exec … sh -c`, so a leading `~` is expanded by the container's shell |
-| `defaultCwd` | `string` | No | Working-directory prefill when binding a session |
-
-### Command entries
-
-The generic launcher form, for any environment the built-in launchers do not cover (OrbStack machines, `kubectl exec`, Apple Container, managed sandboxes). The command and `args` describe how to reach the target: the launcher must run the arguments that follow it on the target, as `ssh host`, `kubectl exec -i pod --` and `docker exec -i container` do. Kimi Code appends `<remoteBin> exec-server` to `args`, unless `args` already invokes `exec-server`.
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `command` | `string` | Yes | Launcher executable: a name resolved against `PATH`, or an absolute path. A resolution landing inside the working directory is refused, so a project cannot shadow the launcher with a same-named binary |
-| `args` | `array<string>` | No | Launcher arguments that reach the target. When an argument already invokes `exec-server` (for example `--command "~/.kimi-code/bin/kimi exec-server"`), nothing is appended and the arguments run as written |
-| `env` | `table<string, string>` | No | Environment for the launcher process on your machine; never propagated into commands running on the target |
-| `remoteBin` | `string` | No | Path to `kimi` on the target, appended after `args`; defaults to `~/.kimi-code/bin/kimi`. Use a plain path without spaces or shell metacharacters. `~` only expands when the launcher runs the arguments through a shell on the target, as ssh does; launchers that pass arguments straight through, such as `kubectl exec` and `docker exec`, need an absolute path |
-| `defaultCwd` | `string` | No | Working-directory prefill when binding a session |
-
-```toml
-[environments]
-default = "dev-box"
-
-[environments.dev-box]
-type = "ssh"
-host = "dev-box"
-defaultCwd = "/home/me/projects"
-
-[environments.dev-container]
-type = "docker"
-container = "myapp-dev"
-
-[environments.sandbox]
-command = "sandbox"
-args = ["ssh", "i-1234567890", "--"]
-env = { SANDBOX_TOKEN = "..." }
-defaultCwd = "/home/me/kimi-code"
-
-[environments.k8s]
-command = "kubectl"
-args = ["exec", "-i", "dev-pod", "--"]
-remoteBin = "/root/.kimi-code/bin/kimi"
-defaultCwd = "/workspace"
-```
-
 ## When configuration changes take effect
 
 Different settings take effect at different times. With file watching enabled (the default: `[watch] enabled = true` and `KIMI_CODE_WATCH` not set to `false`), automatically detected changes apply without running `/reload`; when watching is disabled, run `/reload` after editing files externally. In all cases, the session's frozen top-level tool list and system prompt prefix are never rewritten in place; runtime tool and content changes are surfaced through reminders and on-demand `select_tools` loading.
@@ -838,7 +766,7 @@ Different settings take effect at different times. With file watching enabled (t
 | On save (reconciled immediately) | `[[hooks]]`, `mcp.json` and plugin MCP toggles, `AGENTS.md`, skill directories, subagent `.md` files, `[permission]`, `default_permission_mode`, `[tools]`, `[watch]` | Applies automatically on save when watching is enabled. Hooks use the new index on the next trigger; MCP servers connect/disconnect automatically and announce tool changes on the next step; `AGENTS.md`, skill, and subagent changes notify the model on the next step (newly spawned subagents use the latest definitions); once a capability such as KimiCU finishes installing, its previously failed plugin MCP servers reconnect automatically |
 | Next step or next operation | `[mcp]` (timeouts and retry delays), `[loop_control]`, `[autoReview]`, `[token_counting]`, `[task]`, `[read]`, `[image]`, `[skills]`, `[subagent]`, `[swarm]` | Read at the next step's compaction check, the next connect/reconnect attempt, review, file read, image processing, or subagent dispatch |
 | New session (or explicit switch) only | `default_model`, `[providers]`, `[models]`, `[secondary_model]`, `[thinking]`, `defaultCwd`, plugin `sessionStart` hooks, and experimental flags scoped to new sessions | Used by newly created sessions. Existing sessions keep the model and working directory bound at startup; switch models explicitly with `/model`. Plugin `sessionStart` hooks run only in a new session |
-| Process restart required | `[database]`, `[services]`, runtime bindings in `[environments]`, and experimental flags that require a restart | Initialized when the process starts; exit and relaunch Kimi Code CLI after editing |
+| Process restart required | `[database]`, `[services]`, and experimental flags that require a restart | Initialized when the process starts; exit and relaunch Kimi Code CLI after editing |
 
 ## `tui.toml`
 

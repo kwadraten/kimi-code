@@ -167,7 +167,6 @@ function makeStartupInput(
       skillsDirs: [],
       agent: undefined,
       agentFiles: [],
-      environment: undefined,
       ...cliOptions,
     },
     tuiConfig: {
@@ -961,97 +960,26 @@ describe('KimiTUI startup', () => {
     expect(driver.state.appState).toMatchObject({ agentProfile: 'reviewer' });
   });
 
-  it('pre-creates the startup environment session with its cwd override (v2)', async () => {
-    const harness = makeHarness(makeSession(), {
-      getConfig: vi.fn(async () => ({
-        models: {
-          k2: { model: 'moonshot-v1', maxContextSize: 100 },
-        },
-        defaultModel: 'k2',
-      })),
-    });
-    const driver = makeDriver(
-      harness,
-      makeStartupInput({ environment: 'dev-box', environmentCwd: '/remote/work' }),
-    );
+  it('reads footer git state through the engine, keyed by the session and its directory', async () => {
+    type GitBindingDriver = { footerGitBinding(state: TUIState['appState']): FooterGitBinding };
+    const harness = makeHarness();
+    const driver = makeDriver(harness, makeStartupInput());
+    const { appState } = driver.state;
+    const bind = (driver as unknown as GitBindingDriver).footerGitBinding.bind(driver);
 
-    await expect(driver.init()).resolves.toBe(false);
+    const sessionless = bind(appState);
+    expect(sessionless.source.localWorkDir).toBe(appState.workDir);
+    await sessionless.source.status();
+    expect(harness.getGitStatus).toHaveBeenCalledWith(appState.workDir, { sessionId: undefined });
 
-    expect(harness.createSession).toHaveBeenCalledWith(
-      expect.objectContaining({ environmentId: 'dev-box', environmentCwd: '/remote/work' }),
-    );
+    const live = bind({ ...appState, sessionId: 'ses-live' });
+    await live.source.pullRequest();
+    expect(harness.getGitPullRequest).toHaveBeenCalledWith(appState.workDir, { sessionId: 'ses-live' });
+    expect(live.key).not.toBe(sessionless.key);
+    expect(bind({ ...appState, sessionId: 'ses-live' }).key).toBe(live.key);
   });
 
-  it('labels an explicit remote before creation defaults have loaded', () => {
-    const driver = makeDriver(makeHarness(), makeStartupInput({ environment: 'dev-box' }));
-    expect((driver as unknown as { startupProgressLabel(): string }).startupProgressLabel()).toBe('Connecting to dev-box…');
-  });
-
-  it('pre-creates an engine-resolved remote default without a CLI environment flag', async () => {
-    const harness = makeHarness(makeSession(), {
-      resolveSessionEnvironment: vi.fn(async () => ({ environmentId: 'dev-box', cwd: '/remote/work' })),
-    });
-    const driver = makeDriver(harness, makeStartupInput({ model: 'k2' }));
-    await driver.init();
-    expect(harness.resolveSessionEnvironment).toHaveBeenCalledWith({
-      workDir: '/tmp/proj-a', environmentId: undefined, environmentCwd: undefined,
-    });
-    expect(harness.createSession).toHaveBeenCalledTimes(1);
-    expect((driver as unknown as { startupProgressLabel(): string }).startupProgressLabel()).toBe('Connecting to dev-box…');
-  });
-
-  it('offers no remote @ candidates while the first remote session is still connecting', async () => {
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => { release = resolve; });
-    const session = makeSession();
-    const suggestFiles = vi.fn(async () => ({ items: [], truncated: false }));
-    const harness = makeHarness(session, {
-      resolveSessionEnvironment: vi.fn(async () => ({ environmentId: 'dev-box', cwd: '/remote/work' })),
-      createSession: vi.fn(async () => { await pending; return session; }),
-      suggestFiles,
-    });
-    const driver = makeDriver(harness, makeStartupInput({ model: 'k2' }));
-    try {
-      await driver.init();
-      const providerSpy = vi.spyOn(driver.state.editor, 'setAutocompleteProvider');
-      driver.refreshSlashCommandAutocomplete();
-      const provider = providerSpy.mock.calls.at(-1)![0];
-      await provider.getSuggestions(['@app'], 0, 4, { signal: new AbortController().signal });
-      expect(suggestFiles).not.toHaveBeenCalled();
-    } finally {
-      release();
-      await (driver as unknown as { waitForSessionAssembly(): Promise<void> }).waitForSessionAssembly();
-    }
-  });
-
-  it('reads footer git state through the engine, skipping a remote binding until its session exists', async () => {
-    type GitBindingDriver = { footerGitBinding(state: TUIState['appState']): FooterGitBinding | null };
-    const localHarness = makeHarness();
-    const local = makeDriver(localHarness, makeStartupInput());
-    const localBinding = (local as unknown as GitBindingDriver).footerGitBinding(local.state.appState);
-    expect(localBinding?.source.localWorkDir).toBe(local.state.appState.workDir);
-    await localBinding?.source.status();
-    expect(localHarness.getGitStatus).toHaveBeenCalledWith(local.state.appState.workDir, { sessionId: undefined });
-
-    const remoteHarness = makeHarness();
-    const remote = makeDriver(remoteHarness, makeStartupInput({ environment: 'dev-box' }));
-    const driver = remote as unknown as GitBindingDriver;
-    expect(driver.footerGitBinding(remote.state.appState)).toBeNull();
-
-    const connected = {
-      ...remote.state.appState,
-      sessionId: 'ses-remote',
-      environment: { environmentId: 'dev-box', type: 'ssh' as const, status: 'ready' as const, cwd: '/remote/work' },
-    };
-    const remoteBinding = driver.footerGitBinding(connected);
-    expect(remoteBinding?.source.localWorkDir).toBeUndefined();
-    await remoteBinding?.source.pullRequest();
-    expect(remoteHarness.getGitPullRequest).toHaveBeenCalledWith(remote.state.appState.workDir, { sessionId: 'ses-remote' });
-    expect(driver.footerGitBinding({ ...connected, environment: { ...connected.environment, status: 'disconnected' } })?.key)
-      .toBe(remoteBinding?.key);
-  });
-
-  it('completes remote @ mentions through the live session', async () => {
+  it('completes @ mentions through the live session', async () => {
     const suggestFilesStream = vi.fn(async function* () {
       yield {
         phase: 'final' as const,
@@ -1064,12 +992,6 @@ describe('KimiTUI startup', () => {
     const driver = makeDriver(harness, makeStartupInput({ model: 'k2' }));
     await driver.init();
     await driver.setSession(session);
-    driver.state.appState.environment = {
-      environmentId: 'dev-box',
-      type: 'ssh',
-      status: 'ready',
-      cwd: '/remote/work',
-    };
     const setAutocompleteProvider = vi.spyOn(driver.state.editor, 'setAutocompleteProvider');
     driver.refreshSlashCommandAutocomplete();
     const provider = setAutocompleteProvider.mock.calls.at(-1)?.[0];
@@ -1086,54 +1008,6 @@ describe('KimiTUI startup', () => {
       signal: expect.any(AbortSignal),
     });
     expect(result?.items[0]).toMatchObject({ value: '@src/app.ts' });
-  });
-
-  it('binds /new to the current session environment and cwd, not the startup flag', async () => {
-    const session = makeSession({
-      getEnvironment: vi.fn(async () => ({
-        environmentId: 'dev-box',
-        cwd: '/remote/custom',
-      })),
-    });
-    const harness = makeHarness(session, {
-      getConfig: vi.fn(async () => ({
-        models: { k2: { model: 'moonshot-v1', maxContextSize: 100 } },
-        defaultModel: 'k2',
-      })),
-    });
-    const driver = makeDriver(harness, makeStartupInput({ model: 'k2' }));
-    await expect(driver.init()).resolves.toBe(false);
-    driver.state.appState.agentProfile = 'reviewer';
-    (driver as unknown as { session: typeof session }).session = session;
-
-    await (driver as unknown as { createNewSession(): Promise<void> }).createNewSession();
-
-    expect(harness.createSession).toHaveBeenCalledWith(
-      expect.objectContaining({
-        environmentId: 'dev-box',
-        environmentCwd: '/remote/custom',
-      }),
-    );
-    expect(harness.createSession.mock.calls[0]?.[0]).not.toHaveProperty('agentProfile');
-  });
-
-  it('passes an explicit local binding so /new does not fall back to the config default', async () => {
-    const session = makeSession({
-      getEnvironment: vi.fn(async () => ({ environmentId: 'local', cwd: '/tmp/proj-a' })),
-    });
-    const harness = makeHarness(session, {
-      getConfig: vi.fn(async () => ({
-        models: { k2: { model: 'moonshot-v1', maxContextSize: 100 } },
-        defaultModel: 'k2',
-      })),
-    });
-    const driver = makeDriver(harness, makeStartupInput({ model: 'k2' }));
-    await expect(driver.init()).resolves.toBe(false);
-    (driver as unknown as { session: typeof session }).session = session;
-
-    await (driver as unknown as { createNewSession(): Promise<void> }).createNewSession();
-
-    expect(harness.createSession).toHaveBeenCalledWith(expect.objectContaining({ environmentId: 'local' }));
   });
 
   it('leaves pinning a /new session at the startup directory to the engine so its main agent stays lazy', async () => {
@@ -1166,11 +1040,9 @@ describe('KimiTUI startup', () => {
         defaultModel: 'k2',
       })),
     });
-    const driver = makeDriver(
-      harness,
-      makeStartupInput({ model: 'k2', environment: 'local', environmentCwd: '/tmp/elsewhere' }),
-    );
+    const driver = makeDriver(harness, makeStartupInput({ model: 'k2' }));
     await expect(driver.init()).resolves.toBe(false);
+    driver.state.appState.agentProfile = 'reviewer';
     (driver as unknown as { session: typeof session }).session = session;
 
     await (driver as unknown as { createNewSession(): Promise<void> }).createNewSession();
@@ -1178,6 +1050,7 @@ describe('KimiTUI startup', () => {
     expect(harness.createSession).toHaveBeenCalledWith(
       expect.objectContaining({ environmentId: 'local', environmentCwd: '/tmp/elsewhere' }),
     );
+    expect(harness.createSession.mock.calls[0]?.[0]).not.toHaveProperty('agentProfile');
   });
 
   it('resumes the latest session for --continue and marks history for replay', async () => {
@@ -4550,7 +4423,7 @@ describe('KimiTUI startup', () => {
       }));
     const harness = makeHarness(makeSession(), { getWorkspaceTrustInfo });
     const driver = makeDriver(harness, {
-      ...makeStartupInput({ environment: 'fake-box', environmentCwd: '/remote/work' }),
+      ...makeStartupInput(),
       migrationPlan: MIGRATION_PLAN,
       migrateOnly: true,
     }) as unknown as MigrateExitDriver;
@@ -4567,8 +4440,6 @@ describe('KimiTUI startup', () => {
 
     expect(getWorkspaceTrustInfo).toHaveBeenCalledWith('/tmp/proj-a', {
       additionalDirs: [],
-      environmentId: 'fake-box',
-      environmentCwd: '/remote/work',
     });
     expect(getWorkspaceTrustInfo.mock.invocationCallOrder[0]!).toBeLessThan(
       migrationSpy.mock.invocationCallOrder[0]!,
@@ -6297,20 +6168,6 @@ describe('KimiTUI work location', () => {
         expect(transcriptText(plain)).toContain(`${project} is not inside a git repository.`);
       });
       expect(slot(plain, WorktreePanelComponent)).toBeUndefined();
-
-      const remoteSession = makeSession({
-        getEnvironment: vi.fn(async () => ({ environmentId: 'dev-box', cwd: '/remote/work' })),
-      });
-      const remote = worktreeHarness(project, project, remoteSession);
-      const driver = await startAt(project, remote.harness, {
-        environment: 'dev-box',
-        environmentCwd: '/remote/work',
-      });
-      runCommand(driver, '/worktree');
-      await vi.waitFor(() => {
-        expect(transcriptText(driver)).toContain("Worktrees aren't available for remote environments.");
-      });
-      expect(remote.listWorktrees).not.toHaveBeenCalled();
     });
 
     it('deletes a worktree after the user picks what to discard', async () => {
@@ -6465,35 +6322,6 @@ describe('KimiTUI work location', () => {
       );
     });
 
-    it('switches to a local worktree without probing a broken remote default environment', async () => {
-      const project = tempDir('kimi-location-project-');
-      const worktree = tempDir('kimi-location-worktree-');
-      const { harness } = worktreeHarness(project, worktree);
-      const driver = await startAt(project, harness);
-      await driver.ensureSession();
-
-      harness.resolveSessionEnvironment.mockImplementation(
-        async (input: { workDir?: string; environmentId?: string }) => {
-          if (input.environmentId !== 'local') {
-            throw new Error('Remote environment dev-box has no defaultCwd');
-          }
-          return { environmentId: 'local', cwd: input.workDir };
-        },
-      );
-
-      const panel = await openPanel(driver);
-      panel.handleInput(DOWN);
-      panel.handleInput(ENTER);
-
-      await vi.waitFor(() => {
-        expect(transcriptText(driver)).toContain('Now working in worktree fix-login');
-      });
-      expect(driver.state.appState.workDir).toBe(worktree);
-      expect(harness.createSession).toHaveBeenLastCalledWith(
-        expect.objectContaining({ workDir: worktree, environmentId: 'local' }),
-      );
-    });
-
     it('refuses to delete a worktree that another window has open', async () => {
       const project = tempDir('kimi-location-project-');
       const worktree = tempDir('kimi-location-worktree-');
@@ -6573,32 +6401,6 @@ describe('KimiTUI work location', () => {
       await driver.fetchSessions('project');
       expect(listSessionsPage).toHaveBeenLastCalledWith(
         expect.objectContaining({ workDir: project, scope: 'project' }),
-      );
-    });
-
-    it('forces -w startup onto the local environment even when config defaults to a remote environment', async () => {
-      const project = tempDir('kimi-wt-local-env-');
-      const harness = makeHarness(makeSession({ id: 'ses-local' }), {
-        resolveSessionEnvironment: vi.fn(async (input: { environmentId?: string }) => ({
-          environmentId: input.environmentId ?? 'dev-box',
-          cwd: input.environmentId === 'local' ? project : '/remote/work',
-        })),
-      });
-      const driver = await startAt(
-        project,
-        harness,
-        { worktree: 'fix-login' },
-        { projectRoot: project, isGitRepo: true },
-      );
-
-      expect(harness.resolveSessionEnvironment).toHaveBeenCalledWith(
-        expect.objectContaining({ environmentId: 'local' }),
-      );
-      expect(harness.createSession).not.toHaveBeenCalled();
-
-      await driver.ensureSession();
-      expect(harness.createSession).toHaveBeenCalledWith(
-        expect.objectContaining({ environmentId: 'local' }),
       );
     });
 
@@ -6869,16 +6671,14 @@ describe('KimiTUI work location', () => {
       expect(transcriptText(driver)).toContain(`Skills reload failed for ${targetDir}`);
     });
 
-    it('skips default-environment resolution when resuming a same-project session in another directory', async () => {
+    it('does not check the target directory again when resuming a same-project session in another directory', async () => {
       const project = tempDir('kimi-resume-skip-env-project-');
       const targetDir = join(project, 'wt-target');
       mkdirSync(targetDir);
       const current = makeSession({ id: 'ses-current' });
       const resumed = makeSession({ id: 'ses-resumed' });
-      const resolveSessionEnvironment = vi.fn(async (options: { workDir?: string; environmentId?: string; environmentCwd?: string }) => {
-        if (options.workDir === targetDir && options.environmentId === undefined) {
-          throw new Error('Configured default remote environment is unavailable');
-        }
+      const resolveSessionEnvironment = vi.fn(async (options: { workDir?: string; environmentCwd?: string }) => {
+        if (options.workDir === targetDir) throw new Error(`Working directory is not readable: ${targetDir}`);
         return { environmentId: 'local', cwd: options.environmentCwd };
       });
       const harness = makeHarness(current, {
@@ -7060,201 +6860,6 @@ describe('KimiTUI work location', () => {
       expect(harness.createSession).toHaveBeenLastCalledWith(
         expect.objectContaining({ workDir: project, environmentId: 'local' }),
       );
-    });
-
-    it('preserves remote environment binding when deleting a current remote session whose local workDir is missing', async () => {
-      const project = tempDir('kimi-remote-missing-project-');
-      const missingDir = join(project, 'deleted-wt');
-      const initial = makeSession({ id: 'ses-initial' });
-      const remoteResumed = makeSession({
-        id: 'ses-remote-missing',
-        getEnvironment: vi.fn(async () => ({
-          environmentId: 'ssh-dev',
-          cwd: '/srv/app',
-        })),
-      });
-      const replacement = makeSession({
-        id: 'ses-remote-replacement',
-        getEnvironment: vi.fn(async () => ({
-          environmentId: 'ssh-dev',
-          cwd: '/srv/app',
-        })),
-      });
-      const deleteSession = vi.fn(async () => {});
-      const harness = makeHarness(initial, {
-        resumeSession: vi.fn(async () => remoteResumed),
-        deleteSession,
-        createSession: vi.fn(async () => replacement),
-        resolveWorkLocation: vi.fn(async (cwd: string) => ({
-          cwd,
-          projectRoot: project,
-          isGitRepo: true,
-        })),
-      });
-      const driver = await startAt(project, harness, {}, { projectRoot: project, isGitRepo: true });
-      await driver.ensureSession();
-
-      const internal = driver as unknown as {
-        resumeSession(
-          id: string,
-          plan: {
-            kind: 'switch';
-            location: { cwd: string; projectRoot: string; isGitRepo: boolean };
-            missing: boolean;
-          },
-        ): Promise<boolean>;
-        deleteSessionFromPicker(row: SessionRow): Promise<void>;
-      };
-      await expect(
-        internal.resumeSession('ses-remote-missing', {
-          kind: 'switch',
-          location: { cwd: missingDir, projectRoot: project, isGitRepo: true },
-          missing: true,
-        }),
-      ).resolves.toBe(true);
-      driver.state.appState.environment = {
-        environmentId: 'ssh-dev',
-        type: 'ssh',
-        status: 'ready',
-        cwd: '/srv/app',
-      };
-      expect(driver.state.appState.workDir).toBe(missingDir);
-
-      await internal.deleteSessionFromPicker({
-        id: 'ses-remote-missing',
-        title: 'Remote session with deleted local dir',
-        work_dir: missingDir,
-        updated_at: Date.now(),
-        missing: true,
-      });
-
-      expect(deleteSession).toHaveBeenCalledWith('ses-remote-missing');
-      expect(driver.state.appState.workDir).toBe(missingDir);
-      expect(driver.state.appState.sessionId).toBe('ses-remote-replacement');
-      expect(harness.createSession).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          environmentId: 'ssh-dev',
-          environmentCwd: '/srv/app',
-        }),
-      );
-    });
-
-    it('preserves remote environment binding when running /new on a remote session whose local workDir is missing', async () => {
-      const project = tempDir('kimi-remote-new-project-');
-      const missingDir = join(project, 'deleted-wt');
-      const remoteSession = makeSession({
-        id: 'ses-remote-current',
-        getEnvironment: vi.fn(async () => ({
-          environmentId: 'ssh-dev',
-          cwd: '/srv/app',
-        })),
-      });
-      const replacement = makeSession({
-        id: 'ses-remote-new',
-        getEnvironment: vi.fn(async () => ({
-          environmentId: 'ssh-dev',
-          cwd: '/srv/app',
-        })),
-      });
-      const harness = makeHarness(remoteSession, {
-        resumeSession: vi.fn(async () => remoteSession),
-        createSession: vi.fn(async () => replacement),
-      });
-      const driver = await startAt(project, harness, {}, { projectRoot: project, isGitRepo: true });
-      await driver.ensureSession();
-      const internal = driver as unknown as {
-        resumeSession(
-          id: string,
-          plan: {
-            kind: 'switch';
-            location: { cwd: string; projectRoot: string; isGitRepo: boolean };
-            missing: boolean;
-          },
-        ): Promise<boolean>;
-        createNewSession(): Promise<void>;
-      };
-      await expect(
-        internal.resumeSession('ses-remote-current', {
-          kind: 'switch',
-          location: { cwd: missingDir, projectRoot: project, isGitRepo: true },
-          missing: true,
-        }),
-      ).resolves.toBe(true);
-      driver.state.appState.environment = {
-        environmentId: 'ssh-dev',
-        type: 'ssh',
-        status: 'ready',
-        cwd: '/srv/app',
-      };
-
-      await internal.createNewSession();
-
-      expect(driver.state.appState.workDir).toBe(missingDir);
-      expect(driver.state.appState.sessionId).toBe('ses-remote-new');
-      expect(harness.createSession).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          environmentId: 'ssh-dev',
-          environmentCwd: '/srv/app',
-        }),
-      );
-    });
-
-    it('reports an error instead of falling back to local when deleting a current remote session with no cwd', async () => {
-      const project = tempDir('kimi-remote-err-project-');
-      const missingDir = join(project, 'deleted-wt');
-      const initial = makeSession({ id: 'ses-initial' });
-      const brokenRemote = makeSession({
-        id: 'ses-remote-broken',
-        getEnvironment: vi.fn(async () => ({
-          environmentId: 'ssh-dev',
-          cwd: undefined,
-        })),
-      });
-      const createSession = vi.fn(async () => initial);
-      const harness = makeHarness(initial, {
-        resumeSession: vi.fn(async () => brokenRemote),
-        deleteSession: vi.fn(async () => {}),
-        createSession,
-      });
-      const driver = await startAt(project, harness, {}, { projectRoot: project, isGitRepo: true });
-      await driver.ensureSession();
-      createSession.mockClear();
-
-      const internal = driver as unknown as {
-        resumeSession(
-          id: string,
-          plan: {
-            kind: 'switch';
-            location: { cwd: string; projectRoot: string; isGitRepo: boolean };
-            missing: boolean;
-          },
-        ): Promise<boolean>;
-        deleteSessionFromPicker(row: SessionRow): Promise<void>;
-      };
-      await expect(
-        internal.resumeSession('ses-remote-broken', {
-          kind: 'switch',
-          location: { cwd: missingDir, projectRoot: project, isGitRepo: true },
-          missing: true,
-        }),
-      ).resolves.toBe(true);
-      driver.state.appState.environment = {
-        environmentId: 'ssh-dev',
-        type: 'ssh',
-        status: 'ready',
-      };
-
-      await internal.deleteSessionFromPicker({
-        id: 'ses-remote-broken',
-        title: 'Broken remote session',
-        work_dir: missingDir,
-        updated_at: Date.now(),
-        missing: true,
-      });
-
-      expect(createSession).not.toHaveBeenCalled();
-      expect(driver.state.appState.workDir).toBe(missingDir);
-      expect(transcriptText(driver)).toContain('Failed to start a new session');
     });
   });
 

@@ -4,8 +4,8 @@ import { Emitter, type Event } from '#/_base/event';
 import { IAgentScopeContext } from '#/agent/scopeContext/scopeContext';
 import { IEnvironmentService } from '#/app/environment/environment';
 import { ISessionEventBus } from '#/app/event/eventBus';
-import { type Environment, type EnvironmentBinding, type EnvironmentCapability, type EnvironmentLease, type EnvironmentPath, type EnvironmentWorkspaceRoots, LOCAL_ENVIRONMENT_ID } from '#/environment/environment';
-import { environmentIsReady, type EnvironmentGenerationSnapshot, type EnvironmentRegistryChange } from '#/environment/environmentRegistry';
+import { type Environment, type EnvironmentCapability, type EnvironmentLease, type EnvironmentPath, type EnvironmentWorkspaceRoots, LOCAL_ENVIRONMENT_ID } from '#/environment/environment';
+import { environmentIsReady, type EnvironmentRegistryChange } from '#/environment/environmentRegistry';
 import type { IHostFileSystem } from '#/os/interface/hostFileSystem';
 import { MAIN_AGENT_ID } from '#/session/agentLifecycle/agentLifecycle';
 import { ISessionProjectInfo } from '#/session/projectInfo/projectInfo';
@@ -14,12 +14,6 @@ import { resolveEffectiveWorkspaceRoots } from '#/session/workspaceContext/works
 
 import { IAgentEnvironmentBindingService } from './environmentBinding';
 import { EnvironmentStatusChanged } from './environmentEvents';
-
-export interface AgentEnvironmentBindingSnapshot {
-  readonly binding: EnvironmentBinding;
-  readonly available: boolean;
-  readonly environment?: EnvironmentGenerationSnapshot;
-}
 
 export interface IAgentEnvironmentService {
   readonly _serviceBrand: undefined;
@@ -98,29 +92,6 @@ export function environmentTempTarget(
     return { fs, path, dir: path.join(tempDir, 'kimi-code', subdir) };
   } finally {
     lease.dispose();
-  }
-}
-
-export function snapshotAgentEnvironmentBinding(
-  bindingService: IAgentEnvironmentBindingService,
-  environmentService: IAgentEnvironmentService,
-): AgentEnvironmentBindingSnapshot {
-  const binding = bindingService.current;
-  try {
-    const environment = environmentService.inspect();
-    return {
-      binding,
-      available: environmentService.isAvailable(),
-      environment: {
-        environmentId: environment.identity.environmentId,
-        generation: environment.identity.generation,
-        status: environment.status,
-        capabilities: [...environment.capabilities],
-        connectError: environment.connectError,
-      },
-    };
-  } catch {
-    return { binding, available: false };
   }
 }
 

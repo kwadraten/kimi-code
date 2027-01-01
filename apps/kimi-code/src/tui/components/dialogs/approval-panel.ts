@@ -746,15 +746,12 @@ export class ApprovalPanelComponent extends DockInputSection<ApprovalDomElements
   }
 
   private buildHead(): Box {
-    const { tool_name: toolName, environment, subagent, description } = this.request.data;
+    const { tool_name: toolName, subagent, description } = this.request.data;
     const title = singleLine('');
     title.append(
       span('▶ ', { color: themeColor('borderFocus'), bold: true, ...DECORATION }),
       span(headerFor(toolName), { color: themeColor('borderFocus'), bold: true }),
     );
-    if (environment !== undefined) {
-      title.append(span(`  ${environment}`, { color: themeColor('textDim') }));
-    }
     if (subagent !== undefined) {
       title.append(span(`  ${subagentLabel(subagent)}`, { color: themeColor('textDim') }));
     }
@@ -1066,11 +1063,10 @@ export class ApprovalPanelComponent extends DockInputSection<ApprovalDomElements
   private renderHead(width: number): string[] {
     const borderColorBold = (text: string) => currentTheme.boldFg('borderFocus', text);
     const dim = (text: string) => currentTheme.fg('textDim', text);
-    const { environment, subagent } = this.request.data;
+    const { subagent } = this.request.data;
     const lines = [
       currentTheme.fg(this.isFocused ? 'borderFocus' : 'border', '─'.repeat(width)),
       `  ${borderColorBold('▶')} ${borderColorBold(headerFor(this.request.data.tool_name))}` +
-        (environment === undefined ? '' : `  ${dim(environment)}`) +
         (subagent === undefined ? '' : `  ${dim(subagentLabel(subagent))}`),
     ];
     if (this.visibleBlocks().length > 0 || this.request.data.description) lines.push('');

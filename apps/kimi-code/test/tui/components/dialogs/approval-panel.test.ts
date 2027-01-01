@@ -598,26 +598,13 @@ describe('ApprovalPanelComponent', () => {
     ]);
   });
 
-  it('shows the environment identifier next to the title for remote-bound sessions', () => {
+  it('shows the sub agent that asks next to the title and shortens it to the width', () => {
     const pending = makePending();
-    const withEnv: PendingApproval = {
-      data: { ...pending.data, environment: 'ssh:dev-box' },
-    };
-    const dialog = new ApprovalPanelComponent(withEnv, () => {});
-    const out = strip(dialog.render(80).join('\n'));
-    const titleLine = out.split('\n').find((line) => line.includes('Approve WriteFile?'));
-    expect(titleLine).toBeDefined();
-    expect(titleLine).toContain('ssh:dev-box');
-  });
-
-  it('shows the sub agent that asks next to the title, after the environment, and shortens it to the width', () => {
-    const pending = makePending();
-    const titleOf = (width: number, subagent: string, environment?: string): string | undefined => {
-      const dialog = new ApprovalPanelComponent({ data: { ...pending.data, subagent, environment } }, () => {});
+    const titleOf = (width: number, subagent: string): string | undefined => {
+      const dialog = new ApprovalPanelComponent({ data: { ...pending.data, subagent } }, () => {});
       return strip(dialog.render(width).join('\n')).split('\n').find((line) => line.includes('Approve WriteFile?'))?.trimEnd();
     };
     expect(titleOf(80, 'Audit files')).toBe('  ▶ Approve WriteFile?  sub agent · Audit files');
-    expect(titleOf(80, 'Audit files', 'ssh:dev-box')).toBe('  ▶ Approve WriteFile?  ssh:dev-box  sub agent · Audit files');
     expect(titleOf(40, 'Audit every file under packages')).toMatch(/^ {2}▶ Approve WriteFile\? {2}sub agent · A.*(?:…|\.\.\.)$/);
   });
 

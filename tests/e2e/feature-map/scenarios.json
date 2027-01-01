@@ -71,7 +71,7 @@
     {"file": "config/default-permission-mode-controls-the-first-edit.spec.ts", "features": ["G05", "L03", "T57"]},
     {"file": "config/invalid-permission-reload-keeps-deny-until-restart.spec.ts", "features": ["G20", "L02", "T23", "T57"]},
     {"file": "config/invalid-config-sections-are-shown.spec.ts", "features": ["G15", "G20", "T23"]},
-    {"file": "config/invalid-config-sections-do-not-block-sessions.spec.ts", "features": ["C12", "G07", "G20"]},
+    {"file": "config/invalid-config-sections-do-not-block-sessions.spec.ts", "features": ["C12", "G20"]},
     {"file": "config/permission-rules-from-the-config-file-apply.spec.ts", "features": ["G20", "L06", "T57"]},
     {"file": "config/private-folder-stays-out-of-reads-and-searches.spec.ts", "features": ["G20", "L01", "L04", "L05"]},
     {"file": "config/session-whose-model-was-removed-reopens.spec.ts", "features": ["C12", "G19", "T08"]},

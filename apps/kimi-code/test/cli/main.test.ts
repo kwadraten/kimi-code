@@ -185,7 +185,6 @@ function defaultOpts(): CLIOptions {
     skillsDirs: [],
     agent: undefined,
     agentFiles: [],
-    environment: undefined,
   };
 }
 
@@ -888,17 +887,6 @@ describe('subcommands started from the main entry', () => {
     await vi.waitFor(() => {
       expect(exit).toHaveBeenCalledExactlyOnceWith(1);
     });
-  });
-
-  it('refuses to run the executor on anything but standard input and output', async () => {
-    (await action(6))('tcp://0.0.0.0:9000');
-    await vi.waitFor(() => {
-      expect(process.exitCode).toBe(2);
-    });
-
-    expect(stderr).toEqual([
-      'error: exec-server supports only "--listen stdio" (got "--listen tcp://0.0.0.0:9000")\n',
-    ]);
   });
 
   describe('running a script of a plugin', () => {

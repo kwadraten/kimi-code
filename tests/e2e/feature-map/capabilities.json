@@ -98,7 +98,6 @@
     {"id": "cli-session", "name": "命令行列会话", "stage": "cli", "features": ["C34", "C35"]},
     {"id": "cli-doctor", "name": "kimi doctor", "stage": "cli", "features": ["C36", "C37", "C38", "C46"]},
     {"id": "cli-agent", "name": "自定义 agent", "stage": "cli", "features": ["C19", "G09"]},
-    {"id": "cli-env", "name": "执行环境", "stage": "cli", "features": ["C21", "G07"]},
     {"id": "cli-version", "name": "版本号", "stage": "cli", "features": ["C24", "T47"]}
   ]
 }

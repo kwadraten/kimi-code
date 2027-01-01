@@ -22,7 +22,6 @@
     "packages/agent-core-v2/test/agent/contextProjector/projector-tool-exchanges.test.ts": 7,
     "packages/agent-core-v2/test/features/auth/auth.test.ts": 2,
     "packages/agent-core-v2/test/features/providerCatalog/config/custom-registry.test.ts": 1,
-    "packages/agent-core-v2/test/remote/protocol.test.ts": 1,
     "packages/klient/test/invalid-input-matrix.test.ts": 2
   },
   "eslint/no-unused-vars": {
@@ -72,7 +71,6 @@
     "packages/agent-core-v2/test/program/program.test.ts": 1,
     "packages/agent-core-v2/test/project/projectMcp/initialization.test.ts": 1,
     "packages/agent-core-v2/test/project/projectMcp/projectMcp.test.ts": 1,
-    "packages/agent-core-v2/test/remote/providerFactory.test.ts": 5,
     "packages/agent-core-v2/test/session/agentLifecycle/agentLifecycle.test.ts": 2,
     "packages/agent-core-v2/test/session/workspaceContext/agentWorkspaceContext.test.ts": 1,
     "packages/agent-core-v2/test/state/eventDispatcher.test.ts": 1,
@@ -89,7 +87,6 @@
     "packages/agent-core-v2/src/session/state/sessionStateService.ts": 1
   },
   "eslint/prefer-const": {
-    "apps/kimi-code/src/cli/run-shell.ts": 1,
     "apps/kimi-code/src/cli/v2/run-v2-print.ts": 1,
     "apps/kimi-code/src/tui/controllers/btw-panel.ts": 1,
     "apps/kimi-code/src/tui/controllers/staging-leases.ts": 1,
@@ -120,9 +117,6 @@
     "packages/agent-core-v2/src/features/plugin/app/marketplaceService.ts": 1,
     "packages/agent-core-v2/src/human/provider-catalog/catalog.ts": 1
   },
-  "promise/no-callback-in-promise": {
-    "packages/agent-core-v2/src/os/backends/remote/remoteProcess.ts": 2
-  },
   "typescript/no-deprecated": {
     "packages/agent-core-v2/src/agent/tools/os/bash/bash.ts": 1,
     "packages/agent-core-v2/src/features/cron/tools/cron-create/cron-create.ts": 1,
@@ -131,7 +125,6 @@
     "packages/agent-core-v2/src/features/web/config/configSection.ts": 1,
     "packages/agent-core-v2/src/mcpCore/client-sse.ts": 2,
     "packages/agent-core-v2/src/mcpCore/config-schema.ts": 2,
-    "packages/agent-core-v2/src/remote/declaration/remoteEnvironmentDeclaration.ts": 3,
     "packages/agent-core-v2/test/_base/di/auto-inject.test.ts": 1,
     "packages/agent-core-v2/test/_base/di/child.test.ts": 3,
     "packages/agent-core-v2/test/_base/di/cyclic.test.ts": 2,
@@ -144,7 +137,6 @@
     "packages/agent-core-v2/test/mcpCore/client-stdio.test.ts": 1,
     "packages/agent-core-v2/test/persistence/backends/node-fs/sessionLockService.test.ts": 4,
     "packages/agent-core-v2/test/project/projectFs/fsProcess.test.ts": 1,
-    "packages/agent-core-v2/test/remote/providerFactory.test.ts": 2,
     "packages/agent-core-v2/test/session/agentLifecycle/agentLifecycle.test.ts": 1,
     "packages/agent-core-v2/test/session/workspaceContext/agentWorkspaceContext.test.ts": 1,
     "packages/klient/src/contract/global/catalog.ts": 1,
@@ -301,8 +293,7 @@
     "packages/core/src/loop/loop-actor.ts": 1,
     "packages/core/src/tool/tool-executor.ts": 2,
     "packages/core/src/utils/wait.ts": 1,
-    "packages/node-sdk/src/config/toml.ts": 1,
-    "packages/node-sdk/src/sdk-rpc-client-v2.ts": 1
+    "packages/node-sdk/src/config/toml.ts": 1
   },
   "typescript/no-unsafe-call": {
     "packages/agent-core-v2/src/agent/agentContext/agentSpace.ts": 1
@@ -324,7 +315,6 @@
     "packages/agent-core-v2/src/agent/actorService/agentActorService.ts": 1,
     "packages/agent-core-v2/src/agent/agentContext/agentSpace.ts": 1,
     "packages/agent-core-v2/src/features/providerCatalog/config/modelsDev.ts": 5,
-    "packages/agent-core-v2/src/remote/server/processManager.ts": 1,
     "packages/core/src/llm/endpoint.ts": 4,
     "packages/session-import/src/rollout.ts": 6
   },
@@ -337,7 +327,6 @@
     "packages/agent-core-v2/src/app/event/event2.ts": 1,
     "packages/agent-core-v2/src/features/plugin/app/availability.ts": 1,
     "packages/agent-core-v2/src/program/program.ts": 1,
-    "packages/agent-core-v2/src/remote/server/fsHandler.ts": 1,
     "packages/agent-core-v2/src/state/eventDispatcherService.ts": 4,
     "packages/core/src/llm/endpoint.ts": 2,
     "packages/session-import/src/rollout.ts": 2
@@ -414,7 +403,6 @@
     "packages/agent-core-v2/src/features/providerCatalog/config/kosongConfigService.ts": 6,
     "packages/agent-core-v2/src/features/swarm/session/agentRunBatch.ts": 1,
     "packages/agent-core-v2/src/features/tower/protocol/store.ts": 1,
-    "packages/agent-core-v2/src/os/backends/remote/remoteProcess.ts": 1,
     "packages/agent-core-v2/src/program/program.ts": 1,
     "packages/agent-core-v2/src/project/projectAgentProfileLoader/explicitAgentProfileLoaderService.ts": 1,
     "packages/agent-core-v2/src/project/projectAgentProfileLoader/extraAgentProfileLoaderService.ts": 2,
@@ -427,7 +415,6 @@
     "packages/agent-core-v2/test/project/projectAgentProfileLoader/agentProfileLoader.test.ts": 1,
     "packages/core/src/llm/stream.ts": 1,
     "packages/core/src/store/append-log.ts": 1,
-    "packages/node-sdk/src/sdk-rpc-client-v2.ts": 1,
     "packages/session-import/test/claude-code.test.ts": 1,
     "packages/session-import/test/rollout.test.ts": 1
   },
@@ -464,8 +451,6 @@
     "packages/agent-core-v2/test/mcpCore/client-http.test.ts": 2,
     "packages/agent-core-v2/test/os/backends/node-local/tools/glob.test.ts": 4,
     "packages/agent-core-v2/test/os/backends/node-local/tools/read.test.ts": 22,
-    "packages/agent-core-v2/test/remote/process.test.ts": 1,
-    "packages/agent-core-v2/test/remote/session.test.ts": 3,
     "packages/core/test/llm/harness.ts": 4,
     "packages/migration-legacy/test/sessions/fixtures.snapshot.test.ts": 1,
     "packages/migration-legacy/test/sessions/migrate-one.test.ts": 1,

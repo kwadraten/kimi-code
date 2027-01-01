@@ -27,12 +27,9 @@ await test('only internal paths of the engine are deep imports', () => {
   assert.equal(isDeepImport('@moonshot-ai/agent-core-v2/app/git/git'), true);
   assert.equal(isDeepImport('@moonshot-ai/agent-core-v2/_base/utils/workdir-slug'), true);
   assert.equal(isDeepImport('@moonshot-ai/agent-core-v2'), false);
-  assert.equal(isDeepImport('@moonshot-ai/agent-core-v2/remote'), false);
-  assert.equal(isDeepImport('@moonshot-ai/agent-core-v2/remote/server'), false);
   assert.equal(isDeepImport('@moonshot-ai/agent-core-v2/package.json'), false);
-  assert.equal(isDeepImport('@moonshot-ai/agent-core-v2/remote/client'), true);
   assert.equal(isDeepImport('@moonshot-ai/agent-core-v2/app/session/errors'), true);
-  assert.equal(isDeepImport('@moonshot-ai/agent-core-v2/remotes'), true);
+  assert.equal(isDeepImport('@moonshot-ai/agent-core-v2/package.jsonc'), true);
   assert.equal(isDeepImport('@moonshot-ai/agent-core-v2-extra/app'), false);
   assert.equal(isDeepImport('@moonshot-ai/core/loop'), false);
 });
@@ -45,7 +42,7 @@ await test('every import form counts once per statement, type-only included', ()
     "export { workdirSlug } from '@moonshot-ai/agent-core-v2/_base/utils/workdir-slug';",
     "export * from '@moonshot-ai/agent-core-v2/app/region/region';",
     "const lazy = await import('@moonshot-ai/agent-core-v2/features/providerCatalog/config/configSection');",
-    "import { startExecServer } from '@moonshot-ai/agent-core-v2/remote/server';",
+    "import manifest from '@moonshot-ai/agent-core-v2/package.json';",
     "const name = '@moonshot-ai/agent-core-v2/not/an/import';",
   ].join('\n');
   assert.deepEqual(countIn(text), { 'deep-import': { [FILE]: 5 } });

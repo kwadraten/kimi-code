@@ -1,5 +1,4 @@
 import '#/app/hostsConfig/configSection';
-import '#/remote/declaration/configSection';
 import '#/project/projectTrust/configSection';
 import '#/features/skill/catalog/configSection';
 import '#/features/mcp/app/mcpConfig/configSection';

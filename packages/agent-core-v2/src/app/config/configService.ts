@@ -45,7 +45,7 @@ import {
   getConfigSectionContributions,
 } from './configSectionContributions';
 import { getConfigOverlayContributions } from './configOverlayContributions';
-import { collectKeyDeprecations } from './deprecations';
+import { collectKeyDeprecations, collectRemovedSections } from './deprecations';
 import {
   applySectionToToml,
   camelToSnake,
@@ -752,6 +752,7 @@ export class ConfigService extends Disposable implements IConfigService {
   }
 
   private collectRawDiagnostics(rawSnake: ResolvedConfig): void {
+    for (const diagnostic of collectRemovedSections(rawSnake)) this.pushDiagnostic(diagnostic);
     for (const diagnostic of collectKeyDeprecations(rawSnake, this.registry.listSections())) {
       this.pushDiagnostic(diagnostic);
     }

@@ -39,7 +39,6 @@ import { resolveAgentProfileSelection } from './agent-selection';
 import { finalizeHeadlessRun } from './headless-exit';
 import { resolveAdditionalDirs, resolveLaunchPaths } from './launch-paths';
 import { createCliTelemetryBootstrap, initializeCliTelemetry } from './telemetry';
-import { detectNativeInstall } from './update/source';
 import { createKimiCodeHostIdentity } from './host-identity';
 
 export async function runShell(
@@ -77,7 +76,6 @@ export async function runShell(
     setIdentity: setTelemetryIdentity,
     flush: () => flushTelemetry(),
   };
-  let tui!: KimiTUI;
   const harnessOptions: KimiHarnessOptions = {
     homeDir: telemetryBootstrap.homeDir,
     identity: createKimiCodeHostIdentity(version),
@@ -95,12 +93,6 @@ export async function runShell(
         outcome: 'error',
         reason: outcome.reason,
       });
-    },
-    sshPassword: {
-      prompt: (environmentId) => tui.promptSshPassword(environmentId),
-      askpassCommand: detectNativeInstall()
-        ? [process.execPath]
-        : [process.execPath, ...process.execArgv, process.argv[1]!],
     },
     sessionStartedProperties: { yolo: opts.yolo, auto: opts.auto, plan: opts.plan, afk: false },
   };
@@ -145,7 +137,7 @@ export async function runShell(
   const tuiModeResolution = resolveTuiMode(tuiConfig.tuiMode);
   const animationFrameRateResolution = resolveAnimationFrameRate();
   const tuiDom = experimentalFeatureMap(await harness.getExperimentalFeatures())['tui_dom'] === true;
-  tui = new KimiTUI(harness, {
+  const tui = new KimiTUI(harness, {
     cliOptions: opts,
     agentProfile,
     additionalDirs:

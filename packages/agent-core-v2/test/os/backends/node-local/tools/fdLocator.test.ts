@@ -14,7 +14,6 @@ import {
   ensureFdPath,
   fdArchiveUrl,
   getFdAssetName,
-  getRemoteFdAssetName,
 } from '#/os/backends/node-local/tools/fdLocator';
 import {
   hasOhosElfCodeSign,
@@ -143,7 +142,6 @@ describe('fd asset mapping', () => {
   it('maps OpenHarmony arm64 to the pinned ohos-fd archive and regional CDN URLs', () => {
     expect(getFdAssetName('openharmony', 'arm64')).toBe(OHOS_FD_ASSET);
     expect(getFdAssetName('openharmony', 'x64')).toBeNull();
-    expect(getRemoteFdAssetName('openharmony', 'arm64')).toBe(OHOS_FD_ASSET);
     expect(fdArchiveUrl(OHOS_FD_ASSET, () => 'mainland-cn')).toBe(
       `https://code.kimi.com/kimi-code/fd/${OHOS_FD_ASSET}`,
     );
@@ -158,29 +156,21 @@ describe('fd asset mapping', () => {
     expect(getFdAssetName('linux', 'arm64')).toBe('fd-v10.4.2-aarch64-unknown-linux-gnu.tar.gz');
     expect(getFdAssetName('linux', 'x64')).toBe('fd-v10.4.2-x86_64-unknown-linux-musl.tar.gz');
     expect(getFdAssetName('win32', 'x64')).toBe('fd-v10.4.2-x86_64-pc-windows-msvc.zip');
-    expect(getRemoteFdAssetName('Windows', 'arm64')).toBe('fd-v10.4.2-aarch64-pc-windows-msvc.zip');
-    expect(getRemoteFdAssetName('macOS', 'arm64')).toBe('fd-v10.4.2-aarch64-apple-darwin.tar.gz');
-    expect(getRemoteFdAssetName('Linux', 'x64')).toBe('fd-v10.4.2-x86_64-unknown-linux-musl.tar.gz');
+    expect(getFdAssetName('win32', 'arm64')).toBe('fd-v10.4.2-aarch64-pc-windows-msvc.zip');
     expect(getFdAssetName('freebsd', 'x64')).toBeNull();
     expect(fdArchiveUrl('fd-v10.4.2-x86_64-unknown-linux-musl.tar.gz', () => 'global')).toBe(
       'https://code.kimi.ai/kimi-code/fd/fd-v10.4.2-x86_64-unknown-linux-musl.tar.gz',
     );
   });
 
-  it('detects OpenHarmony from the environment host, falling back to process.platform only for local environments without host info', () => {
+  it('detects OpenHarmony from the environment host, falling back to process.platform when the environment has no host info', () => {
     const savedPlatform = process.platform;
     Object.defineProperty(process, 'platform', { value: 'openharmony' });
     try {
-      const remoteOhos = new FakeEnvironment(
-        { environmentId: 'ssh-ohos', generation: 'g1' },
+      const localOhos = new FakeEnvironment(
+        { environmentId: 'local', generation: 'g1' },
         { host: { osKind: 'openharmony' } },
       );
-      const remoteLinux = new FakeEnvironment(
-        { environmentId: 'ssh-linux', generation: 'g1' },
-        { host: { osKind: 'Linux' } },
-      );
-      const remoteNoHost = new FakeEnvironment({ environmentId: 'ssh-nohost', generation: 'g1' });
-      Object.defineProperty(remoteNoHost, 'host', { value: undefined });
       const localLinux = new FakeEnvironment(
         { environmentId: 'local', generation: 'g1' },
         { host: { osKind: 'Linux' } },
@@ -188,9 +178,7 @@ describe('fd asset mapping', () => {
       const localNoHost = new FakeEnvironment({ environmentId: 'local', generation: 'g1' });
       Object.defineProperty(localNoHost, 'host', { value: undefined });
 
-      expect(isOpenHarmonyEnvironment(remoteOhos)).toBe(true);
-      expect(isOpenHarmonyEnvironment(remoteLinux)).toBe(false);
-      expect(isOpenHarmonyEnvironment(remoteNoHost)).toBe(false);
+      expect(isOpenHarmonyEnvironment(localOhos)).toBe(true);
       expect(isOpenHarmonyEnvironment(localLinux)).toBe(false);
       expect(isOpenHarmonyEnvironment(localNoHost)).toBe(true);
       expect(isOpenHarmonyEnvironment()).toBe(true);
@@ -539,64 +527,5 @@ describe('ensureFdPath OpenHarmony branch', () => {
     await expect(second).resolves.toEqual({ path: destination, source: 'share-bin-downloaded' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(hasOhosElfCodeSign(readFileSync(destination))).toBe(true);
-  });
-
-  it('installs a self-signed fd onto a remote OpenHarmony environment and falls back to /system/bin/chmod', async () => {
-    const environment = new FakeEnvironment(
-      { environmentId: 'remote-ohos-fd', generation: 'g1' },
-      {
-        capabilities: ['fs', 'process'],
-        host: { osKind: 'openharmony', osArch: 'arm64', homeDir: '/home/remote' },
-      },
-    );
-    let installed = false;
-    const writeBytes = vi.fn(async (_path: string, _data: Uint8Array) => {});
-    const rename = vi.fn(async () => {
-      installed = true;
-    });
-    Object.assign(environment, {
-      fs: {
-        mkdir: vi.fn(async () => {}),
-        writeBytes,
-        rename,
-        remove: vi.fn(async () => {}),
-      },
-      process: {},
-    });
-    const payload = Buffer.from('remote ohos fd');
-    const tarBuf = await buildTarGz(join(fakeShare, 'fixture-remote'), {
-      [OHOS_FD_ENTRY]: buildUnsignedElf64(payload),
-    });
-    vi.spyOn(
-      await import('#/os/backends/node-local/tools/binaryArchive'),
-      'verifyBinaryArchiveChecksum',
-    ).mockResolvedValue();
-    const fetchMock = vi.fn().mockResolvedValue(okResponse(tarBuf));
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-    const remoteBin = '/home/remote/.kimi-code/bin/fd';
-    const probe = probeWith((args) => {
-      if (args[0] === 'chmod') return 1;
-      if (args[0] === '/system/bin/chmod' && args[2] === remoteBin) return 0;
-      if (installed && args[0] === remoteBin && args[1] === '--version') return 0;
-      return -1;
-    });
-
-    const resolution = await ensureFdPath(probe, {
-      environment,
-      allowDownload: true,
-      resolveRegion: () => 'global',
-    });
-
-    expect(resolution).toEqual({ path: remoteBin, source: 'share-bin-downloaded' });
-    expect(fetchMock).toHaveBeenCalledWith(
-      `https://code.kimi.ai/kimi-code/fd/${OHOS_FD_ASSET}`,
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
-    );
-    expect(rename).toHaveBeenCalledWith(expect.stringContaining(`${remoteBin}.download-`), remoteBin);
-    const written = writeBytes.mock.calls[0]![1];
-    expect(hasOhosElfCodeSign(written)).toBe(true);
-    expect(written.subarray(64, 64 + payload.length)).toEqual(payload);
-    expect(probe.exec).toHaveBeenCalledWith(['chmod', '755', remoteBin]);
-    expect(probe.exec).toHaveBeenCalledWith(['/system/bin/chmod', '755', remoteBin]);
   });
 });

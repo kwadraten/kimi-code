@@ -22,8 +22,6 @@ import { ICapabilityService } from '#/app/capability/capability';
 import { CapabilityService } from '#/app/capability/capabilityService';
 import { IEnvironmentService } from '#/app/environment/environment';
 import { EnvironmentService } from '#/app/environment/environmentService';
-import { IEnvironmentDeclarationService } from '#/app/environmentDeclaration/environmentDeclaration';
-import { EnvironmentDeclarationService } from '#/app/environmentDeclaration/environmentDeclarationService';
 import { IHostFolderBrowser } from '#/app/hostFolderBrowser/hostFolderBrowser';
 import { HostFolderBrowser } from '#/app/hostFolderBrowser/hostFolderBrowserService';
 import { IRegionService } from '#/features/serviceRegion/serviceRegion';
@@ -42,7 +40,6 @@ export function environmentModule(): CompositionModule {
     name: 'environment',
     app: (add) => {
       add(IEnvironmentService, EnvironmentService, ScopeActivation.OnScopeCreated, 'environment');
-      add(IEnvironmentDeclarationService, EnvironmentDeclarationService, ScopeActivation.OnScopeCreated, 'environmentDeclaration');
       add(IHostClock, HostClockService, ScopeActivation.OnScopeCreated, 'hostClock');
       add(IHostEnvironment, HostEnvironmentService, ScopeActivation.OnScopeCreated, 'hostEnvironment');
       add(IHostFileSystem, HostFileSystem, ScopeActivation.OnScopeCreated, 'hostFs');

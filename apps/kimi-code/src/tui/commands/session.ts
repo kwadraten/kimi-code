@@ -14,7 +14,6 @@ import { formatErrorMessage } from '../utils/event-payload';
 import { buildExportMarkdown } from '../utils/export-markdown';
 import { nextTranscriptId } from '../utils/transcript-id';
 import { hasUnavailableSessionModel } from '../utils/model-switch';
-import { sessionWorkDir } from '../utils/session-work-dir';
 import type { SlashCommandHost } from './dispatch';
 
 export async function handleTitleCommand(host: SlashCommandHost, args: string): Promise<void> {
@@ -132,7 +131,7 @@ export async function handleExportMdCommand(host: SlashCommandHost, args: string
 
     const md = buildExportMarkdown({
       sessionId: session.id,
-      workDir: sessionWorkDir(host.state.appState),
+      workDir: host.state.appState.workDir,
       history: context.history,
       tokenCount: context.tokenCount,
       now,

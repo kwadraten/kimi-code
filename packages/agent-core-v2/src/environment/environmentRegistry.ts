@@ -2,7 +2,7 @@ import type { IDisposable } from '#/_base/di/lifecycle';
 import { Emitter, type Event } from '#/_base/event';
 import type { ProcessTree } from '#/os/interface/processTree';
 
-import type { Environment, EnvironmentBinding, EnvironmentCapability, EnvironmentLease, TrackOptions } from './environment';
+import { LOCAL_ENVIRONMENT_ID, type Environment, type EnvironmentBinding, type EnvironmentCapability, type EnvironmentLease, type TrackOptions } from './environment';
 
 export type EnvironmentErrorCode = 'environment.not_found' | 'environment.unavailable' | 'environment.capability_unavailable' | 'environment.conflict' | 'environment.invalid_cwd';
 
@@ -11,6 +11,15 @@ export class EnvironmentError extends Error {
     super(message, options);
     this.name = 'EnvironmentError';
   }
+}
+
+function environmentNotFound(environmentId: string): EnvironmentError {
+  return new EnvironmentError(
+    'environment.not_found',
+    environmentId === LOCAL_ENVIRONMENT_ID
+      ? `environment ${environmentId} does not exist`
+      : `environment "${environmentId}" is not available: this version runs files and commands only on this machine`,
+  );
 }
 
 export interface EnvironmentResource {
@@ -112,9 +121,7 @@ export class EnvironmentRegistry {
 
   inspect(binding: EnvironmentBinding): Environment {
     const environment = this.entries.get(binding.environmentId)?.environment;
-    if (environment === undefined) {
-      throw new EnvironmentError('environment.not_found', `environment ${binding.environmentId} does not exist`);
-    }
+    if (environment === undefined) throw environmentNotFound(binding.environmentId);
     return environment;
   }
 
@@ -149,9 +156,7 @@ export class EnvironmentRegistry {
 
   acquire(binding: EnvironmentBinding, required: readonly EnvironmentCapability[] = []): EnvironmentLease {
     const entry = this.entries.get(binding.environmentId);
-    if (entry === undefined) {
-      throw new EnvironmentError('environment.not_found', `environment ${binding.environmentId} does not exist`);
-    }
+    if (entry === undefined) throw environmentNotFound(binding.environmentId);
     if (entry.closed || !environmentIsReady(entry.environment)) {
       const reason = entry.environment.connectError?.split('\n', 1)[0];
       throw new EnvironmentError(

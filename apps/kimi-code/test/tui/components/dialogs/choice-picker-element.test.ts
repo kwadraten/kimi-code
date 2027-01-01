@@ -521,7 +521,7 @@ describe('PreviewChoicePickerComponent on the new host', () => {
       },
       restoreEditor: vi.fn(),
     } as unknown as SlashCommandHost;
-    void promptFeedbackAttachment(host, false, session);
+    void promptFeedbackAttachment(host, session);
     const screen = await showOnDomHost(mounted!, { width: 90 });
     try {
       const firstFiles = ['a.jsonl', 'b.jsonl', 'c.jsonl', 'd.jsonl', 'e.jsonl'].map(filePath);

@@ -6,7 +6,7 @@ import { Readable, type Writable } from 'node:stream';
 
 import { rgPath } from '@vscode/ripgrep';
 import * as fc from 'fast-check';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { ensureRgPath } from '#/os/backends/node-local/tools/rgLocator';
 import { type PathClass } from '#/tool/path-access';
@@ -624,22 +624,30 @@ describe('GlobTool', () => {
     });
   });
 
-  it('spawns the rg probe and the rg run in the session workspace cwd', async () => {
+  it('runs the rg found on PATH from the session workspace cwd', async () => {
     const actual = await vi.importActual<typeof import('#/os/backends/node-local/tools/rgLocator')>(
       '#/os/backends/node-local/tools/rgLocator',
     );
     vi.mocked(ensureRgPath).mockImplementationOnce(actual.ensureRgPath);
-    const exec = vi.fn(async (_command: string, args: readonly string[] = [], _options?: { cwd?: string }) =>
-      args[0] === '--version' ? fakeProcess('ripgrep 15.0.0\n') : fakeProcess('/workspace/src/a.ts\n'),
+    const bin = await fs.mkdtemp(path.join(os.tmpdir(), 'kimi-glob-rg-'));
+    const rg = path.join(bin, process.platform === 'win32' ? 'rg.exe' : 'rg');
+    await fs.writeFile(rg, '', { mode: 0o755 });
+    vi.stubEnv('PATH', bin);
+    onTestFinished(async () => {
+      vi.unstubAllEnvs();
+      await fs.rm(bin, { recursive: true, force: true });
+    });
+    const exec = vi.fn(async (_command: string, _args: readonly string[] = [], _options?: { cwd?: string }) =>
+      fakeProcess('/workspace/src/a.ts\n'),
     );
-    const { fs } = createTestFs();
+    const { fs: testFs } = createTestFs();
     const processService = createTestProcessService(exec);
     const backend = Object.assign(
       new FakeEnvironment(
-        { environmentId: 'ssh-dev', generation: 'rg-probe-cwd' },
+        { environmentId: 'local', generation: 'rg-probe-cwd' },
         { capabilities: ['fs', 'process'], pathClass: 'posix' },
       ),
-      { fs, host: createTestEnv({ home: '/home/remote' }), process: processService },
+      { fs: testFs, host: createTestEnv({ home: '/home/test' }), process: processService },
     );
     const tool = new GlobTool(stubAgentEnvironment(backend), workspace, noopTelemetryService);
 
@@ -647,9 +655,8 @@ describe('GlobTool', () => {
 
     expect(result.isError).not.toBe(true);
     expect(result.output).toContain('src/a.ts');
-    expect(exec.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(exec.mock.calls[0]?.[0]).toBe('rg');
-    expect(exec.mock.calls[0]?.[1]).toEqual(['--version']);
+    expect(exec).toHaveBeenCalled();
+    expect(path.resolve(exec.mock.calls[0]![0])).toBe(rg);
     for (const call of exec.mock.calls) {
       expect(call[2]?.cwd).toBe('/workspace');
     }

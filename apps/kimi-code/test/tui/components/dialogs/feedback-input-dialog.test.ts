@@ -557,7 +557,7 @@ describe('promptFeedbackAttachment', () => {
       state: { dockContainer: undefined },
     };
 
-    void promptFeedbackAttachment(host as never, false, {
+    void promptFeedbackAttachment(host as never, {
       sessionId: 'ses-42',
       sessionDir: '/tmp/sessions/ses-42',
       files: ['agents/main/wire.jsonl', 'logs/kimi-code.log', 'state.json'],
@@ -593,7 +593,7 @@ describe('promptFeedbackAttachment', () => {
       { length: 15 },
       (_, index) => `agents/main/task-${String(index)}.jsonl`,
     );
-    void promptFeedbackAttachment(host as never, false, {
+    void promptFeedbackAttachment(host as never, {
       sessionId: 'ses-42',
       sessionDir: '/tmp/sessions/ses-42',
       files,
@@ -629,25 +629,6 @@ describe('promptFeedbackAttachment', () => {
     }
   });
 
-  it('offers only Logs only on remote sessions', () => {
-    let mounted: Component | undefined;
-    const host = {
-      mountEditorReplacement: (component: Component) => {
-        mounted = component;
-      },
-      restoreEditor: vi.fn(),
-      state: { dockContainer: undefined },
-    };
-
-    void promptFeedbackAttachment(host as never, true);
-    expect(mounted).toBeDefined();
-    const rendered = strip(mounted!.render(100).join('\n'));
-
-    expect(rendered).not.toContain('No attachment');
-    expect(rendered).toContain('Current session logs');
-    expect(rendered).not.toContain('Session logs + project code');
-  });
-
   it('supports clicking attachment choices in fullscreen mode', async () => {
     let now = 10_000;
     vi.spyOn(Date, 'now').mockImplementation(() => now);
@@ -660,7 +641,7 @@ describe('promptFeedbackAttachment', () => {
       state: { dockContainer: {} },
     };
 
-    const resultPromise = promptFeedbackAttachment(host as never, false, {
+    const resultPromise = promptFeedbackAttachment(host as never, {
       sessionId: 'ses-42',
       sessionDir: '/tmp/sessions/ses-42',
       files: ['state.json'],

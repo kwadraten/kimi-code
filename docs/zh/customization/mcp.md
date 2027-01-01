@@ -8,7 +8,7 @@
 
 按 server 的部署形态选择连接方式，新接入优先用 HTTP 或 stdio：
 
-- **stdio**：CLI 以子进程启动 server，通过标准输入输出通信，适合本地命令行工具。默认在本机运行，设置 [`environment_id`](#在远程环境中运行-stdio-server) 可改到 [远程环境](../guides/remote-environment.md) 中启动。
+- **stdio**：CLI 以子进程启动 server，通过标准输入输出通信，适合本地命令行工具。
 - **HTTP**：CLI 连接已运行的 HTTP 端点，适合远程服务或常驻进程。
 - **SSE**：连接旧式 HTTP+SSE 端点。仅当服务仍只提供 SSE 时，才显式设置 `transport: "sse"`。
 
@@ -52,7 +52,6 @@
 | 字段 | 类型 | 适用方式 | 说明 |
 | --- | --- | --- | --- |
 | `env` | `Record<string, string>` | stdio | 注入子进程的环境变量 |
-| `environment_id` | `string` | stdio | 启动该 server 的 [远程环境](../guides/remote-environment.md) id，默认 `local` |
 | `cwd` | `string` | stdio | 子进程工作目录 |
 | `headers` | `Record<string, string>` | HTTP、SSE | 附加到每次请求的静态请求头 |
 | `bearerTokenEnvVar` | `string` | HTTP、SSE | 存放 bearer token 的环境变量名 |
@@ -111,51 +110,6 @@ Plugins 也可以在 manifest 中声明 MCP servers，默认启用，详见 [Plu
 如果 MCP server 返回的工具结果未通过格式校验，Kimi Code CLI 会报告调用失败，不会因此自动重试。工具可能已经完成了写入。再次发起同一操作前，请先到目标系统确认结果。
 
 如果调用前连接已断开，Kimi Code CLI 会尝试重连后发送请求。如果调用过程中断连或超时，未收到结果，CLI 不会自动重发。模型会收到提示，得知执行结果未知，工具可能已经运行，再次调用可能导致重复写入。模型仍可决定再次调用工具。
-
-## 在远程环境中运行 stdio server
-
-stdio server 默认在本机运行，即使会话绑定了远程环境也是如此。在 server 条目上设置 `environment_id`，可让该 server 在指定的 [远程环境](../guides/remote-environment.md) 中启动，进程、工作目录和文件访问都发生在目标机器上。
-
-先在 `config.toml` 中声明环境：
-
-```toml
-[environments.dev-box]
-type = "ssh"
-host = "dev-box"
-defaultCwd = "/srv/work"
-```
-
-再在 `mcp.json` 中引用该环境 id：
-
-```json
-{
-  "mcpServers": {
-    "remote-fs": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/srv/data"],
-      "environment_id": "dev-box"
-    }
-  }
-}
-```
-
-`environment_id` 默认 `local`，不跟随会话自身的环境绑定，未设置该字段的 server 仍在本机运行。环境尚未连接时，会在 server 启动时按需建立连接。环境声明方式见 [声明 Docker 与自定义命令环境](../guides/remote-environment.md#声明-docker-与自定义命令环境)。
-
-### 远程 stdio server 的环境变量
-
-远程 server 的 `PATH`、`HOME` 等基础变量来自目标环境，本机路径不会泄漏到远程进程。CLI 只把 `env` 中的键值按字面量发送，其余变量由目标环境解析：
-
-```json
-{
-  "mcpServers": {
-    "remote-db": {
-      "command": "db-mcp-server",
-      "environment_id": "dev-box",
-      "env": { "LOG_LEVEL": "debug" }
-    }
-  }
-}
-```
 
 ## 按需加载工具
 

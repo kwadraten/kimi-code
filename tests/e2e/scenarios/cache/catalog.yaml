@@ -1264,11 +1264,6 @@ sources:
     entries: [B2]
 
   - kind: config
-    name: environments
-    affects: request
-    entries: [E7]
-
-  - kind: config
     name: experimental
     affects: request
     entries: [B5, B9]

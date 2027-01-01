@@ -4,7 +4,6 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { FakeEnvironment } from '#/environment/fakeEnvironment';
 import {
   ensureRgPath,
   getShareBinRgPath,
@@ -18,20 +17,6 @@ function probeWith(
   return stubRgProbe(resolveExitCode);
 }
 
-function remoteEnvironment(environmentId: string, homeDir = '/home/remote'): FakeEnvironment {
-  return new FakeEnvironment(
-    { environmentId, generation: `${environmentId}-g1` },
-    { capabilities: ['process'], host: { homeDir } },
-  );
-}
-
-function localEnvironment(): FakeEnvironment {
-  return new FakeEnvironment(
-    { environmentId: 'local', generation: 'local-g1' },
-    { capabilities: ['process'] },
-  );
-}
-
 const platform = process.platform;
 
 afterEach(() => {
@@ -40,30 +25,11 @@ afterEach(() => {
 });
 
 describe('ensureRgPath cached fallback', () => {
-  it('probes the target share bin on a remote environment, never the local one', async () => {
-    const probe = probeWith((args) => (args[0] === 'rg' ? -1 : 0));
-
-    const resolution = await ensureRgPath(probe, {
-      environment: remoteEnvironment('ssh-dev'),
-      allowCachedFallback: true,
-    });
-
-    expect(resolution).toEqual({
-      path: '/home/remote/.kimi-code/bin/rg',
-      source: 'share-bin-cached',
-    });
-    expect(probe.exec).toHaveBeenCalledWith(['/home/remote/.kimi-code/bin/rg', '--version']);
-    expect(probe.exec).not.toHaveBeenCalledWith([getShareBinRgPath(), '--version']);
-  });
-
-  it('probes the local share bin on the local environment', async () => {
+  it('falls back to the cached share bin when rg is not on PATH', async () => {
     vi.stubEnv('PATH', '');
     const probe = probeWith((args) => (args[0] === 'rg' ? -1 : 0));
 
-    const resolution = await ensureRgPath(probe, {
-      environment: localEnvironment(),
-      allowCachedFallback: true,
-    });
+    const resolution = await ensureRgPath(probe, { allowCachedFallback: true });
 
     expect(resolution).toEqual({ path: getShareBinRgPath(), source: 'share-bin-cached' });
   });
@@ -80,14 +46,13 @@ describe('ensureRgPath on Windows', () => {
     vi.stubEnv('PATH', bin);
     const probe = probeWith(() => 0);
 
-    await expect(ensureRgPath(probe, { environment: localEnvironment() })).resolves.toEqual({
+    await expect(ensureRgPath(probe)).resolves.toEqual({
       path: installed,
       source: 'system-path',
     });
 
     vi.stubEnv('PATH', '');
-    await expect(ensureRgPath(probe, { environment: localEnvironment() })).rejects.toThrow('not available on PATH');
-    await expect(ensureRgPath(probe, { environment: remoteEnvironment('ssh-dev') })).resolves.toMatchObject({ path: 'rg' });
-    expect(probe.exec.mock.calls).toEqual([[[installed, '--version']], [['rg', '--version']]]);
+    await expect(ensureRgPath(probe)).rejects.toThrow('not available on PATH');
+    expect(probe.exec.mock.calls).toEqual([[[installed, '--version']]]);
   });
 });

@@ -8,9 +8,11 @@ import { createProgram } from '#/cli/commands';
 import { BUILTIN_SLASH_COMMANDS } from '#/tui/commands/registry';
 
 const REPOSITORY = resolve(import.meta.dirname, '../../../..');
-const REMOVED_COMMANDS = ['app', 'install-desktop', 'web', 'remote-control', 'remote', 'rc', 'vis', 'acp'];
+const REMOVED_COMMANDS = ['app', 'install-desktop', 'web', 'remote-control', 'remote', 'rc', 'vis', 'acp', 'exec-server'];
+const REMOVED_OPTIONS = ['--environment', '--environment-cwd'];
 const REMOVED_SLASH_COMMANDS = ['web', 'remote-control', 'rc', 'desktop'];
 const REMOVED_DIRECTORIES = ['apps/desktop', 'apps/vscode', 'apps/vis', 'packages/acp-server', 'packages/vite-preset', 'packages/kap-server', 'packages/remote-control'];
+const REMOVED_SOURCES = ['packages/agent-core-v2/src/remote', 'packages/agent-core-v2/src/os/backends/remote', 'apps/kimi-code/src/cli/exec-server.ts', 'packages/node-sdk/src/exec-server.ts', 'packages/node-sdk/src/ssh-askpass.ts'];
 
 function program(): Command {
   return createProgram(
@@ -55,6 +57,15 @@ describe('the terminal interface is the only interactive one', () => {
     expect(options).toEqual(
       expect.arrayContaining(['--prompt', '--output-format', '--stdin', '--file', '--session', '--continue', '--model']),
     );
+  });
+
+  it.each(REMOVED_OPTIONS)('does not know %s, so a script that still passes it fails instead of running here', (option) => {
+    const cli = program().exitOverride().configureOutput({ writeErr: () => {} });
+    expect(() => cli.parse(['node', 'kimi', option, 'dev-box'])).toThrow(`unknown option '${option}'`);
+  });
+
+  it('has no code left that runs tools on another machine', () => {
+    expect(REMOVED_SOURCES.filter((path) => existsSync(resolve(REPOSITORY, path)))).toEqual([]);
   });
 
   it('has no source folder left for the removed products', () => {

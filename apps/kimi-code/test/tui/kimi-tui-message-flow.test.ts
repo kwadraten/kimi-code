@@ -249,7 +249,6 @@ function makeStartupInput(): KimiTUIStartupInput {
       skillsDirs: [],
       agent: undefined,
       agentFiles: [],
-      environment: undefined,
     },
     tuiConfig: {
       theme: 'dark',
@@ -294,8 +293,6 @@ function makeSession(overrides: Record<string, unknown> = {}) {
     getGoal: vi.fn(async () => ({ goal: null })),
     getCronTasks: vi.fn(async () => ({ tasks: [] })),
     getEnvironment: vi.fn(async () => ({ environmentId: 'local' })),
-    listEnvironments: vi.fn(async () => ({ environments: [] })),
-    getEnvironmentState: vi.fn(async () => ({ environmentId: 'local', type: 'local', status: 'ready' })),
     setApprovalHandler: vi.fn(),
     setQuestionHandler: vi.fn(),
     setStaleReloadHandler: vi.fn(),
@@ -3301,32 +3298,17 @@ describe('KimiTUI message flow', () => {
     expect(harness.createSession).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ['the project directory', {}, undefined],
-    [
-      'the directory of --environment-cwd',
-      { environment: 'local', environmentCwd: '/tmp/proj-a/src' },
-      { environmentId: 'local', environmentCwd: '/tmp/proj-a/src' },
-    ],
-  ])('lists MCP servers of %s before the lazy session via the workspace view (v2 engine)', async (_label, startupOptions, environment) => {
+  it('lists MCP servers of the project directory before the lazy session via the workspace view (v2 engine)', async () => {
     const session = makeSession({ id: 'ses-lazy' });
     const listWorkspaceMcpServers = vi.fn(async () => [
       { name: 'my-mcp', status: 'connected', transport: 'stdio', tools: [] },
     ]);
-    const startupInput: KimiTUIStartupInput = {
-      ...makeStartupInput(),
-      cliOptions: { ...makeStartupInput().cliOptions, ...startupOptions },
-    };
-    const { driver, harness } = await makeDriver(
-      session,
-      { listWorkspaceMcpServers },
-      startupInput,
-    );
+    const { driver, harness } = await makeDriver(session, { listWorkspaceMcpServers }, makeStartupInput());
 
     driver.handleUserInput('/mcp');
 
     await vi.waitFor(() => {
-      expect(listWorkspaceMcpServers).toHaveBeenCalledWith('/tmp/proj-a', environment);
+      expect(listWorkspaceMcpServers).toHaveBeenCalledWith('/tmp/proj-a', undefined);
     });
     expect(harness.createSession).not.toHaveBeenCalled();
     expect(session.listMcpServers).not.toHaveBeenCalled();
@@ -3515,21 +3497,6 @@ command = "vim"
     expect(transcript).toContain('Feedback ID: 7');
   });
 
-  it('drops the codebase attachment option with a hint for remote-bound sessions', async () => {
-    const { driver, harness } = await makeDriver(makeSession());
-    driver.state.appState.environment = { environmentId: 'dev-box', type: 'ssh', status: 'ready' };
-    const feedbackDriver = driver as unknown as FeedbackDriver;
-    vi.mocked(promptFeedbackInput).mockImplementation(async () => ({ value: 'useful feedback' }));
-    vi.mocked(promptFeedbackAttachment).mockImplementation(async () => 'logs');
-    harness.submitFeedback.mockResolvedValueOnce({ kind: 'ok', feedbackId: 9 });
-
-    await handleFeedbackCommand(feedbackDriver as any);
-
-    expect(promptFeedbackAttachment).toHaveBeenCalledWith(expect.anything(), true, undefined);
-    const transcript = stripSgr(renderTranscript(driver));
-    expect(transcript).toContain('Codebase attachment is not supported for remote sessions');
-  });
-
   it('tracks successful feedback submissions only after the request succeeds', async () => {
     const { driver, harness } = await makeDriver(makeSession());
     const feedbackDriver = driver as unknown as FeedbackDriver;
@@ -3600,7 +3567,7 @@ command = "vim"
 
     expect(openUrl).not.toHaveBeenCalled();
     expect(harness.feedbackAvailability).toHaveBeenCalledWith('k2', 'ses-1');
-    expect(promptFeedbackAttachment).toHaveBeenCalledWith(expect.anything(), false, preview);
+    expect(promptFeedbackAttachment).toHaveBeenCalledWith(expect.anything(), preview);
     expect(harness.submitFeedback).toHaveBeenCalledWith(
       expect.objectContaining({
         content: 'useful feedback',
@@ -14522,53 +14489,6 @@ enabled = false
     });
   });
 
-  it('renders /status with the remote session working directory', async () => {
-    const session = makeSession({
-      getEnvironmentState: vi.fn(async () => ({
-        environmentId: 'dev-box',
-        type: 'ssh',
-        status: 'ready',
-        cwd: '/remote/project',
-      })),
-    });
-    const { driver } = await makeDriver(session);
-
-    driver.handleUserInput('/status');
-
-    await vi.waitFor(() => {
-      const output = stripSgr(driver.state.transcriptContainer.render(120).join('\n'));
-      expect(output).toContain(' Status ');
-      expect(output).toContain('/remote/project');
-      expect(output).not.toContain('/tmp/proj-a');
-    });
-  });
-
-  it('exports Markdown metadata with the remote session working directory', async () => {
-    const session = makeSession({
-      getEnvironmentState: vi.fn(async () => ({
-        environmentId: 'dev-box',
-        type: 'ssh',
-        status: 'ready',
-        cwd: '/remote/project',
-      })),
-      getContext: vi.fn(async () => ({
-        history: [{ role: 'user', content: [{ type: 'text', text: 'hello' }], toolCalls: [] }],
-        tokenCount: 1,
-      })),
-    });
-    const { driver } = await makeDriver(session);
-    const outputDir = await mkdtemp(join(tmpdir(), 'kimi-code-remote-export-'));
-    tempDirs.push(outputDir);
-    const outputPath = join(outputDir, 'session.md');
-
-    driver.handleUserInput(`/export-md ${outputPath}`);
-
-    await vi.waitFor(() => expect(existsSync(outputPath)).toBe(true));
-    const markdown = await readFile(outputPath, 'utf8');
-    expect(markdown).toContain('work_dir: /remote/project');
-    expect(markdown).not.toContain('work_dir: /tmp/proj-a');
-  });
-
   it('renders /mcp using a fresh MCP server snapshot', async () => {
     const session = makeSession({
       listMcpServers: vi.fn(async () => [
@@ -18811,98 +18731,6 @@ describe('KimiTUI session rating survey', () => {
 
     listener?.({ domain: 'promptPrediction', value: {} });
     expect(driver.isPromptPredictionEnabled()).toBe(true);
-  });
-});
-
-describe('KimiTUI environment slot', () => {
-  function environmentSession(overrides: Record<string, unknown> = {}) {
-    return makeSession({
-      getEnvironment: vi.fn(async () => ({
-        environmentId: 'dev-box',
-        cwd: '/home/me/projects',
-      })),
-      getEnvironmentState: vi.fn(async () => ({
-        environmentId: 'dev-box',
-        cwd: '/home/me/projects',
-        type: 'ssh',
-        status: 'ready',
-      })),
-      ...overrides,
-    });
-  }
-
-  it('syncs the binding and connection status into appState', async () => {
-    const { driver } = await makeDriver(environmentSession());
-    await driver.refreshEnvironmentSlot();
-    expect(driver.state.appState.environment).toEqual({
-      environmentId: 'dev-box',
-      type: 'ssh',
-      status: 'ready',
-      cwd: '/home/me/projects',
-    });
-  });
-
-  it('refreshes the slot with the recorded reason on a environment.status.changed hint', async () => {
-    const session = environmentSession({
-      getEnvironmentState: vi.fn(async () => ({
-        environmentId: 'dev-box',
-        cwd: '/home/me/projects',
-        type: 'ssh',
-        status: 'disconnected',
-        connectError: 'initialize timed out after 10000ms; executor stderr: Password:\nsecond line stays out',
-      })),
-    });
-    const { driver } = await makeDriver(session);
-
-    driver.sessionEventHandler.handleEvent(
-      {
-        type: 'environment.status.changed',
-        environmentId: 'dev-box',
-        status: 'disconnected',
-        agentId: 'main',
-        sessionId: 'ses-1',
-      } as Event,
-      () => {},
-    );
-    await vi.waitFor(() => {
-      expect(driver.state.appState.environment?.status).toBe('disconnected');
-    });
-
-    expect(driver.state.appState.environment?.connectError).toContain('executor stderr: Password:');
-  });
-
-  it('surfaces the lazy creation failure and leaves the prompt for resubmission', async () => {
-    const lazySession = environmentSession({ id: 'ses-lazy' });
-    const startupInput: KimiTUIStartupInput = {
-      ...makeStartupInput(),
-      cliOptions: { ...makeStartupInput().cliOptions, model: 'k2', environment: 'dev-box' },
-    };
-    const createSession = vi.fn(async (): Promise<unknown> => {
-      throw new Error('connect failed');
-    });
-    const { driver } = await makeDriver(
-      lazySession,
-      {
-        createSession,
-      },
-      startupInput,
-    );
-
-    await vi.waitFor(() => {
-      expect(stripSgr(renderTranscript(driver))).toContain('Failed to start a session: connect failed');
-    });
-    expect(driver.state.appState.environment).toBeUndefined();
-
-    driver.handleUserInput('hello-remote-world');
-    await vi.waitFor(() => {
-      expect(createSession).toHaveBeenCalledTimes(2);
-    });
-    await vi.waitFor(() => {
-      expect(driver.state.appState.environment).toBeUndefined();
-    });
-    expect(stripSgr(renderTranscript(driver))).toContain('Failed to start a session: connect failed');
-    expect(stripSgr(renderTranscript(driver))).not.toContain('hello-remote-world');
-    expect(driver.state.appState.streamingPhase).toBe('idle');
   });
 });
 

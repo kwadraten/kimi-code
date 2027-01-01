@@ -1396,6 +1396,38 @@ describe('loopControl config section', () => {
     disposables.dispose();
   });
 
+  it('warns when config.toml still declares remote environments', async () => {
+    const disposables = new DisposableStore();
+    const ix = disposables.add(new TestInstantiationService());
+    const storage = new InMemoryStorageService();
+    await storage.write(
+      '',
+      'config.toml',
+      new TextEncoder().encode('[environments]\ndefault = "my-box"\n\n[environments.my-box]\ntype = "ssh"\nhost = "my-box"\n'),
+    );
+    ix.stub(ILogService, stubLog());
+    ix.stub(IBootstrapService, stubBootstrap('/tmp/kimi-cfg'));
+    ix.stub(IFileSystemStorageService, storage);
+    ix.set(IAtomicTomlDocumentStore, new SyncDescriptor(TomlAtomicDocumentStore));
+    ix.set(IConfigRegistry, new SyncDescriptor(ConfigRegistry));
+    ix.set(IConfigService, new SyncDescriptor(ConfigService));
+    const config = ix.get(IConfigService);
+    await config.ready;
+
+    expect(config.diagnostics()).toEqual([
+      {
+        domain: 'environments',
+        severity: 'warning',
+        message:
+          '[environments] is no longer supported and is ignored: every session runs on this machine. Remove it from config.toml.',
+      },
+    ]);
+    const onDisk = new TextDecoder().decode(await storage.read('', 'config.toml'));
+    expect(onDisk).toContain('[environments.my-box]');
+
+    disposables.dispose();
+  });
+
   it('warns and ignores the deprecated max_steps_per_run key without rewriting the file', async () => {
     const env: Record<string, string> = { [LOOP_MAX_STEPS_PER_TURN_ENV]: '7' };
     const disposables = new DisposableStore();

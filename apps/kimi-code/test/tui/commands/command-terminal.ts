@@ -69,7 +69,6 @@ async function startup(home: TestHome, session?: string): Promise<KimiTUIStartup
       skillsDirs: [],
       agent: undefined,
       agentFiles: [],
-      environment: undefined,
     },
     tuiConfig: (await readTuiConfigFile(join(home.dataDir, 'tui.toml'))) ?? {
       theme: 'dark',

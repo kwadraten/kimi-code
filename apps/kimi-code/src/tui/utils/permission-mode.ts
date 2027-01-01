@@ -3,8 +3,6 @@ import type { PermissionMode } from '@moonshot-ai/kimi-code-sdk';
 import type { LocalizedText } from '#/tui/i18n';
 import type { AppState } from '#/tui/types';
 
-import { sessionWorkDir } from './session-work-dir';
-
 export const PERMISSION_MODE_DISPLAY_NAMES: Readonly<Record<PermissionMode, LocalizedText>> = {
   manual: { en: 'Always Ask', zh: '始终询问' },
   yolo: { en: 'Ask When Needed', zh: '必要时询问' },
@@ -33,8 +31,8 @@ const MANUAL_DESCRIPTION_ON_WINDOWS: LocalizedText = {
 
 const WINDOWS_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|\/\/)/;
 
-export function manualModeDescription(appState: Pick<AppState, 'workDir' | 'environment'>): LocalizedText {
-  return WINDOWS_PATH.test(sessionWorkDir(appState))
+export function manualModeDescription(appState: Pick<AppState, 'workDir'>): LocalizedText {
+  return WINDOWS_PATH.test(appState.workDir)
     ? MANUAL_DESCRIPTION_ON_WINDOWS
     : PERMISSION_MODE_DESCRIPTIONS.manual;
 }

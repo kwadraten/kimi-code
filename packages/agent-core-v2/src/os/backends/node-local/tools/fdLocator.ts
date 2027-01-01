@@ -4,26 +4,20 @@ import { homedir, tmpdir } from 'node:os';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-import { dirname, isAbsolute, join } from 'pathe';
+import { isAbsolute, join } from 'pathe';
 import { kimiRegionProfile, type KimiRegion } from '#/features/serviceRegion/profile';
 import { resolveKimiRegion } from '#/features/serviceRegion/resolve';
 
 import { abortable, throwIfAborted } from '#/_base/utils/abort';
 import { Error2 } from '#/_base/errors/errors';
-import { type Environment, LOCAL_ENVIRONMENT_ID } from '#/environment/environment';
 import { installedProgram } from '#/environment/programPath';
-import { isRemoteEnvironment } from '#/environment/shareBinRg';
 import { OsFsErrors } from '#/os/interface/hostFsErrors';
 import {
   extractBinaryFromTarGz,
   extractBinaryFromZip,
   verifyBinaryArchiveChecksum,
 } from './binaryArchive';
-import {
-  markRemoteBinaryExecutable,
-  stageAndInstallBinary,
-  writeRemoteStagedBinary,
-} from './binaryInstall';
+import { stageAndInstallBinary } from './binaryInstall';
 import { hasOhosElfCodeSign, isElfBinary, selfSignOhosElf } from './ohosElfCodeSign';
 
 const FD_VERSION = '10.4.2';
@@ -68,7 +62,6 @@ export interface EnsureFdPathOptions {
   readonly signal?: AbortSignal;
   readonly allowDownload?: boolean;
   readonly preferCached?: boolean;
-  readonly environment?: Environment;
   readonly resolveRegion?: () => KimiRegion | undefined;
   readonly resolveSystemCandidate?: (name: string) => string | undefined;
 }
@@ -96,17 +89,6 @@ function localFdBinaryName(): string {
   return fdBinaryName(process.platform === 'win32');
 }
 
-function cachedFdPath(shareDir: string, environment?: Environment): string {
-  if (isRemoteEnvironment(environment)) {
-    const homeDir = environment.host?.homeDir;
-    if (homeDir !== undefined) {
-      const binary = fdBinaryName(environment.host?.pathClass === 'win32');
-      return environment.path?.join(homeDir, '.kimi-code', 'bin', binary) ?? `${homeDir}/.kimi-code/bin/${binary}`;
-    }
-  }
-  return join(shareDir, 'bin', localFdBinaryName());
-}
-
 export function getFdAssetName(
   plat: string = process.platform,
   architecture: string = process.arch,
@@ -130,15 +112,6 @@ export function getFdAssetName(
     return architecture === 'arm64' ? OHOS_FD_ASSET : null;
   }
   return null;
-}
-
-export function getRemoteFdAssetName(osKind: string, osArch: string): string | null {
-  const plat: string =
-    osKind === 'macOS' ? 'darwin'
-      : osKind === 'Linux' ? 'linux'
-        : osKind === 'Windows' ? 'win32'
-          : osKind;
-  return getFdAssetName(plat, osArch);
 }
 
 export function fdArchiveUrl(
@@ -261,20 +234,6 @@ async function fetchAndExtractFdArchive(archive: FdArchive, tmp: string): Promis
   return extractFdArchive(archive, archivePath, tmp);
 }
 
-async function readFdBinary(
-  assetName: string,
-  resolveRegion?: () => KimiRegion | undefined,
-): Promise<Buffer> {
-  const archive = fdArchiveForAsset(assetName, resolveRegion);
-  const tmp = await mkdtemp(join(tmpdir(), 'kimi-fd-'));
-  try {
-    const bytes = await readFile(await fetchAndExtractFdArchive(archive, tmp));
-    return archive.isOhos ? selfSignOhosElf(bytes) : bytes;
-  } finally {
-    await rm(tmp, { recursive: true, force: true });
-  }
-}
-
 const localFdDownloads = new Map<string, Promise<FdResolution>>();
 
 function downloadLocalFdWithLock(
@@ -323,63 +282,6 @@ function downloadLocalFdWithLock(
   return pending;
 }
 
-const remoteFdResolutions = new Map<string, Promise<FdResolution>>();
-
-function downloadRemoteFdWithLock(
-  probe: FdProbe,
-  environment: Environment,
-  shareDir: string,
-  resolveRegion?: () => KimiRegion | undefined,
-): Promise<FdResolution> {
-  const key = `${environment.identity.environmentId} ${environment.identity.generation}`;
-  let pending = remoteFdResolutions.get(key);
-  if (pending === undefined) {
-    pending = installRemoteFd(probe, environment, shareDir, resolveRegion).finally(() => {
-      remoteFdResolutions.delete(key);
-    });
-    remoteFdResolutions.set(key, pending);
-  }
-  return pending;
-}
-
-async function installRemoteFd(
-  probe: FdProbe,
-  environment: Environment,
-  shareDir: string,
-  resolveRegion?: () => KimiRegion | undefined,
-): Promise<FdResolution> {
-  const host = environment.host;
-  const fs = environment.fs;
-  if (host === undefined || fs === undefined) {
-    throw new Error2(
-      OsFsErrors.codes.OS_FS_UNAVAILABLE,
-      'environment does not provide host information and fs for the fd install',
-    );
-  }
-  const assetName = getRemoteFdAssetName(host.osKind, host.osArch);
-  if (assetName === null) {
-    throw new Error2(
-      OsFsErrors.codes.OS_FS_UNAVAILABLE,
-      `Unsupported platform/arch for fd download: ${host.osKind}/${host.osArch}`,
-      { details: { osKind: host.osKind, osArch: host.osArch } },
-    );
-  }
-  const binPath = cachedFdPath(shareDir, environment);
-  const binDir = environment.path?.dirname(binPath) ?? dirname(binPath);
-  const bytes = await readFdBinary(assetName, resolveRegion);
-  await writeRemoteStagedBinary(fs, binDir, binPath, bytes);
-  if (host.pathClass !== 'win32') {
-    await markRemoteBinaryExecutable(probe, binPath, host.osKind);
-  }
-  if (!(await probeVersion(probe, binPath))) {
-    throw new Error2(
-      OsFsErrors.codes.OS_FS_UNAVAILABLE,
-      `fd was installed to ${binPath} but failed to run`,
-    );
-  }
-  return { path: binPath, source: 'share-bin-downloaded' };
-}
-
 async function resolveLocalFdPath(
   probe: FdProbe,
   shareDir: string,
@@ -424,34 +326,11 @@ async function resolveLocalFdPath(
   throw new Error2(OsFsErrors.codes.OS_FS_UNAVAILABLE, 'fd is not available');
 }
 
-async function resolveRemoteFdPath(
-  probe: FdProbe,
-  environment: Environment,
-  options: EnsureFdPathOptions,
-): Promise<FdResolution> {
-  for (const binary of FD_CANDIDATES) {
-    throwIfAborted(options.signal);
-    if (await probeVersion(probe, binary)) return { path: binary, source: 'system-path' };
-  }
-  throwIfAborted(options.signal);
-  const shareDir = options.shareDir ?? getShareDir();
-  const cached = cachedFdPath(shareDir, environment);
-  if (await probeVersion(probe, cached)) return { path: cached, source: 'share-bin-cached' };
-  throwIfAborted(options.signal);
-  if (options.allowDownload === true) {
-    return downloadRemoteFdWithLock(probe, environment, shareDir, options.resolveRegion);
-  }
-  throw new Error2(OsFsErrors.codes.OS_FS_UNAVAILABLE, 'fd is not available');
-}
-
 export async function ensureFdPath(
   probe: FdProbe,
   options: EnsureFdPathOptions = {},
 ): Promise<FdResolution> {
   throwIfAborted(options.signal);
-  const environment = options.environment;
-  const resolution = environment !== undefined && environment.identity.environmentId !== LOCAL_ENVIRONMENT_ID
-    ? resolveRemoteFdPath(probe, environment, options)
-    : resolveLocalFdPath(probe, options.shareDir ?? getShareDir(), options);
+  const resolution = resolveLocalFdPath(probe, options.shareDir ?? getShareDir(), options);
   return options.signal === undefined ? resolution : abortable(resolution, options.signal);
 }

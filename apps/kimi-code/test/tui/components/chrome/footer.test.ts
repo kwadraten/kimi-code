@@ -1,5 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
@@ -115,29 +113,6 @@ describe('FooterComponent', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     footer.dispose();
     expect(dispose).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the git cache through a disconnect and refreshes it once the environment is ready again', () => {
-    const refresh = vi.fn();
-    const dispose = vi.fn();
-    gitStatusMocks.createGitStatusCache.mockImplementation(() => ({ getStatus: () => null, refresh, dispose }));
-    const remote = (status: 'ready' | 'disconnected'): AppState => ({
-      ...appState,
-      environment: { environmentId: 'dev-box', type: 'ssh', status },
-    });
-    const footer = new FooterComponent(remote('ready'));
-    footer.setGitBinding((state) => ({ key: state.sessionId, source: gitSource }));
-
-    footer.setState(remote('disconnected'));
-    expect(dispose).not.toHaveBeenCalled();
-    expect(refresh).not.toHaveBeenCalled();
-
-    footer.setState(remote('ready'));
-    expect(refresh).toHaveBeenCalledTimes(1);
-    footer.setState(remote('ready'));
-    expect(refresh).toHaveBeenCalledTimes(1);
-    expect(gitStatusMocks.createGitStatusCache).toHaveBeenCalledTimes(1);
-    footer.dispose();
   });
 
   it('keeps the git cache for the same binding key and replaces it on a new one', () => {
@@ -484,80 +459,6 @@ describe('FooterComponent ctrl+o hint beside an inline tips slot', () => {
   });
 });
 
-describe('FooterComponent environment slot', () => {
-  const ERROR = '38;2;232;84;84';
-  let repoDir: string;
-  const previousChalkLevel = chalk.level;
-
-  beforeEach(() => {
-    chalk.level = 3;
-  });
-
-  afterEach(() => {
-    chalk.level = previousChalkLevel;
-    vi.useRealTimers();
-  });
-
-  function plain(text: string): string {
-    return text.replaceAll(/\[[0-9;]*m/g, '');
-  }
-
-  function line1(footer: FooterComponent, width = 160): string {
-    return plain(footer.render(width)[0] ?? '');
-  }
-
-  beforeEach(() => {
-    repoDir = mkdtempSync(join(tmpdir(), 'kimi-footer-environment-'));
-  });
-
-  afterEach(() => {
-    rmSync(repoDir, { recursive: true, force: true });
-  });
-
-  function footerWith(environment: AppState['environment']): FooterComponent {
-    return new FooterComponent({ ...appState, workDir: repoDir, environment });
-  }
-
-  it('renders the remote identifier ahead of the cwd without a type prefix', () => {
-    const ssh = footerWith({ environmentId: 'dev-box', type: 'ssh', status: 'ready' });
-    const sshRendered = line1(ssh);
-    expect(sshRendered).toContain('dev-box');
-    expect(sshRendered.indexOf('dev-box')).toBeLessThan(sshRendered.indexOf('kimi-footer-environment'));
-    ssh.dispose();
-
-    const command = footerWith({ environmentId: 'kimi-dev', type: 'command', status: 'ready' });
-    const commandRendered = line1(command);
-    expect(commandRendered).toContain('kimi-dev');
-    expect(commandRendered).not.toContain('command:kimi-dev');
-    expect(commandRendered).not.toContain('command:');
-    command.dispose();
-  });
-
-  it('renders a disconnected remote identifier in the error color', () => {
-    const footer = footerWith({ environmentId: 'dev-box', type: 'ssh', status: 'disconnected' });
-    const rendered = footer.render(160)[0] ?? '';
-    expect(rendered).toContain('dev-box');
-    expect(rendered).toContain(ERROR);
-    footer.dispose();
-  });
-
-  it('leaves no spinner timer running after dispose', () => {
-    vi.useFakeTimers();
-    const onRefresh = vi.fn();
-    const footer = new FooterComponent(
-      {
-        ...appState,
-        workDir: repoDir,
-        environment: { environmentId: 'dev-box', type: 'ssh', status: 'connecting' },
-      },
-      onRefresh,
-    );
-    footer.dispose();
-    vi.advanceTimersByTime(BRAILLE_SPINNER_INTERVAL_MS * 5);
-    expect(onRefresh).not.toHaveBeenCalled();
-  });
-});
-
 describe('FooterComponent worktree location', () => {
   const worktree = { root: '/tmp/wt/fix-login', name: 'fix-login', repoRoot: '/tmp/project' };
   const statusOn = (branch: string) => ({
@@ -630,20 +531,6 @@ describe('FooterComponent worktree location', () => {
     expect(rendered).toContain('/tmp/project');
     expect(rendered).not.toContain('worktree');
     expect(rendered).not.toContain('detached');
-  });
-
-  it('shows the remote cwd while a remote environment is bound', () => {
-    const footer = footerAt(
-      {
-        workDir: worktree.root,
-        worktree,
-        environment: { environmentId: 'dev-box', type: 'ssh', status: 'ready', cwd: '/remote/work' },
-      },
-      'main',
-    );
-    const rendered = stripVTControlCharacters(footer.render(160)[0] ?? '');
-    expect(rendered).toContain('/remote/work');
-    expect(rendered).not.toContain('worktree fix-login');
   });
 });
 

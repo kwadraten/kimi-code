@@ -8,6 +8,7 @@
 - 给编辑器用的 ACP 服务（`kimi acp`）。
 - 远程控制（`kimi remote-control`、`/remote-control`）和从终端转到浏览器的 `/web`。
 - 只为上面这些界面服务的本地 HTTP / WebSocket 服务（KAP，`packages/kap-server`）和远程控制客户端（`packages/remote-control`）。
+- 在另一台机器或容器里执行工具的远程执行：`kimi exec-server`、SSH 连接和密码输入、`--environment`、`--environment-cwd`、`config.toml` 的 `[environments]`，以及引擎里的 `remote/` 和 `os/backends/remote/`。
 - 随 CLI 分发的网页资源，以及上面这些产品的构建、发布和端到端测试。
 
 ## 必须保留
@@ -30,9 +31,17 @@
 
 下面几块和启动、配置、文件系统后端连在一起，不和界面一起删。动它们之前先写清范围，并单独提交：
 
-- 远程执行：`kimi exec-server`、SSH askpass、`--environment`、`--environment-cwd`、`packages/agent-core-v2/src/remote`、`os/backends/remote`。
 - 旧版数据迁移：`kimi migrate`、`packages/migration-legacy`、启动时的迁移检查。
 - 外部会话导入：`kimi import-sessions`、`/import-sessions`、`packages/session-import`。
+
+## 远程执行删掉之后留下的东西
+
+文件和命令只在本机执行，但引擎里“执行环境”这层抽象还在，不要当成残留删掉：
+
+- `EnvironmentRegistry` 现在只登记 `local`。文件系统、进程、工作区检查和 worktree 的固定目录都经过它，Tower 的恢复也依赖它。
+- 会话元数据里的 `environmentId` 和 `environmentCwd` 要继续读写。本机会话用它们记住固定的工作目录。
+- 以前在别的机器上建的会话，不能悄悄改成在本机执行。打开、改名和派生会报 `environment.not_found`；列出、导出、归档和删除照常可用。
+- `config.toml` 里留着的 `[environments]` 会被忽略，并在启动和 `kimi doctor` 里给出警告。脚本里留着的 `--environment` 会直接报错，不会改在本机运行。
 
 ## 遥测与文档
 

@@ -27,7 +27,7 @@ How to paste:
 
 After pasting, the input box shows a placeholder that you can edit like normal text; on submit, the placeholder is replaced with the actual content. With the new fullscreen renderer (**New fullscreen renderer**, Beta) turned on in `/lab`, the placeholder is a single unit: one `Backspace` deletes all of it, and one arrow key press moves past it. A plain-text clipboard falls back to ordinary paste. Media support depends on the current model's multimodal capabilities (`image_in` / `video_in`); it is enabled by default when you are logged in to a Kimi Code account.
 
-When a pasted image or video is saved in the session, Kimi Code sends its filename to the configured model provider. In a local execution environment, it also sends the absolute path of the saved copy so the agent can use it in a tool call. In a remote execution environment, the attachment stays on the Kimi Code host.
+When a pasted image or video is saved in the session, Kimi Code sends its filename to the configured model provider. It also sends the absolute path of the saved copy so the agent can use it in a tool call.
 
 If a conversation accumulates more than 20 MB of media, the oldest images and videos are omitted from requests automatically.
 
@@ -59,7 +59,6 @@ Type `@` to trigger file-path completion; the selected path is inserted in relat
 - **Ignored files**: paths excluded by `.gitignore` are included; non-ignored matches appear first at equal match quality
 - **Folder suggestions**: end with `/`, so you can keep completing paths inside them
 - **Fallback**: while the fast search helper is still downloading, Kimi Code falls back to a basic filesystem scan
-- **Remote sessions**: when the session is bound to a [remote environment](../guides/remote-environment.md), completion candidates are served from the target's filesystem. Paths you type into a prompt also resolve on the target — the agent cannot read your local files by path, while pasted images and videos are unaffected (they travel as binary attachments)
 
 > `@` references and slash commands are two separate mechanisms: `@` gives the agent file context, while `/` invokes built-in features or Skills.
 
