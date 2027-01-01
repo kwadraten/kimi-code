@@ -90,4 +90,4 @@ PR 会自动套用 [PR 模板](.github/pull_request_template.md)。每个非草�
 
 ## 许可证
 
-向本仓库贡献即表示你同意你的贡献按 [MIT 许可证](LICENSE) 授权。
+向本仓库贡献即表示你同意你的贡献按 [GNU 通用公共许可证第 3 版](LICENSE) 授权。

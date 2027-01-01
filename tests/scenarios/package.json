@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Integration scenarios: the real engine driven through the SDK and the real kimi process, with the testkit fake model.",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

@@ -90,4 +90,4 @@ Found a security issue? Please see [SECURITY.md](SECURITY.md) instead of opening
 
 ## License
 
-By contributing to this repository, you agree that your contributions will be licensed under the [MIT License](LICENSE).
+By contributing to this repository, you agree that your contributions will be licensed under the [GNU General Public License, version 3](LICENSE).
