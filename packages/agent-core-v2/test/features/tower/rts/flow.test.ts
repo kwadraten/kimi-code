@@ -652,6 +652,8 @@ describe('first slice: from a registered method to a release snapshot', () => {
     await put('complete.json', { pairs: [] });
     await expect(rts('rts.settle', { ...settle, resultsFile: 'complete.json' })).rejects.toThrow(/settle them without ares/);
     await expect(rts('rts.settle', { ...settle, resultsFile: 'elsewhere.json' })).rejects.toThrow(/relative to that folder/);
+    await expect(rts('rts.settle', { ...settle, resultsFile: store.abs(join(RTS_RESULTS_DIR, 'complete.json')) })).rejects.toThrow(/settle them without ares/);
+    await expect(rts('rts.settle', { ...settle, resultsFile: join(repo, 'README.md') })).rejects.toThrow(/is outside/);
     await expect(rts('rts.settle', { ...settle, resultsFile: 'body.json' })).rejects.toThrow(/"cand\.json" does not match its sha256/);
     await put('body.json', { scope: 'two rows' });
     await expect(rts('rts.settle', { ...settle, resultsFile: 'body.json' })).rejects.toThrow(/unknown evaluation job/);
