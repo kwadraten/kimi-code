@@ -60,7 +60,7 @@ function main([repository, revision]) {
   }
 
   const action = existsSync(join(root, PREFIX)) ? 'merge' : 'add';
-  const message = `build: ${action === 'add' ? 'add' : 'update'} the headless VERA20K engine from RA Arena ${source.slice(0, 12)}`;
+  const message = `build: ${action === 'add' ? 'add' : 'update'} the headless RA Arena engine at ${source.slice(0, 12)}`;
   git(['subtree', action, '--squash', `--prefix=${PREFIX}`, '-m', message, 'FETCH_HEAD'], { stdio: 'inherit' });
 }
 

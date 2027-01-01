@@ -19,11 +19,18 @@ The assumptions of the plan about Tower therefore still hold.
 
 | Source | Version | License | Boundary |
 | --- | --- | --- | --- |
-| RA Arena | `94dbd216c92aca9256e42ec7de7ae4a0a63e520a` | GPL-3.0 | Tower reads result files; no source is copied |
-| Ares, in `sparring/rust/ares` | 0.1.0 | GPL-3.0 | Separate process that speaks JSON lines on stdin and stdout |
+| RA Arena | `94dbd216c92aca9256e42ec7de7ae4a0a63e520a` | GPL-3.0 | 2,702 files are in `third_party/ra-arena` as a git subtree: the headless host, the match judge, the protocol, and what they need. They build on their own and run as separate processes |
+| Ares, in `sparring/rust/ares` | 0.1.0 | GPL-3.0 | Not included. Separate process that speaks JSON lines on stdin and stdout |
 | VERA20K, in `third_party/vera20k` | 0.5.0 (`f13dd5b2`) with the patches listed in `docs/vera-patches.md` of RA Arena | GPL-3.0-only with additional terms | Separate process, `ra-arena-vera run` and `verify` |
 
-Kimi Code is under the MIT license. Copying VERA20K or Ares source into this repository would put GPL-3.0 terms on what is distributed with it, so that needs a license decision first.
+The owner of this repository decided to license it under GPL-3.0-only so that the engine can be part of it. The code from MoonshotAI/kimi-code was released under the MIT License, which allows this as long as its notice stays; see `LICENSE-MIT` and `NOTICE.md`.
+
+The legal notice of VERA20K adds terms that bind this copy:
+
+- A changed version may not be called VERA20K, or use a name, a logo, or an icon close to it. The documents here call it the RA Arena engine and name VERA20K only as its origin.
+- The branding, the screenshots, and the artwork that the notice reserves are not imported.
+- `data/Terrain/vera_ice.mix` is imported because the engine does not compile without it. It uses the tile size and the snow palette of Yuri's Revenge, and the notice gives no right to use that artwork on its own.
+- The notice asks, without making it a condition, that nobody uses the code commercially.
 
 ## Contracts
 

@@ -4,6 +4,8 @@
   "Cargo.lock",
   "Cargo.toml",
   "LICENSE",
+  "docs/bot-api.md",
+  "docs/bot-protocol.md",
   "docs/vera-patches.md",
   "docs/vera-protocol.md",
   "dotnet/Arena/",

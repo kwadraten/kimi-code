@@ -55,9 +55,33 @@ The job ID is the hash of the evaluation key: genome, library, transition set, c
 
 Every piece of evidence is bound to the candidate commit, build, library, transition set, interface, and engine version. The release gate checks this binding on L1 to L4, and the genetic actor reads only training evidence with the same binding. Parents are drawn by rank from the best fronts.
 
-The statistics follow the definitions that Ares uses: outcomes are paired by map, side, opponent, and seed; the interval is clustered by seed; and sequential decisions use an empirical Bernstein bound. They are written from the definitions, because Ares is under GPL-3.0.
+The statistics follow the definitions that Ares uses: outcomes are paired by map, side, opponent, and seed; the interval is clustered by seed; and sequential decisions use an empirical Bernstein bound. They are written from the definitions; no Ares source is copied.
 
 The default release policy (64 seed clusters, alpha 0.05, worst opponent no lower than -0.1, at most 2% invalid cells, decision time p95 of 200 ms, no timeouts) is a starting point that no real match has calibrated yet. Pass `policy` to override it.
+
+## Engine
+
+`third_party/ra-arena` holds the engine that plays official matches: the headless host from RA Arena, its match judge, and the modified version of VERA20K that both build on. It is a git subtree with only the paths in `third_party/ra-arena.keep.json`. Never edit it by hand; change RA Arena and import the new commit:
+
+```sh
+node scripts/sync-ra-arena.mjs <repository> <commit>
+```
+
+The script filters the tree before the import, so the artwork that the legal notice of VERA20K reserves never enters the history.
+
+Build the engine with Rust and the .NET 10 SDK, then play one claimed job:
+
+```sh
+node scripts/rts-engine/build.mjs
+node scripts/rts-engine/run-matches.mjs --job .tower/rts/jobs/<jobId>.json --bots bots.json
+```
+
+- `RA2_DIR` or `--game` names the folder with your own copy of the Yuri's Revenge data. This repository does not contain any of it.
+- `bots.json` gives the command of each arm and the fixed match settings. [`engine.test.ts`](../../test/features/tower/rts/engine.test.ts) has a complete example with the small bot in `scripts/rts-engine/example-bot.mjs`; that test runs when the engine is built and `RA2_DIR` is set. Bots speak the protocol in `third_party/ra-arena/docs/bot-protocol.md`.
+- The command refuses a job whose engine version, baseline, or bot build differs from what it would run. `--describe` prints the engine version for the evaluation key.
+- It writes into the `resultsDir` of the job, stops at the reserved wall clock, simulates every replay again, and leaves `result.json` for `tower.rts.settle`. A pair whose two matches ended in the same state says nothing about the candidate, and the check `arms-differ` fails when that holds for all pairs.
+
+Tower itself still starts nothing. The engine is a separate program that exchanges files with it.
 
 ## Methods at run time
 
@@ -100,12 +124,12 @@ Apart from recognizing stops from `/tasks`, agents without a role keep the behav
 
 | Source | Commit | License | Use |
 | --- | --- | --- | --- |
-| [Kimi Code](https://github.com/kwadraten/kimi-code) | `f1919722ee9915f665cb41f746c6fb9c0a9b0f45` | MIT | Extended in place |
-| [RA Arena](https://github.com/kwadraten/ra-arena), with Ares 0.1.0 in `sparring/rust/ares` | `94dbd216c92aca9256e42ec7de7ae4a0a63e520a` | GPL-3.0 | Result files only; no source is copied |
-| VERA20K 0.5.0, in `third_party/vera20k` of RA Arena | same commit | GPL-3.0-only with additional terms | External process only; no source is copied |
+| [Kimi Code](https://github.com/kwadraten/kimi-code) | `f1919722ee9915f665cb41f746c6fb9c0a9b0f45` | MIT, GPL-3.0-only from this repository on | Extended in place |
+| [RA Arena](https://github.com/kwadraten/ra-arena), with Ares 0.1.0 in `sparring/rust/ares` | `94dbd216c92aca9256e42ec7de7ae4a0a63e520a` | GPL-3.0 | The headless host, the judge, and the protocol are in `third_party/ra-arena`. Ares is not included; only its result files are read |
+| VERA20K 0.5.0, in `third_party/vera20k` of RA Arena | same commit | GPL-3.0-only with additional terms | The modified version in RA Arena is part of the same subtree, and runs as a separate process |
 
 ## What is not here
 
-- Engine work: profiling, Exact Fast and Approx Fast modes, and engine checkpoints. `rts.qualify` only judges measurements of such modes. The release gate accepts official L4 results only, so a fast mode can never support a release.
+- Fast engine modes and checkpoints: Exact Fast, Approx Fast, and branching from a saved state (L3). `rts.qualify` only judges measurements of such modes. The release gate accepts official L4 results only, so a fast mode can never support a release.
 - A game bot. `kernel.ts` is a small reference. A bot implements the same semantics in its own runtime and proves it with traces.
 - Results. No candidate has been evaluated in a real match, and no prompt experiment or K1 release has been run with this module. [The audit](tower-rts-audit.md) lists what has been verified and what is blocked.

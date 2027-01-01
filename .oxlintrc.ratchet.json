@@ -150,6 +150,7 @@
     "apps/*/scripts/",
     "docs/smoke-archive/",
     "packages/pi-tui/",
+    "third_party/",
     "*.generated.ts"
   ]
 }

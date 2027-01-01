@@ -1,0 +1,45 @@
+name: RTS engine
+
+on:
+  pull_request:
+    paths: &paths
+      - 'third_party/**'
+      - 'scripts/rts-engine/**'
+      - '.github/workflows/rts-engine.yml'
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rts-engine-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build the engine and the match judge
+        run: node scripts/rts-engine/build.mjs
+
+      # The runner has no game data, so the tests that need it stay ignored.
+      - name: Test the engine host
+        working-directory: third_party/ra-arena
+        run: cargo test --release --locked -p ra-arena-vera
+
+      - name: Check the version that evaluation keys use
+        run: node scripts/rts-engine/run-matches.mjs --describe
