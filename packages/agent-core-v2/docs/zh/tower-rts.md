@@ -130,6 +130,6 @@ agent ID 只在一个会话内唯一，因此用会话加 agent ID 来标识一�
 
 ## 不包含的内容
 
-- 快速引擎模式和 checkpoint：Exact Fast、Approx Fast，以及从保存的状态分支（L3）。`rts.qualify` 只评判这些模式的测量结果。发布门禁只接受正式引擎的 L4 结果，因此快速模式不能支持发布。
+- 快速引擎模式和 checkpoint：Exact Fast、Approx Fast，以及从保存的状态分支（L3）。引擎核心能够保存和恢复模拟状态（`sim/snapshot.rs`），但对局主机还没有提供相应的命令。`rts.qualify` 只评判这些模式的测量结果。发布门禁只接受正式引擎的 L4 结果，因此快速模式不能支持发布。
 - 游戏 bot。`kernel.ts` 是一个小型参考实现。bot 需要在自己的运行时中实现相同语义，并用 trace 证明。
 - 实验结果。目前还没有候选版本经过真实对局评测，也没有用本模块跑过提示词实验或 K1 发布。[审计文档](tower-rts-audit.md)列出了已验证和受阻的内容。

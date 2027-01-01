@@ -2,13 +2,16 @@ name: RTS engine
 
 on:
   pull_request:
-    paths: &paths
+    paths:
       - 'third_party/**'
       - 'scripts/rts-engine/**'
       - '.github/workflows/rts-engine.yml'
   push:
     branches: [main]
-    paths: *paths
+    paths:
+      - 'third_party/**'
+      - 'scripts/rts-engine/**'
+      - '.github/workflows/rts-engine.yml'
   workflow_dispatch:
 
 permissions:

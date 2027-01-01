@@ -130,6 +130,6 @@ Apart from recognizing stops from `/tasks`, agents without a role keep the behav
 
 ## What is not here
 
-- Fast engine modes and checkpoints: Exact Fast, Approx Fast, and branching from a saved state (L3). `rts.qualify` only judges measurements of such modes. The release gate accepts official L4 results only, so a fast mode can never support a release.
+- Fast engine modes and checkpoints: Exact Fast, Approx Fast, and branching from a saved state (L3). The engine core can save and restore a simulation (`sim/snapshot.rs`), but the match host has no command for it yet. `rts.qualify` only judges measurements of such modes. The release gate accepts official L4 results only, so a fast mode can never support a release.
 - A game bot. `kernel.ts` is a small reference. A bot implements the same semantics in its own runtime and proves it with traces.
 - Results. No candidate has been evaluated in a real match, and no prompt experiment or K1 release has been run with this module. [The audit](tower-rts-audit.md) lists what has been verified and what is blocked.
