@@ -1,7 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
-import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import type { DeviceAuthorization } from '@moonshot-ai/kimi-code-account';
@@ -32,7 +30,6 @@ import type {
   WorkspaceTrustInfo,
 } from '@moonshot-ai/kimi-code-sdk';
 import { isTelemetryDisabledByEnv } from '@moonshot-ai/kimi-telemetry';
-import type { MigrationPlan } from '@moonshot-ai/migration-legacy';
 import {
   deleteAllKittyImages,
   type Component,
@@ -51,7 +48,6 @@ import { resolveAdditionalDirs } from '#/cli/launch-paths';
 import type { CLIOptions } from '#/cli/options';
 import { raceWithTimeout, signalExitCode } from '#/cli/run-prompt';
 import { getEarlyInput } from '#/early-input/slot';
-import { MigrationScreenComponent, type MigrationScreenResult } from '#/migration/index';
 import { TuiModePromptController } from '#/tui/controllers/tui-mode-prompt';
 import { DEFAULT_LOCALE, setLocale, t, type Locale, type LocalizedText } from '#/tui/i18n';
 import { copyTextToClipboard } from '#/utils/clipboard/clipboard-text';
@@ -322,8 +318,6 @@ export interface KimiTUIStartupInput {
   readonly isGitRepo?: boolean;
   readonly worktree?: AppState['worktree'];
   readonly startupNotice?: string;
-  readonly migrationPlan?: MigrationPlan | null;
-  readonly migrateOnly?: boolean;
   readonly telemetryDisabled?: boolean;
   readonly programResumeToken?: string;
 }
@@ -488,8 +482,6 @@ export class KimiTUI {
   private backgroundRefreshPromise: Promise<void> | undefined;
   private startupCommands: Promise<unknown> | undefined;
   private startupInputHistory: Promise<void> | undefined;
-  private readonly migrationPlan: MigrationPlan | null;
-  private readonly migrateOnly: boolean;
   private readonly telemetryDisabled: boolean;
   private startupNotice: string | undefined;
   private startupResume?: { readonly target: SessionSummary; readonly plan: ResumePlan };
@@ -602,8 +594,6 @@ export class KimiTUI {
       },
     };
     this.options = tuiOptions;
-    this.migrationPlan = startupInput.migrationPlan ?? null;
-    this.migrateOnly = startupInput.migrateOnly ?? false;
     this.telemetryDisabled = startupInput.telemetryDisabled ?? false;
     this.startupNotice = startupInput.startupNotice;
     this.state = createTUIState(tuiOptions);
@@ -898,45 +888,6 @@ export class KimiTUI {
       trustPromptStartedLoop = await this.maybeRunWorkspaceTrustPrompt();
       startupTrace('trustPrompt:end');
       if (this.isShuttingDown) return;
-
-      if (this.migrationPlan !== null) {
-        if (!trustPromptStartedLoop) this.startEventLoop();
-        try {
-          const migrationResult = await this.runMigrationScreen(this.migrationPlan);
-          if (this.migrateOnly) {
-            const failed = migrationResult.decision === 'now' && migrationResult.migrated === false;
-            this.disposeTerminalTracking();
-            this.programResume.clearForExit();
-            this.state.ui.stop();
-            await this.onExit?.(failed ? 1 : 0);
-            return;
-          }
-          const startupSpinner = this.showProgressSpinner(this.startupProgressLabel());
-          const shouldReplayHistory = await this.initMainTui().then(
-            (result) => {
-              startupSpinner.dismiss();
-              return result;
-            },
-            (error: unknown) => {
-              startupSpinner.stop({
-                ok: false,
-                label: t({ en: 'Startup failed.', zh: '启动失败。' }),
-              });
-              throw error;
-            },
-          );
-          this.startBackgroundFdAutocomplete();
-          await this.finishStartup(shouldReplayHistory);
-          void this.replayEarlyKeys();
-        } catch (error) {
-          if (!trustPromptStartedLoop) {
-            this.disposeTerminalTracking();
-            this.state.ui.stop();
-          }
-          throw error;
-        }
-        return;
-      }
 
       startupTrace('initMainTui:begin');
       const early = getEarlyInput();
@@ -5519,34 +5470,6 @@ export class KimiTUI {
 
   noteCompactionFinished(): void {
     this.programStatus.finishCompaction();
-  }
-
-  private async runMigrationScreen(plan: MigrationPlan): Promise<MigrationScreenResult> {
-    await getEarlyInput()?.takeWaitingKeys();
-    const result = await new Promise<MigrationScreenResult>((resolve) => {
-      const screen = new MigrationScreenComponent({
-        plan,
-        sourceHome: plan.sourceHome,
-        targetHome: this.harness.homeDir,
-        skipDecisionStep: this.migrateOnly,
-        requestRender: () => {
-          this.state.ui.requestRender();
-        },
-        onComplete: (r) => {
-          resolve(r);
-        },
-      });
-      this.mountEditorReplacement(screen);
-      this.letStartupPromptAnswer();
-    });
-    getEarlyInput()?.holdAgain();
-    this.restoreEditor();
-    if (result.decision === 'never') {
-      try {
-        writeFileSync(join(this.harness.homeDir, '.skip-migration-from-kimi-cli'), '', 'utf-8');
-      } catch {}
-    }
-    return result;
   }
 
   private async sessionToResumeHere(): Promise<string | undefined> {

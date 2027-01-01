@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { VirtualTerminal } from '@moonshot-ai/pi-tui/testing';
-import { createTestHome, installKimiCliSession, kimiCliEnv, writeKimiConfig } from '@moonshot-ai/testkit/fixtures';
+import { createTestHome, kimiCliEnv, writeKimiConfig } from '@moonshot-ai/testkit/fixtures';
 import { fakeModelConfig, FAKE_PROVIDER_DEFAULTS, say, startFakeModel } from '@moonshot-ai/testkit/model';
 import { spawn } from 'node-pty';
 
@@ -162,15 +162,6 @@ export async function runEarlyInputSmoke(executable) {
         app.child.write('\u001B[A');
         app.child.write('\r');
         await app.shows(ready);
-      } finally {
-        await app.kill();
-      }
-    },
-    async 'early keys do not answer the migration screen'(home) {
-      await installKimiCliSession(home, { prompt: 'old prompt', answer: 'old answer' });
-      const app = open(executable, home, { KIMI_CODE_BASE_URL: service.url });
-      try {
-        await promptIgnoresEarlyKeys(app, 'Migrate this data to kimi-code?');
       } finally {
         await app.kill();
       }

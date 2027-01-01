@@ -22,7 +22,6 @@ import {
   resourceConfigShownStateFile,
   type ClientBanner,
 } from '@moonshot-ai/kimi-code-product/resource-configs/node';
-import type { MigrationPlan } from '@moonshot-ai/migration-legacy';
 import type {
   Component,
   Focusable,
@@ -128,27 +127,18 @@ interface ThemeTrackingDriver extends StartupDriver {
   refreshTerminalThemeTracking(): void;
 }
 
-interface MigrateExitDriver extends StartupDriver {
+interface StartedDriver extends StartupDriver {
   start(): Promise<void>;
   onExit?: (code?: number) => Promise<void>;
-  runMigrationScreen(plan: unknown): Promise<unknown>;
   initMainTui(): Promise<boolean>;
+  finishStartup(shouldReplayHistory: boolean): Promise<void>;
   terminalFocusTrackingDispose?: () => void;
 }
 
-const MIGRATION_PLAN: MigrationPlan = {
-  sourceHome: '/x/.kimi',
-  hasConfig: false,
-  hasMcp: false,
-  hasUserHistory: false,
-  hasSkills: false,
-  hasPlans: false,
-  oauthCredentials: [],
-  workdirs: [],
-  detectedPlugins: [],
-  detectedMcpOauthServers: [],
-  totalSessions: 0,
-};
+function skipMainInterface(driver: StartedDriver) {
+  vi.spyOn(driver, 'finishStartup').mockResolvedValue();
+  return vi.spyOn(driver, 'initMainTui').mockResolvedValue(false);
+}
 
 function makeStartupInput(
   cliOptions: Partial<KimiTUIStartupInput['cliOptions']> = {},
@@ -479,7 +469,7 @@ describe('KimiTUI startup', () => {
         throw new Error('invalid workspace directories');
       }),
     });
-    const driver = makeDriver(harness, makeStartupInput({ model: 'k2' })) as unknown as MigrateExitDriver;
+    const driver = makeDriver(harness, makeStartupInput({ model: 'k2' })) as unknown as StartedDriver;
     vi.spyOn(
       driver as unknown as { maybeRunWorkspaceTrustPrompt(): Promise<boolean> },
       'maybeRunWorkspaceTrustPrompt',
@@ -2541,7 +2531,7 @@ describe('KimiTUI startup', () => {
     const stop = vi.spyOn(driver, 'stop').mockResolvedValue(undefined);
     copyTextToClipboardMock.mockClear();
 
-    await expect((driver as unknown as MigrateExitDriver).initMainTui()).resolves.toBe(false);
+    await expect((driver as unknown as StartedDriver).initMainTui()).resolves.toBe(false);
     await (driver as unknown as { bootstrapFromPicker(): Promise<void> }).bootstrapFromPicker();
 
     const picker = driver.state.editorContainer.children[0] as { handleInput(data: string): void };
@@ -2580,7 +2570,7 @@ describe('KimiTUI startup', () => {
     const stop = vi.spyOn(driver, 'stop').mockResolvedValue(undefined);
     copyTextToClipboardMock.mockClear();
 
-    await expect((driver as unknown as MigrateExitDriver).initMainTui()).resolves.toBe(false);
+    await expect((driver as unknown as StartedDriver).initMainTui()).resolves.toBe(false);
     await (driver as unknown as { bootstrapFromPicker(): Promise<void> }).bootstrapFromPicker();
 
     const picker = driver.state.editorContainer.children[0] as { handleInput(data: string): void };
@@ -2650,7 +2640,7 @@ describe('KimiTUI startup', () => {
     const driver = makeDriver(harness, makeStartupInput({ session: '' }));
     const stop = vi.spyOn(driver, 'stop').mockResolvedValue(undefined);
 
-    await expect((driver as unknown as MigrateExitDriver).initMainTui()).resolves.toBe(false);
+    await expect((driver as unknown as StartedDriver).initMainTui()).resolves.toBe(false);
     await (driver as unknown as { bootstrapFromPicker(): Promise<void> }).bootstrapFromPicker();
 
     const picker = driver.state.editorContainer.children[0] as { handleInput(data: string): void };
@@ -4350,29 +4340,9 @@ describe('KimiTUI startup', () => {
     expect(driver.state.appState.sessionId).toBe('');
   });
 
-  it('disposes terminal focus/theme tracking on the kimi migrate exit', async () => {
-    const harness = makeHarness();
-    const driver = makeDriver(harness, {
-      ...makeStartupInput(),
-      migrationPlan: MIGRATION_PLAN,
-      migrateOnly: true,
-    }) as unknown as MigrateExitDriver;
-    vi.spyOn(driver.state.ui, 'start').mockImplementation(() => {});
-    vi.spyOn(driver.state.ui, 'stop').mockImplementation(() => {});
-    vi.spyOn(driver.state.terminal, 'write').mockImplementation(() => {});
-    vi.spyOn(driver, 'runMigrationScreen').mockResolvedValue({ decision: 'later' });
-    const onExit = vi.fn(async () => {});
-    driver.onExit = onExit;
-
-    await driver.start();
-
-    expect(driver.terminalFocusTrackingDispose).toBeUndefined();
-    expect(onExit).toHaveBeenCalledWith(0);
-  });
-
   it('removes the startup progress row once ready and keeps the failure row', async () => {
-    const startDriver = (initMainTui: () => Promise<boolean>): MigrateExitDriver => {
-      const driver = makeDriver(makeHarness(), makeStartupInput()) as unknown as MigrateExitDriver;
+    const startDriver = (initMainTui: () => Promise<boolean>): StartedDriver => {
+      const driver = makeDriver(makeHarness(), makeStartupInput()) as unknown as StartedDriver;
       vi.spyOn(driver.state.ui, 'start').mockImplementation(() => {});
       vi.spyOn(driver.state.ui, 'stop').mockImplementation(() => {});
       vi.spyOn(driver.state.terminal, 'write').mockImplementation(() => {});
@@ -4380,7 +4350,7 @@ describe('KimiTUI startup', () => {
       vi.spyOn(driver as unknown as { finishStartup(): Promise<void> }, 'finishStartup').mockResolvedValue();
       return driver;
     };
-    const transcriptText = (driver: MigrateExitDriver): string =>
+    const transcriptText = (driver: StartedDriver): string =>
       driver.state.transcriptContainer.children.flatMap((child) => child.render(80)).join('\n');
 
     const ready = startDriver(async () => false);
@@ -4395,17 +4365,12 @@ describe('KimiTUI startup', () => {
     expect(transcriptText(failed)).toContain('Startup failed.');
   });
 
-  it('disposes terminal tracking when post-migration startup fails', async () => {
+  it('disposes terminal tracking when startup fails', async () => {
     const harness = makeHarness();
-    const driver = makeDriver(harness, {
-      ...makeStartupInput(),
-      migrationPlan: MIGRATION_PLAN,
-      migrateOnly: false,
-    }) as unknown as MigrateExitDriver;
+    const driver = makeDriver(harness, makeStartupInput()) as unknown as StartedDriver;
     vi.spyOn(driver.state.ui, 'start').mockImplementation(() => {});
     vi.spyOn(driver.state.ui, 'stop').mockImplementation(() => {});
     vi.spyOn(driver.state.terminal, 'write').mockImplementation(() => {});
-    vi.spyOn(driver, 'runMigrationScreen').mockResolvedValue({ decision: 'later' });
     vi.spyOn(driver, 'initMainTui').mockRejectedValue(new Error('resume boom'));
 
     await expect(driver.start()).rejects.toThrow('resume boom');
@@ -4413,7 +4378,7 @@ describe('KimiTUI startup', () => {
     expect(driver.terminalFocusTrackingDispose).toBeUndefined();
   });
 
-  it('checks workspace trust before entering the migration screen', async () => {
+  it('checks workspace trust before loading the main interface', async () => {
     const getWorkspaceTrustInfo = vi.fn(async () => ({
       trusted: true,
       projectRoot: '/tmp/proj-a',
@@ -4422,17 +4387,11 @@ describe('KimiTUI startup', () => {
       instructionSources: { agentsMdPaths: [], skills: [], agentProfiles: [], paths: [] },
       }));
     const harness = makeHarness(makeSession(), { getWorkspaceTrustInfo });
-    const driver = makeDriver(harness, {
-      ...makeStartupInput(),
-      migrationPlan: MIGRATION_PLAN,
-      migrateOnly: true,
-    }) as unknown as MigrateExitDriver;
+    const driver = makeDriver(harness, makeStartupInput()) as unknown as StartedDriver;
     vi.spyOn(driver.state.ui, 'start').mockImplementation(() => {});
     vi.spyOn(driver.state.ui, 'stop').mockImplementation(() => {});
     vi.spyOn(driver.state.terminal, 'write').mockImplementation(() => {});
-    const migrationSpy = vi
-      .spyOn(driver, 'runMigrationScreen')
-      .mockResolvedValue({ decision: 'later' });
+    const initMainTui = skipMainInterface(driver);
     const onExit = vi.fn(async () => {});
     driver.onExit = onExit;
 
@@ -4442,12 +4401,12 @@ describe('KimiTUI startup', () => {
       additionalDirs: [],
     });
     expect(getWorkspaceTrustInfo.mock.invocationCallOrder[0]!).toBeLessThan(
-      migrationSpy.mock.invocationCallOrder[0]!,
+      initMainTui.mock.invocationCallOrder[0]!,
     );
-    expect(onExit).toHaveBeenCalledWith(0);
+    expect(onExit).not.toHaveBeenCalled();
   });
 
-  it('prompts for workspace trust before migrating an untrusted workspace', async () => {
+  it('prompts for workspace trust before loading the main interface in an untrusted workspace', async () => {
     const getWorkspaceTrustInfo = vi.fn(async () => ({
       trusted: false,
       projectRoot: '/tmp/proj-a',
@@ -4457,19 +4416,13 @@ describe('KimiTUI startup', () => {
       }));
     const trustWorkspace = vi.fn(async () => {});
     const harness = makeHarness(makeSession(), { getWorkspaceTrustInfo, trustWorkspace });
-    const driver = makeDriver(harness, {
-      ...makeStartupInput(),
-      migrationPlan: MIGRATION_PLAN,
-      migrateOnly: true,
-    }) as unknown as MigrateExitDriver & {
+    const driver = makeDriver(harness, makeStartupInput()) as unknown as StartedDriver & {
       mountEditorReplacement(panel: { handleInput(data: string): void }): void;
     };
     vi.spyOn(driver.state.ui, 'start').mockImplementation(() => {});
     vi.spyOn(driver.state.ui, 'stop').mockImplementation(() => {});
     vi.spyOn(driver.state.terminal, 'write').mockImplementation(() => {});
-    const migrationSpy = vi
-      .spyOn(driver, 'runMigrationScreen')
-      .mockResolvedValue({ decision: 'later' });
+    const initMainTui = skipMainInterface(driver);
     const mountSpy = vi.spyOn(driver, 'mountEditorReplacement');
     const onExit = vi.fn(async () => {});
     driver.onExit = onExit;
@@ -4484,12 +4437,12 @@ describe('KimiTUI startup', () => {
 
     expect(trustWorkspace).toHaveBeenCalledWith('/tmp/proj-a');
     expect(getWorkspaceTrustInfo.mock.invocationCallOrder[0]!).toBeLessThan(
-      migrationSpy.mock.invocationCallOrder[0]!,
+      initMainTui.mock.invocationCallOrder[0]!,
     );
-    expect(onExit).toHaveBeenCalledWith(0);
+    expect(onExit).not.toHaveBeenCalled();
   });
 
-  it.each([null, MIGRATION_PLAN])('ends startup when the user declines to trust the workspace and exiting returns, as on Windows', async (migrationPlan) => {
+  it('ends startup when the user declines to trust the workspace and exiting returns, as on Windows', async () => {
     const getWorkspaceTrustInfo = vi.fn(async () => ({
       trusted: false,
       projectRoot: '/tmp/proj-a',
@@ -4498,14 +4451,13 @@ describe('KimiTUI startup', () => {
       instructionSources: { agentsMdPaths: [], skills: [], agentProfiles: [], paths: [] },
     }));
     const harness = makeHarness(makeSession(), { getWorkspaceTrustInfo });
-    const driver = makeDriver(harness, { ...makeStartupInput(), migrationPlan }) as unknown as MigrateExitDriver & {
+    const driver = makeDriver(harness, makeStartupInput()) as unknown as StartedDriver & {
       mountEditorReplacement(panel: { handleInput(data: string): void }): void;
       initMainTui(): Promise<boolean>;
     };
     vi.spyOn(driver.state.ui, 'start').mockImplementation(() => {});
     vi.spyOn(driver.state.ui, 'stop').mockImplementation(() => {});
     vi.spyOn(driver.state.terminal, 'write').mockImplementation(() => {});
-    const migration = vi.spyOn(driver, 'runMigrationScreen').mockResolvedValue({ decision: 'later' });
     const initMainTui = vi.spyOn(driver, 'initMainTui').mockRejectedValue(new Error('InstantiationService has been disposed'));
     const mountSpy = vi.spyOn(driver, 'mountEditorReplacement');
     const onExit = vi.fn(async () => {});
@@ -4519,7 +4471,6 @@ describe('KimiTUI startup', () => {
     await started;
 
     expect(onExit).toHaveBeenCalledTimes(1);
-    expect(migration).not.toHaveBeenCalled();
     expect(initMainTui).not.toHaveBeenCalled();
   });
 
@@ -4533,17 +4484,13 @@ describe('KimiTUI startup', () => {
     }));
     const trustWorkspace = vi.fn(async () => {});
     const harness = makeHarness(makeSession(), { getWorkspaceTrustInfo, trustWorkspace });
-    const driver = makeDriver(harness, {
-      ...makeStartupInput(),
-      migrationPlan: MIGRATION_PLAN,
-      migrateOnly: true,
-    }) as unknown as MigrateExitDriver & {
+    const driver = makeDriver(harness, makeStartupInput()) as unknown as StartedDriver & {
       mountEditorReplacement(panel: { handleInput(data: string): void; render(width: number): string[] }): void;
     };
     vi.spyOn(driver.state.ui, 'start').mockImplementation(() => {});
     vi.spyOn(driver.state.ui, 'stop').mockImplementation(() => {});
     vi.spyOn(driver.state.terminal, 'write').mockImplementation(() => {});
-    vi.spyOn(driver, 'runMigrationScreen').mockResolvedValue({ decision: 'later' });
+    skipMainInterface(driver);
     const mountSpy = vi.spyOn(driver, 'mountEditorReplacement');
     const onExit = vi.fn(async () => {});
     driver.onExit = onExit;
@@ -4562,7 +4509,7 @@ describe('KimiTUI startup', () => {
     expect(text).not.toContain('/tmp/proj-a');
     expect(text).toContain('Could not inspect project settings.');
     expect(trustWorkspace).toHaveBeenCalledWith('/tmp/proj-a');
-    expect(onExit).toHaveBeenCalledWith(0);
+    expect(onExit).not.toHaveBeenCalled();
   });
 
   describe('keys pressed before the interface has loaded', () => {
@@ -4577,7 +4524,7 @@ describe('KimiTUI startup', () => {
         setEarlyInput(undefined);
       });
       const harness = makeHarness(makeSession(), overrides);
-      const driver = makeDriver(harness, { ...makeStartupInput({}, { tuiMode: 'fullscreen' }), ...input }) as unknown as MigrateExitDriver & {
+      const driver = makeDriver(harness, { ...makeStartupInput({}, { tuiMode: 'fullscreen' }), ...input }) as unknown as StartedDriver & {
         mountEditorReplacement(panel: Component): void;
         sendNormalUserInput(text: string): Promise<void>;
         sendInlineSkillUserInput(text: string): Promise<void>;
@@ -4626,29 +4573,6 @@ describe('KimiTUI startup', () => {
       stdio.type('\r');
       await started;
       expect(trustWorkspace).toHaveBeenCalledWith('/tmp/proj-a');
-    });
-
-    it.each(EARLY_KEYS)('do not answer the migration screen with %j', async (key) => {
-      const { stdio, driver, mountSpy } = earlyStartup({}, { migrationPlan: MIGRATION_PLAN });
-      stdio.type(`${key}a`);
-      const started = driver.start();
-      stdio.type(key);
-      await vi.waitFor(() => {
-        expect(mountSpy).toHaveBeenCalled();
-      });
-      const answer = vi.spyOn(mountSpy.mock.calls[0]![0], 'handleInput');
-      useFakeWaits();
-      stdio.type(key);
-      vi.advanceTimersByTime(QUIET_MS - 1);
-      stdio.type(key);
-      expect(answer).not.toHaveBeenCalled();
-
-      vi.advanceTimersByTime(QUIET_MS * 2);
-      vi.useRealTimers();
-      stdio.type('\u001B[B');
-      expect(answer).toHaveBeenCalledWith('\u001B[B');
-      stdio.type('\r');
-      await started;
     });
 
     it('are sent or typed as pressed when nothing asks a question', async () => {
@@ -4798,17 +4722,13 @@ describe('KimiTUI startup', () => {
     }
 
     function startupDriver(harness: ReturnType<typeof makeHarness>, session: string) {
-      const driver = makeDriver(harness, {
-        ...makeStartupInput({ session }),
-        migrationPlan: MIGRATION_PLAN,
-        migrateOnly: true,
-      }) as unknown as MigrateExitDriver & {
+      const driver = makeDriver(harness, makeStartupInput({ session })) as unknown as StartedDriver & {
         mountEditorReplacement(panel: { handleInput(data: string): void; render(width: number): string[] }): void;
       };
       vi.spyOn(driver.state.ui, 'start').mockImplementation(() => {});
       vi.spyOn(driver.state.ui, 'stop').mockImplementation(() => {});
       vi.spyOn(driver.state.terminal, 'write').mockImplementation(() => {});
-      vi.spyOn(driver, 'runMigrationScreen').mockResolvedValue({ decision: 'later' });
+      skipMainInterface(driver);
       driver.onExit = vi.fn(async () => {});
       return { driver, mountSpy: vi.spyOn(driver, 'mountEditorReplacement') };
     }
@@ -4882,33 +4802,29 @@ describe('KimiTUI startup', () => {
         }),
         trustWorkspace,
       });
-      const driver = makeDriver(harness, {
-        ...makeStartupInput(),
-        migrationPlan: MIGRATION_PLAN,
-        migrateOnly: true,
-      }) as unknown as MigrateExitDriver & { mountEditorReplacement(panel: unknown): void };
+      const driver = makeDriver(harness, makeStartupInput()) as unknown as StartedDriver & { mountEditorReplacement(panel: unknown): void };
       vi.spyOn(driver.state.ui, 'start').mockImplementation(() => {});
       vi.spyOn(driver.state.ui, 'stop').mockImplementation(() => {});
       vi.spyOn(driver.state.terminal, 'write').mockImplementation(() => {});
-      const migrationSpy = vi.spyOn(driver, 'runMigrationScreen').mockResolvedValue({ decision: 'later' });
+      const initMainTui = skipMainInterface(driver);
       driver.onExit = vi.fn(async () => {});
-      return { driver, trustWorkspace, migrationSpy, mountSpy: vi.spyOn(driver, 'mountEditorReplacement') };
+      return { driver, trustWorkspace, initMainTui, mountSpy: vi.spyOn(driver, 'mountEditorReplacement') };
     }
 
     it('stops startup with the reason and the next step instead of offering to trust', async () => {
-      const { driver, trustWorkspace, migrationSpy, mountSpy } = unreadableTrust(new Error('failed to decode workspace-trust/wd_proj-a as json'));
+      const { driver, trustWorkspace, initMainTui, mountSpy } = unreadableTrust(new Error('failed to decode workspace-trust/wd_proj-a as json'));
 
       const failure = await driver.start().then(() => undefined, (error: unknown) => error as Error);
 
       expect(failure?.message).toContain('Could not check whether this project is trusted: failed to decode workspace-trust/wd_proj-a as json');
       expect(failure?.message).toContain('The project was not opened. Fix the problem and run kimi again; trust settings are kept in /home/example/.kimi-code.');
       expect(mountSpy).not.toHaveBeenCalled();
-      expect(migrationSpy).not.toHaveBeenCalled();
+      expect(initMainTui).not.toHaveBeenCalled();
       expect(trustWorkspace).not.toHaveBeenCalled();
     });
 
     it('starts without offering to trust when the reason is a missing Git Bash, which startup reports on its own', async () => {
-      const { driver, trustWorkspace, migrationSpy, mountSpy } = unreadableTrust(
+      const { driver, trustWorkspace, initMainTui, mountSpy } = unreadableTrust(
         new KimiError(ErrorCodes.SHELL_GIT_BASH_NOT_FOUND, 'Git Bash missing'),
       );
 
@@ -4916,7 +4832,7 @@ describe('KimiTUI startup', () => {
 
       expect(mountSpy).not.toHaveBeenCalled();
       expect(trustWorkspace).not.toHaveBeenCalled();
-      expect(migrationSpy).toHaveBeenCalled();
+      expect(initMainTui).toHaveBeenCalled();
     });
   });
 
@@ -4932,19 +4848,13 @@ describe('KimiTUI startup', () => {
       throw new Error('disk full');
     });
     const harness = makeHarness(makeSession(), { getWorkspaceTrustInfo, trustWorkspace });
-    const driver = makeDriver(harness, {
-      ...makeStartupInput(),
-      migrationPlan: MIGRATION_PLAN,
-      migrateOnly: true,
-    }) as unknown as MigrateExitDriver & {
+    const driver = makeDriver(harness, makeStartupInput()) as unknown as StartedDriver & {
       mountEditorReplacement(panel: { handleInput(data: string): void }): void;
     };
     vi.spyOn(driver.state.ui, 'start').mockImplementation(() => {});
     vi.spyOn(driver.state.ui, 'stop').mockImplementation(() => {});
     vi.spyOn(driver.state.terminal, 'write').mockImplementation(() => {});
-    const migrationSpy = vi
-      .spyOn(driver, 'runMigrationScreen')
-      .mockResolvedValue({ decision: 'later' });
+    const initMainTui = skipMainInterface(driver);
     const mountSpy = vi.spyOn(driver, 'mountEditorReplacement');
     const onExit = vi.fn(async () => {});
     driver.onExit = onExit;
@@ -4958,8 +4868,8 @@ describe('KimiTUI startup', () => {
     await startPromise;
 
     expect(trustWorkspace).toHaveBeenCalledWith('/tmp/proj-a');
-    expect(migrationSpy).toHaveBeenCalled();
-    expect(onExit).toHaveBeenCalledWith(0);
+    expect(initMainTui).toHaveBeenCalled();
+    expect(onExit).not.toHaveBeenCalled();
   });
 
   it('does not mount the footer when resuming a missing session fails', async () => {
@@ -4969,7 +4879,7 @@ describe('KimiTUI startup', () => {
     const driver = makeDriver(
       harness,
       makeStartupInput({ session: 'missing-session' }),
-    ) as unknown as MigrateExitDriver;
+    ) as unknown as StartedDriver;
 
     await expect(driver.initMainTui()).rejects.toThrow('Session "missing-session" not found.');
     expect(uiContainsFooter(driver)).toBe(false);
@@ -4983,7 +4893,7 @@ describe('KimiTUI startup', () => {
     const driver = makeDriver(
       harness,
       makeStartupInput({ session: 'ses-target' }),
-    ) as unknown as MigrateExitDriver;
+    ) as unknown as StartedDriver;
 
     expect(uiContainsFooter(driver)).toBe(false);
 
@@ -5015,7 +4925,7 @@ describe('KimiTUI startup', () => {
     const driver = makeDriver(
       harness,
       makeStartupInput({ session: 'ses-target' }),
-    ) as unknown as MigrateExitDriver;
+    ) as unknown as StartedDriver;
 
     await driver.initMainTui();
 
@@ -5056,7 +4966,7 @@ describe('KimiTUI startup', () => {
       const driver = makeDriver(
         harness,
         makeStartupInput({ session: 'ses-target' }),
-      ) as unknown as MigrateExitDriver;
+      ) as unknown as StartedDriver;
 
       await driver.initMainTui();
 
@@ -5102,7 +5012,7 @@ describe('KimiTUI startup', () => {
       const driver = makeDriver(
         harness,
         makeStartupInput({ session: 'ses-target' }),
-      ) as unknown as MigrateExitDriver;
+      ) as unknown as StartedDriver;
 
       await driver.initMainTui();
 
@@ -5278,7 +5188,6 @@ describe('KimiTUI resume location and sessions tabs', () => {
   interface ResumeDriver extends StartupDriver {
     start(): Promise<void>;
     onExit?: (code?: number) => Promise<void>;
-    runMigrationScreen(plan: unknown): Promise<unknown>;
     locateStartupSession(): Promise<void>;
     finishStartup(shouldReplayHistory: boolean): Promise<void>;
     showSessionPicker(): Promise<void>;
@@ -7404,7 +7313,7 @@ describe('KimiTUI start-up from the first frame to the prompt', () => {
   };
 
   function launch(harness: ReturnType<typeof makeHarness>, input: KimiTUIStartupInput) {
-    const driver = makeDriver(harness, input) as unknown as MigrateExitDriver;
+    const driver = makeDriver(harness, input) as unknown as StartedDriver;
     vi.spyOn(driver.state.ui, 'start').mockImplementation(() => {});
     vi.spyOn(driver.state.ui, 'stop').mockImplementation(() => {});
     vi.spyOn(driver.state.terminal, 'write').mockImplementation(() => {});
@@ -7596,30 +7505,6 @@ describe('KimiTUI start-up from the first frame to the prompt', () => {
     });
     expect((driver as unknown as KimiTUI).exitError).toMatch(/^error: Worktree fix-login already exists\n.*kimi -r.*\/worktree/);
     expect(harness.createSession).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['later', ['\u001B'], []],
-    ['never', ['\u001B[B', '\u001B[B', '\r'], ['.skip-migration-from-kimi-cli']],
-  ])('goes on to the prompt after the user answers "%s" to the migration offer', async (_answer, keys, remembered) => {
-    const homeDir = mkdtempSync(join(tmpdir(), 'kimi-tui-migration-home-'));
-    onTestFinished(() => removeDirectory(homeDir));
-    const harness = makeHarness(makeSession(), { homeDir });
-    const { driver, started, screen, dialog, press } = launch(harness, {
-      ...makeStartupInput({ model: 'k2' }),
-      migrationPlan: { ...MIGRATION_PLAN, hasConfig: true },
-    });
-    await vi.waitFor(() => {
-      expect(dialog()).toContain('Never');
-    });
-
-    press(...keys);
-    await started;
-
-    expect(readdirSync(homeDir)).toEqual(remembered);
-    expect(driver.state.startupState).toBe('ready');
-    expect(driver.state.ui.getFocusedComponent()).toBe(driver.state.editor);
-    expect(screen()).not.toMatch(/Preparing Kimi Code|Startup failed/);
   });
 
   it('leaves without trusting the project when the user picks Exit', async () => {

@@ -258,7 +258,6 @@
     {"file": "sessions/session-reopened-from-the-command-line-carries-on.spec.ts", "features": ["C13"]},
     {"file": "sessions/session-picked-with-a-model-flag-uses-that-model.spec.ts", "features": ["C13", "C17"]},
     {"file": "sessions/session-a-newer-release-wrote-says-why-it-cannot-open.spec.ts", "features": ["T16"]},
-    {"file": "startup/kimi-cli-session-carries-on-after-migration.spec.ts", "features": ["C10", "T16"]},
     {"file": "config/mcp-server-started-by-a-command-on-the-path-answers.spec.ts", "features": ["G16"]},
     {"file": "config/quitting-ends-an-mcp-server-that-does-not-stop-by-itself.spec.ts", "features": ["G16"]},
     {"file": "sessions/session-in-use-by-a-terminal-sends-once-the-terminal-exits.spec.ts", "features": ["T76"]},

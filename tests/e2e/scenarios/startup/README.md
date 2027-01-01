@@ -10,7 +10,6 @@
 |---|---|---|---|
 | `answers-while-an-mcp-server-never-starts` | 用户配置的 MCP 服务收到 `initialize` 后一直不答复时，产品照样启动、答完第一条消息，退出时也不等它 | 随 #6148 加入；守 #2586（MCP 首次连接卡住启动），#5433 把回合开始前等 MCP 的时间封顶 2 秒 | 契约：启动、第一条消息有回复、收尾时正常退出，产品确实去连了这个服务（`unansweredInitializes()` 大于 0）。造景：`startup_timeout_ms` 配成 10 分钟，远大于测试的等待时间，产品在启动、发消息或退出时等这个连接，场景就会超时 |
 | `answers-after-a-restart-while-kimi-services-never-answer` | 登录之后重启，产品启动时向 Kimi 账号服务发的请求（模型目录、账号资料、工作区、用量、客户端配置、资源配置）一个都不答复，产品照样启动、答完下一条消息，退出时也不等它们 | 随 #6148 加入 | 契约：重启后能发消息、有回复，回复之后至少挂住了一个启动请求，收尾时正常退出；挂住的请求到产品退出后才由假服务关闭时放掉。现状：启动时发上面除用量以外的全部请求，只要求至少挂住一个；TUI 启动前等升级策略最多 2 秒是有意的限时等待，挂住时客户端自己超时放弃 |
-| `kimi-cli-session-carries-on-after-migration` | 用过 kimi-cli 的用户第一次启动 TUI：迁移界面问要不要迁移，用户选「Migrate now」再选连会话一起迁；之后在 `/sessions` 里看到带 `[imported]` 的旧会话，打开能看到旧回答，接着聊的请求带着 kimi-cli 留下的提问和回答 | #3446（迁过来的会话打开后对话为空或错乱，接着聊时新回合和导入的历史撞在一起）；旅程 J1 的 old-session（`feature-map/journeys.json`），之前只有 `packages/migration-legacy` 的单测；功能 C10 | 契约：启动时提供迁移；迁过来的会话能打开、能接着聊，旧的提问和回答都进请求。只在 TUI 跑：只有 TUI 启动时提供迁移。造景：选项 `kimiCliSession` 在测试 home 的 `~/.kimi` 下写 `kimi.json`（登记测试工作区）和一个只有一问一答的会话（`context.jsonl`、`state.json`），TUI 驱动在启动时回答迁移界面 |
 
 ## 不在这里
 

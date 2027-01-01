@@ -208,7 +208,6 @@ describe('built-in slash command registry', () => {
         'find',
         'fork',
         'help',
-        'import-sessions',
         'init',
         'login',
         'logout',

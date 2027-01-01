@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatSessionLabel } from '#/migration/badge';
+import { formatSessionLabel } from '#/tui/utils/session-label';
 
 describe('formatSessionLabel', () => {
   it('prepends [imported] when metadata.imported_from_kimi_cli === true', () => {

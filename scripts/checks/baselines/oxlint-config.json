@@ -35,8 +35,7 @@
       "env": null,
       "files": [
         "apps/kimi-code/src/tui/**",
-        "apps/kimi-code/src/early-input/**",
-        "apps/kimi-code/src/session-import/screen.ts"
+        "apps/kimi-code/src/early-input/**"
       ],
       "globals": null,
       "plugins": null,
@@ -59,8 +58,7 @@
     {
       "env": null,
       "files": [
-        "packages/klient/**",
-        "packages/migration-legacy/**"
+        "packages/klient/**"
       ],
       "globals": null,
       "plugins": null,

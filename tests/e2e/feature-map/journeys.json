@@ -18,9 +18,7 @@
       "dimensions": [
         {
           "dimension": "old-session",
-          "scenarios": [
-            "startup/kimi-cli-session-carries-on-after-migration.spec.ts"
-          ]
+          "gap": "新装时没有旧会话；kimi-cli 数据迁移已删除"
         },
         {
           "dimension": "restart",

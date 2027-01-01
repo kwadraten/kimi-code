@@ -1,6 +1,4 @@
 import { CLI_COMMAND_NAME } from '#/constant/app';
-import { registerMigrateCommand, type MigrateCommandOptions } from '#/migration/index';
-import { registerImportSessionsCommand } from '#/session-import/index';
 import { Command, InvalidArgumentError, Option } from 'commander';
 
 import type { CLIOptions } from './options';
@@ -13,7 +11,6 @@ import { registerProviderCommand } from './sub/provider';
 import { registerSessionCommand } from './sub/session';
 
 export type MainCommandHandler = (opts: CLIOptions) => void;
-export type MigrateCommandHandler = (options: MigrateCommandOptions) => void;
 export type PluginNodeRunnerHandler = (entry: string, args: readonly string[]) => void;
 export type UpgradeCommandHandler = (yes: boolean) => void | Promise<void>;
 export type UpdateDownloadHandler = (
@@ -26,7 +23,6 @@ export type UpdateDownloadHandler = (
 export function createProgram(
   version: string,
   onMain: MainCommandHandler,
-  onMigrate: MigrateCommandHandler,
   onPluginNodeRunner: PluginNodeRunnerHandler = () => {},
   onUpgrade: UpgradeCommandHandler = () => {},
   onUpdateDownload: UpdateDownloadHandler = () => {},
@@ -138,8 +134,6 @@ export function createProgram(
   registerSessionCommand(program);
   registerLoginCommand(program);
   registerDoctorCommand(program);
-  registerMigrateCommand(program, onMigrate);
-  registerImportSessionsCommand(program);
   program
     .command('upgrade')
     .alias('update')

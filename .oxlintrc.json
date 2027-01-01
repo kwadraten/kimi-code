@@ -270,8 +270,7 @@
       // Command output, saved files, and logs stay in English; these files draw the terminal UI.
       "files": [
         "apps/kimi-code/src/tui/**",
-        "apps/kimi-code/src/early-input/**",
-        "apps/kimi-code/src/session-import/screen.ts"
+        "apps/kimi-code/src/early-input/**"
       ],
       "rules": {
         "kimi-tui/no-untranslated-text": "error"
@@ -288,8 +287,7 @@
       // not report. The packages build with tsdown, so the build does not need
       // the specifiers; dropping them is left to a separate change.
       "files": [
-        "packages/klient/**",
-        "packages/migration-legacy/**"
+        "packages/klient/**"
       ],
       "rules": {
         "import/extensions": "off"

@@ -711,21 +711,6 @@ describe('main entry command handling', () => {
     expect(mocks.runShell).toHaveBeenCalledWith(opts, '0.0.1-alpha.2', {
       programResumeToken: 'osc-main-token',
     });
-
-    const migrateAction = programArgs[2] as (options: {
-      run?: boolean;
-      configOnly?: boolean;
-    }) => void;
-    migrateAction({ run: false, configOnly: false });
-    await waitForAssertion(() => {
-      expect(mocks.runShell).toHaveBeenCalledTimes(2);
-    });
-    expect(mocks.runShell).toHaveBeenNthCalledWith(
-      2,
-      expect.any(Object),
-      '0.0.1-alpha.2',
-      { migrateOnly: true },
-    );
   });
 
   it('strips OSC7577_TOKEN before runPrompt in print mode', async () => {
@@ -810,57 +795,10 @@ describe('subcommands started from the main entry', () => {
     expect(exitCodeOf()).toBe(3);
   });
 
-  it('refuses kimi migrate --config-only without --run and starts nothing', async () => {
-    (await action(2))({ run: false, configOnly: true });
-    await vi.waitFor(() => {
-      expect(process.exitCode).toBe(2);
-    });
-
-    expect(stderr).toEqual(['error: --config-only requires --run\n']);
-    expect(mocks.runShell).not.toHaveBeenCalled();
-  });
-
-  it('migrates without a terminal for kimi migrate --run and reports the result as the exit code', async () => {
-    mkdirSync(join(home, 'old'));
-    writeFileSync(join(home, 'old', 'config.toml'), 'default_thinking = true\n');
-    const stdout: string[] = [];
-    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      stdout.push(String(chunk));
-      return true;
-    });
-
-    (await action(2))({ run: true, configOnly: true });
-    await vi.waitFor(() => {
-      expect(process.exitCode).toBe(0);
-    });
-    expect(stdout.at(-1)).toMatch(/ result: complete — .*\n$/);
-    expect(existsSync(join(home, 'new', 'migration-report.json'))).toBe(true);
-
-    vi.stubEnv('KIMI_SHARE_DIR', join(home, 'new'));
-    (await action(2))({ run: true, configOnly: true });
-    await vi.waitFor(() => {
-      expect(process.exitCode).toBe(2);
-    });
-    expect(stdout.at(-1)).toMatch(/ error: source and target are the same directory; refusing to migrate\n$/);
-    expect(mocks.runShell).not.toHaveBeenCalled();
-  });
-
-  it('explains a failed interactive migration and exits 1', async () => {
-    mocks.runShell.mockRejectedValueOnce(new Error('disk full'));
-
-    (await action(2))({ run: false, configOnly: false });
-    await vi.waitFor(() => {
-      expect(exit).toHaveBeenCalled();
-    });
-
-    expect(exit).toHaveBeenCalledExactlyOnceWith(1);
-    expect(stderr.join('')).toBe(`error: failed to run migration: disk full\n${logHint()}`);
-  });
-
   it('explains a failed upgrade, closes what it opened and exits 1', async () => {
     mocks.harness.ensureConfigFile.mockRejectedValueOnce(new Error('disk full'));
 
-    (await action(4))(true);
+    (await action(3))(true);
     await vi.waitFor(() => {
       expect(exit).toHaveBeenCalled();
     });
@@ -873,7 +811,7 @@ describe('subcommands started from the main entry', () => {
 
   it('exits with the result of an update download, and with 1 when the download crashes', async () => {
     mocks.runUpdateDownloadCommand.mockResolvedValueOnce(7);
-    const download = await action(5);
+    const download = await action(4);
 
     download('1.2.3', true, 'upgrade', 'stable');
     await vi.waitFor(() => {
@@ -914,7 +852,7 @@ describe('subcommands started from the main entry', () => {
       vi.stubEnv('KIMI_PLUGIN_ROOT', join(home, 'plugin'));
       const output = join(home, 'args.json');
 
-      (await action(3))(script('plugin', 'server.mjs'), [output, '--port', '1']);
+      (await action(2))(script('plugin', 'server.mjs'), [output, '--port', '1']);
       await vi.waitFor(() => {
         expect(existsSync(output)).toBe(true);
       });
@@ -931,7 +869,7 @@ describe('subcommands started from the main entry', () => {
       vi.stubEnv('KIMI_PLUGIN_ROOT', root === undefined ? undefined : join(home, root));
       const output = join(home, 'args.json');
 
-      (await action(3))(script('.', 'elsewhere.mjs'), [output]);
+      (await action(2))(script('.', 'elsewhere.mjs'), [output]);
       await vi.waitFor(() => {
         expect(exit).toHaveBeenCalled();
       });

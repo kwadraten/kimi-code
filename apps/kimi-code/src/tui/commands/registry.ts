@@ -528,16 +528,6 @@ export const BUILTIN_SLASH_COMMANDS = [
     priority: 40,
   },
   {
-    name: 'import-sessions',
-    aliases: [],
-    description: {
-      en: 'Import recent Claude Code and Codex sessions',
-      zh: '导入最近的 Claude Code 和 Codex 会话',
-    },
-    priority: 40,
-    availability: 'idle-only',
-  },
-  {
     name: 'copy',
     aliases: [],
     description: {

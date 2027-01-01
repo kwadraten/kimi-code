@@ -652,7 +652,6 @@ export interface SurfaceLaunch {
   readonly mcpAuthorization?: true;
   readonly terminalLagMs?: number;
   readonly configuredModel?: string;
-  readonly kimiCliMigration?: 'with-sessions';
   readonly secondTerminal?: true;
   readonly windowsConsole?: true;
   readonly windowsClipboard?: string;

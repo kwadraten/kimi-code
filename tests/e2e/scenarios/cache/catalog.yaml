@@ -1079,11 +1079,6 @@ sources:
     reason: Shows the command list.
 
   - kind: command
-    name: import-sessions
-    affects: nothing
-    reason: Imports sessions from other tools as new sessions; the open conversation is untouched.
-
-  - kind: command
     name: init
     affects: request
     entries: [E6]

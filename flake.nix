@@ -57,11 +57,9 @@
         ./packages/agent-core-v2
         ./packages/core
         ./packages/klient
-        ./packages/migration-legacy
         ./packages/node-sdk
         ./packages/pi-tui
         ./packages/product
-        ./packages/session-import
         ./packages/telemetry
         ./packages/testkit
         ./packages/tree-sitter-bash
@@ -74,13 +72,11 @@
       workspaceNames = [
         "@moonshot-ai/agent-core-v2"
         "@moonshot-ai/core"
-        "@moonshot-ai/migration-legacy"
         "@moonshot-ai/kimi-code-account"
         "@moonshot-ai/kimi-code-sdk"
         "@moonshot-ai/klient"
         "@moonshot-ai/pi-tui"
         "@moonshot-ai/kimi-code-product"
-        "@moonshot-ai/session-import"
         "@moonshot-ai/kimi-telemetry"
         "@moonshot-ai/testkit"
         "@moonshot-ai/tree-sitter-bash"

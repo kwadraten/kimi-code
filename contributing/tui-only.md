@@ -9,6 +9,7 @@
 - 远程控制（`kimi remote-control`、`/remote-control`）和从终端转到浏览器的 `/web`。
 - 只为上面这些界面服务的本地 HTTP / WebSocket 服务（KAP，`packages/kap-server`）和远程控制客户端（`packages/remote-control`）。
 - 在另一台机器或容器里执行工具的远程执行：`kimi exec-server`、SSH 连接和密码输入、`--environment`、`--environment-cwd`、`config.toml` 的 `[environments]`，以及引擎里的 `remote/` 和 `os/backends/remote/`。
+- 旧版 kimi-cli 数据迁移（`kimi migrate`、启动时的迁移检查和迁移界面、`packages/migration-legacy`）和外部会话导入（`kimi import-sessions`、`/import-sessions`、`packages/session-import`）。
 - 随 CLI 分发的网页资源，以及上面这些产品的构建、发布和端到端测试。
 
 ## 必须保留
@@ -27,12 +28,12 @@
 
 `packages/agent-core-v2/src/agent/acp` 是 Kimi Code 调用外部 Agent 的客户端，不是界面，也保留。
 
-## 暂时保留，等单独决定
+## 迁移和导入删掉之后留下的东西
 
-下面几块和启动、配置、文件系统后端连在一起，不和界面一起删。动它们之前先写清范围，并单独提交：
-
-- 旧版数据迁移：`kimi migrate`、`packages/migration-legacy`、启动时的迁移检查。
-- 外部会话导入：`kimi import-sessions`、`/import-sessions`、`packages/session-import`。
+- 以前迁移或导入的会话是普通会话，照常打开、改名、派生和导出。会话列表继续用 `[imported]`、`[Claude Code]` 或 `[Codex]` 标出来源，代码在 `apps/kimi-code/src/tui/utils/session-label.ts`。
+- `~/.kimi/`、`~/.claude` 和 `~/.codex` 里的原始会话不受影响，只是不再读取。
+- 从 Claude Code 或 Codex 搬规则、技能和 MCP 设置的内置技能（`import-from-cc-codex`）不导入会话，也保留。
+- npm 安装脚本把 Python 版的 `kimi` 命令换成新版，这和数据迁移无关，也保留。
 
 ## 远程执行删掉之后留下的东西
 

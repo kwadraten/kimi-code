@@ -11,10 +11,8 @@ import {
   gate,
   directoryChanges,
   installCorpus,
-  installKimiCliSession,
   installNewerReleaseSession,
   installedCorpusText,
-  type KimiCliSession,
   latestRichCorpus,
   recipeOf,
   releasedCorpus,
@@ -162,7 +160,6 @@ export interface ScenarioOptions {
   readonly homeFiles?: Readonly<Record<string, string>>;
   readonly releasedSession?: true | string;
   readonly newerReleaseSession?: string;
-  readonly kimiCliSession?: KimiCliSession;
   readonly outsideFiles?: Readonly<Record<string, string>>;
   readonly git?: ScenarioGit;
   /** Why this scenario works in a plain folder; every other workspace is a git repository, as most users' folders are. */
@@ -819,7 +816,6 @@ class ScenarioSession {
     if (options.signedOutGh) await installSignedOutGh(userBinOf(home));
     const released = options.releasedSession === undefined ? undefined : await installReleasedSession(home, options.releasedSession);
     const newer = options.newerReleaseSession === undefined ? undefined : await installNewerReleaseSession(home, options.newerReleaseSession);
-    if (options.kimiCliSession !== undefined) await installKimiCliSession(home, options.kimiCliSession);
     if (options.git !== undefined && options.outsideGit !== undefined) throw new Error('A scenario outside a git repository has no use for the git option.');
     this.gitWorkspace = options.outsideGit === undefined;
     if (this.gitWorkspace) await createGitRepository(home.workspace, { branches: options.git?.branches });
@@ -838,9 +834,7 @@ class ScenarioSession {
     const startupStep =
       this.surface === 'print'
         ? '打开终端，把 kimi 放到 PATH 上'
-        : options.kimiCliSession !== undefined
-        ? '启动产品，选择把 kimi-cli 的配置和会话都迁移过来'
-          : this.workspaceTrust === undefined
+        : this.workspaceTrust === undefined
           ? '启动产品，等到可以输入'
           : '启动产品，处理工作区信任提示';
     await base.step(
@@ -853,7 +847,6 @@ class ScenarioSession {
           ...(options.windowsConsole ? { windowsConsole: true as const } : {}),
           ...(options.windowsClipboard ? { windowsClipboard: workspaceKey(options.windowsClipboard) } : {}),
           ...(options.args === undefined ? {} : { args: options.args }),
-          ...(options.kimiCliSession === undefined ? {} : { kimiCliMigration: 'with-sessions' }),
           ...this.launchOptions(),
         });
         if (this.surface !== 'print') this.startupMs = performance.now() - launched;
@@ -1618,7 +1611,6 @@ class ScenarioSession {
         accountWeb: plainValue(options.accountWeb ?? null),
         workspaceTrust: options.workspaceTrust ?? null,
         args: options.args ?? null,
-        kimiCliSession: options.kimiCliSession === undefined ? null : true,
         configEdits: [...this.configEdits],
       },
       disk,
@@ -1820,9 +1812,6 @@ function assertScenarioOptions(title: string, options: ScenarioOptions): void {
     if (owned.length > 0) {
       throw new Error(`Scenario "${title}" passes ${owned.join(', ')}: the driver starts the product interactively and reopens it with --continue, so it owns these arguments.`);
     }
-  }
-  if (options.kimiCliSession !== undefined && options.onlyOn?.includes('print')) {
-    throw new Error(`Scenario "${title}" migrates kimi-cli data, which only the terminal UI offers to do when it starts; take print out of the scenario.`);
   }
   if (options.terminalLagMs !== undefined) {
     if (options.onlyOn?.includes('print')) {

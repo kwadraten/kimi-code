@@ -196,7 +196,7 @@ kimi -S "$SID" -p "运行单测，如果有失败请一并修掉"
 
 ## 子命令
 
-`kimi` 提供以下子命令：`login`（非交互式登录）、`doctor`（校验配置文件）、`export`（导出会话）、`migrate`（迁移旧版数据）、`import-sessions`（导入 Claude Code 和 Codex 会话）、`upgrade`（检查更新）、`provider`（管理供应商）。
+`kimi` 提供以下子命令：`login`（非交互式登录）、`doctor`（校验配置文件）、`export`（导出会话）、`upgrade`（检查更新）、`provider`（管理供应商）。
 
 ### `kimi login`
 
@@ -268,28 +268,6 @@ kimi export 01HZ...XYZ -o ./bug-report.zip
 # 排除全局诊断日志
 kimi export 01HZ...XYZ -o ./bug-report.zip --no-include-global-log
 ```
-
-### `kimi migrate`
-
-将旧版 kimi-cli 的本地数据迁移到 kimi-code，包括历史会话和配置文件。默认会提示你选择迁移内容。如果要再次导入会话，请先查看[如何保护导入后新增的消息](../guides/migration.md#如何迁移)。
-
-```sh
-kimi migrate
-```
-
-### `kimi import-sessions`
-
-把最近的 Claude Code 和 Codex 会话导入为普通的 Kimi Code 会话。命令会打开一个交互式页面：选择最近 15 天（默认）或最近 30 天，然后查看进度和汇总。在 TUI 中用 `/import-sessions` 打开的是同一个页面。
-
-```sh
-kimi import-sessions
-```
-
-- 每次最多导入最新的 100 个会话；已导入过的会话会被跳过。
-- 没有提问的会话、子代理会话，以及 `codex exec` 等非交互运行不会列出。原项目目录已不存在的会话、仍在写入的会话，以及经过 fork 或从之前消息重新开始的 Codex 会话会被跳过，并在汇总中说明。
-- 默认从 `~/.claude` 和 `~/.codex` 读取会话；设置 `CLAUDE_CONFIG_DIR` 或 `CODEX_HOME` 可改为其他位置。原始会话文件不会被修改。
-
-导入后的会话包含哪些内容，见[从 Claude Code 和 Codex 导入会话](../guides/sessions.md#从-claude-code-和-codex-导入会话)。
 
 ### `kimi upgrade`
 

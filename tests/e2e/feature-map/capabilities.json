@@ -17,7 +17,7 @@
     {"id": "login", "name": "登录和退出", "stage": "start", "features": ["T38", "T37", "C02"]},
     {"id": "token-refresh", "name": "令牌过期自动续", "stage": "start", "features": ["T63"]},
     {"id": "enterprise", "name": "企业账户空间", "stage": "start", "features": ["T32"]},
-    {"id": "migrate", "name": "从别的工具迁移", "stage": "start", "features": ["T41", "C10", "C11", "S02"]},
+    {"id": "migrate", "name": "从别的工具迁移", "stage": "start", "features": ["S02"]},
     {"id": "update", "name": "检查和安装更新", "stage": "start", "features": ["C09", "G31"]},
     {"id": "trust", "name": "信任工作区", "stage": "project", "features": ["C01", "G33"]},
     {"id": "extra-dirs", "name": "额外工作目录", "stage": "project", "features": ["T21", "C20"]},

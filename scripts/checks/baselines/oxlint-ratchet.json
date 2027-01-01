@@ -28,7 +28,6 @@
     "apps/kimi-code/test/cli/update/native-swap.test.ts": 1,
     "apps/kimi-code/test/cli/update/preflight.test.ts": 1,
     "apps/kimi-code/test/cli/v2-run-print.test.ts": 10,
-    "apps/kimi-code/test/migration/migration-screen.test.ts": 1,
     "apps/kimi-code/test/tui/components/chrome/device-code-box.test.ts": 1,
     "apps/kimi-code/test/tui/components/chrome/welcome.test.ts": 1,
     "apps/kimi-code/test/tui/components/dialogs/custom-registry-import.test.ts": 1,
@@ -79,7 +78,6 @@
     "packages/agent-core-v2/test/wire/store-event.test.ts": 1,
     "packages/agent-core-v2/test/wire/wire-compat.test.ts": 1,
     "packages/core/test/llm/kimi/fixtures/types.ts": 2,
-    "packages/migration-legacy/test/marker.test.ts": 1,
     "packages/product/test/session-rating.test.ts": 1,
     "packages/product/test/survey-turns.test.ts": 1
   },
@@ -142,7 +140,6 @@
     "packages/klient/src/contract/global/catalog.ts": 1,
     "packages/klient/src/contract/global/models.ts": 1,
     "packages/klient/src/contract/mcp.ts": 2,
-    "packages/migration-legacy/src/kimi-cli-schema.ts": 2,
     "packages/node-sdk/src/config/schema.ts": 2,
     "packages/node-sdk/src/index.ts": 2
   },
@@ -257,10 +254,7 @@
     "packages/agent-core-v2/src/agent/agentContext/agentSpace.ts": 2,
     "packages/agent-core-v2/src/state/agentModel.ts": 1,
     "packages/core/src/llm/builtin/protocol/anthropic/decode.ts": 2,
-    "packages/core/src/llm/builtin/protocol/openai/decode.ts": 3,
-    "packages/session-import/src/claude-code.ts": 1,
-    "packages/session-import/src/jsonl.ts": 1,
-    "packages/session-import/src/rollout.ts": 1
+    "packages/core/src/llm/builtin/protocol/openai/decode.ts": 3
   },
   "typescript/no-unsafe-assignment": {
     "apps/kimi-code/src/tui/components/markdown/markdown.ts": 1,
@@ -315,8 +309,7 @@
     "packages/agent-core-v2/src/agent/actorService/agentActorService.ts": 1,
     "packages/agent-core-v2/src/agent/agentContext/agentSpace.ts": 1,
     "packages/agent-core-v2/src/features/providerCatalog/config/modelsDev.ts": 5,
-    "packages/core/src/llm/endpoint.ts": 4,
-    "packages/session-import/src/rollout.ts": 6
+    "packages/core/src/llm/endpoint.ts": 4
   },
   "typescript/no-unsafe-return": {
     "packages/agent-core-v2/src/_base/di/instantiationService.ts": 1,
@@ -328,8 +321,7 @@
     "packages/agent-core-v2/src/features/plugin/app/availability.ts": 1,
     "packages/agent-core-v2/src/program/program.ts": 1,
     "packages/agent-core-v2/src/state/eventDispatcherService.ts": 4,
-    "packages/core/src/llm/endpoint.ts": 2,
-    "packages/session-import/src/rollout.ts": 2
+    "packages/core/src/llm/endpoint.ts": 2
   },
   "typescript/no-useless-default-assignment": {
     "apps/kimi-code/src/tui/controllers/subagent-event-handler.ts": 1,
@@ -350,9 +342,7 @@
     "packages/core/src/loop/loop-actor.ts": 1,
     "packages/core/src/store/append-log.ts": 1,
     "packages/core/src/tool/tool-executor.ts": 3,
-    "packages/core/src/utils/async-event-queue.ts": 1,
-    "packages/session-import/test/claude-code.test.ts": 1,
-    "packages/session-import/test/rollout.test.ts": 1
+    "packages/core/src/utils/async-event-queue.ts": 1
   },
   "typescript/related-getter-setter-pairs": {
     "packages/agent-core-v2/src/state/agentModel.ts": 1
@@ -387,7 +377,6 @@
     "packages/node-sdk/examples/runtime-smoke-helpers.ts": 1
   },
   "typescript/use-unknown-in-catch-callback-variable": {
-    "apps/kimi-code/src/migration/migration-screen.ts": 1,
     "apps/kimi-code/src/tui/kimi-tui.ts": 1,
     "packages/agent-core-v2/src/_base/event.ts": 1,
     "packages/agent-core-v2/src/app/capability/entries/kimiWebbridge.ts": 1,
@@ -414,17 +403,13 @@
     "packages/agent-core-v2/test/features/plugin/app/manager-consumption.test.ts": 3,
     "packages/agent-core-v2/test/project/projectAgentProfileLoader/agentProfileLoader.test.ts": 1,
     "packages/core/src/llm/stream.ts": 1,
-    "packages/core/src/store/append-log.ts": 1,
-    "packages/session-import/test/claude-code.test.ts": 1,
-    "packages/session-import/test/rollout.test.ts": 1
+    "packages/core/src/store/append-log.ts": 1
   },
   "unicorn/no-array-sort": {
     "apps/kimi-code/src/tui/utils/foreground-task.ts": 1,
     "apps/kimi-code/src/tui/utils/input-latency.ts": 1,
     "packages/agent-core-v2/scripts/debarrel.mjs": 2,
-    "packages/agent-core-v2/test/app/sessionIndex/sessionIndexMirror.test.ts": 1,
-    "packages/migration-legacy/test/detect.test.ts": 1,
-    "packages/migration-legacy/test/golden.test.ts": 1
+    "packages/agent-core-v2/test/app/sessionIndex/sessionIndexMirror.test.ts": 1
   },
   "vitest/no-conditional-expect": {
     "apps/kimi-code/test/cli/run-shell.test.ts": 2,
@@ -452,8 +437,6 @@
     "packages/agent-core-v2/test/os/backends/node-local/tools/glob.test.ts": 4,
     "packages/agent-core-v2/test/os/backends/node-local/tools/read.test.ts": 22,
     "packages/core/test/llm/harness.ts": 4,
-    "packages/migration-legacy/test/sessions/fixtures.snapshot.test.ts": 1,
-    "packages/migration-legacy/test/sessions/migrate-one.test.ts": 1,
     "packages/node-sdk/test/sdk-rpc-client-v2.test.ts": 5,
     "packages/tree-sitter-bash/test/fuzz.test.ts": 5,
     "packages/tree-sitter-bash/test/parse.test.ts": 7,

@@ -38,7 +38,6 @@ describe('E2E feature map', () => {
       createProgram(
         '0.0.0-test',
         () => {},
-        () => {},
       ),
       [],
       new Help(),
