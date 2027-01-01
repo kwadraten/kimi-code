@@ -6,7 +6,7 @@
 
 Pass `role` to `tower.spawn`: `architecture`, `strategy`, `counter`, `transition`, or `validation` for workers and `reviewer` for reviewers. A respawned worker, and every reviewer of that mission's branch, picks up the mission's role even when you omit it. `prompt_profile` is `claude-inspired-v1` (default) or `tower-core`; use `tower-core` only as the control arm of a prompt experiment. Both keep the Tower protocol and the four core disciplines.
 
-Tower refuses three things for agents with a role: resuming a reviewer, starting or resuming a second live worker on one mission, and resuming or replacing an agent that the user stopped before the user writes again. After that message, do it only if the user asked for it.
+Tower refuses three things for agents with a role: resuming a reviewer, starting or resuming a second live worker on one mission, and resuming or replacing an agent that the user stopped before the user writes again. For a stop from before this session, the user must write after you learned of it; once the tower state was lost, this covers every new worker. After that message, do it only if the user asked for it — a general request to continue is not enough, in auto mode too.
 
 ## Read
 

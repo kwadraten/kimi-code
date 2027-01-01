@@ -28,9 +28,11 @@ import { IEventBus } from '#/app/event/eventBus';
 import { IEventDispatcher } from '#/state/eventDispatcher';
 import { IFlagService } from '#/app/flag/flag';
 import { TowerStore, TOWER_GIT_CONCURRENCY } from '#/features/tower/protocol/index';
+import { USER_STOP_REASON } from '#/_base/utils/abort';
 import { IAgentTowerService, TOWER_FLAG_ID, TOWER_WORKER_PROFILE } from '#/features/tower/tower';
 import { _setTowerFeatureAssembledForTests } from '#/features/tower/towerFeature';
 import { ITowerExecTool } from '#/features/tower/sandbox/exec';
+import { RtsRegistry } from '#/features/tower/rts/registry';
 import { TowerExecTool } from '#/features/tower/sandbox/execTool';
 import { ISessionContext } from '#/session/sessionContext/sessionContext';
 import { IAgentLifecycleService } from '#/session/agentLifecycle/agentLifecycle';
@@ -193,6 +195,31 @@ describe('TowerExecTool', () => {
       expect(planRun.isError).toBeFalsy();
       expect(outputText(planRun)).toBe('true');
       expect(tower.autoWakeState().consecutive).toBe(0);
+    });
+  });
+
+  it.for(['tower.status()', 'tower.rts.status()'])('remembers when %s first showed an agent the user stopped', async (call, context) => {
+    await withTowerAgent(context, async (agent, repo) => {
+      const tower = agent.get(IAgentTowerService);
+      const read = () =>
+        executeTool(agent.get(ITowerExecTool), { args: { code: `await ${call}; console.log("read");` }, ...execContext() });
+      const store = new TowerStore(repo);
+      const register = (name: string, died: object) =>
+        store.registerAgent({ name, agentId: `agent-${name}`, kind: 'worker', role: 'strategy', spawnedAt: new Date().toISOString(), ...died });
+      await new RtsRegistry(store).update((registry) => {
+        registry.budget.limitMatches = 1;
+      });
+      await register('crashed', { diedAt: new Date().toISOString(), deathStatus: 'failed', deathReason: 'crash' });
+      expect(outputText(await read())).toBe('read');
+      expect(tower.userStopsShownAt).toBeUndefined();
+
+      await register('stopped', { diedAt: new Date().toISOString(), deathStatus: 'killed', deathReason: USER_STOP_REASON });
+      await read();
+      expect(tower.userStopsShownAt).toBeDefined();
+      const first = '2026-01-01T00:00:00.000Z';
+      (tower as { userStopsShownAt?: string }).userStopsShownAt = first;
+      await read();
+      expect(tower.userStopsShownAt).toBe(first);
     });
   });
 

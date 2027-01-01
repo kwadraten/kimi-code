@@ -41,6 +41,7 @@ import {
   RTS_PROMPT_PACKAGES,
 } from '#/features/tower/rts/prompts/index';
 import { RtsRegistry } from '#/features/tower/rts/registry';
+import type { RtsRunRecord } from '#/features/tower/rts/registryState';
 import { TOWER_WORKER_PROFILE_DEF, TOWER_WORKER_ROLE } from '#/features/tower/workerProfile';
 import { TOWER_MODE_USER_ENABLED_ONLY } from '#/features/tower/sandbox/ops/support';
 import { IConfigService } from '#/app/config/config';
@@ -91,6 +92,8 @@ describe('TowerSpawnOp', () => {
 
   let towerActive: boolean;
   let lastUserPromptAt: string | undefined;
+  let startedAt: string | undefined;
+  let userStopsShownAt: string | undefined;
   let branchLeaseError: string | undefined;
   let gate: { readonly ok: true } | { readonly ok: false; readonly reason: string };
   let acquire: Mock<() => typeof gate>;
@@ -133,6 +136,8 @@ describe('TowerSpawnOp', () => {
 
     towerActive = true;
     lastUserPromptAt = undefined;
+    startedAt = undefined;
+    userStopsShownAt = undefined;
     branchLeaseError = undefined;
     gate = { ok: true };
     acquire = vi.fn(() => gate);
@@ -191,6 +196,15 @@ describe('TowerSpawnOp', () => {
       },
       get lastUserPromptAt() {
         return lastUserPromptAt;
+      },
+      get startedAt() {
+        return startedAt;
+      },
+      get userStopsShownAt() {
+        return userStopsShownAt;
+      },
+      noteUserStopsShown: () => {
+        userStopsShownAt ??= new Date().toISOString();
       },
       enter: () => Promise.resolve({ entered: true as const }),
       exit: () => {},
@@ -629,9 +643,64 @@ describe('TowerSpawnOp', () => {
       expect((await execute({ ...WORKER_ARGS, role: 'strategy' })).isError).toBeUndefined();
     });
 
+    const at = (offset: number) => new Date(Date.now() + offset).toISOString();
+    const stoppedRun = (override: Partial<RtsRunRecord>) =>
+      new RtsRegistry(store).update((registry) => {
+        const hash = 'a'.repeat(64);
+        registry.runs.push({
+          sessionId: 'session-before', agentId: 'agent-9', name: 'w-before', role: 'strategy', tower: 'lost', missionId: 'M7',
+          promptProfile: 'tower-core', promptVersion: '3', promptConfigHash: hash, layersHash: hash, briefingHash: hash,
+          interfaceVersion: null, model: 'm', thinking: 'on', tools: null, disallowedTools: [], systemPromptHash: hash,
+          spawnedAt: at(-60_000), outcome: 'user-stopped', ...override,
+        });
+      });
+
+    it('asks about a stop from before this process even when the user wrote first', async () => {
+      await store.registerSpawnedAgent(rival(), { id: 'M1', owner: 'w-rival' });
+      await store.markAgentDied('agent-9', 'killed', USER_STOP_REASON);
+      startedAt = at(1000);
+      lastUserPromptAt = at(2000);
+      const refused = await execute({ ...WORKER_ARGS, role: 'strategy' });
+      expect(refused.output).toContain('the user stopped worker "w-rival"');
+      expect(refused.output).toContain('a general request to continue does not answer this');
+      expect(userStopsShownAt).toBeDefined();
+
+      userStopsShownAt = at(3000);
+      expect((await execute({ ...WORKER_ARGS, role: 'strategy' })).isError).toBe(true);
+      lastUserPromptAt = at(4000);
+      expect((await execute({ ...WORKER_ARGS, role: 'strategy' })).isError).toBeUndefined();
+    });
+
+    it.each(['strategy', 'counter', undefined] as const)(
+      'after a lost state, starts no worker (role %s) until the user answers about the stopped one',
+      async (role) => {
+        await stoppedRun({});
+        lastUserPromptAt = at(0);
+        userStopsShownAt = at(1000);
+        const refused = await execute({ ...WORKER_ARGS, role });
+        expect(refused.output).toContain('the user stopped strategy "w-before" before this session');
+        expect(createAgent).not.toHaveBeenCalled();
+
+        lastUserPromptAt = at(2000);
+        expect((await execute({ ...WORKER_ARGS, role })).isError).toBeUndefined();
+        const before = (await new RtsRegistry(store).load()).runs.find((run) => run.name === 'w-before');
+        expect(before).toMatchObject({ outcome: 'user-stopped', userDecidedAt: expect.any(String) });
+      },
+    );
+
+    it('guards only the mission whose worker the user stopped in an earlier session', async () => {
+      const { createdAt } = await store.load();
+      await stoppedRun({ tower: createdAt, missionId: 'M1' });
+      await store.plan([{ title: 'Other work', scope: ['docs/**'] }]);
+      lastUserPromptAt = at(0);
+      expect((await execute({ ...WORKER_ARGS, name: 'w-other', mission_id: 'M2' })).isError).toBeUndefined();
+      expect((await execute(WORKER_ARGS)).output).toContain('the user stopped strategy "w-before"');
+    });
+
     it('keeps replacing a user-stopped worker that has no role as before', async () => {
       await store.registerSpawnedAgent(rival({ role: undefined }), { id: 'M1', owner: 'w-rival' });
       await store.markAgentDied('agent-9', 'killed', userCancellationReason().message);
+      startedAt = at(1000);
       expect((await execute(WORKER_ARGS)).isError).toBeUndefined();
     });
   });

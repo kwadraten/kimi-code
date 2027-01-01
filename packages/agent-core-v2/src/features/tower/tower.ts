@@ -98,6 +98,9 @@ export interface IAgentTowerService {
   isBranchLeased(branch: string): boolean;
   withBranchLease<T>(branch: string, execute: () => Promise<T>): Promise<T>;
   readonly lastUserPromptAt?: string | undefined;
+  readonly startedAt?: string | undefined;
+  readonly userStopsShownAt?: string | undefined;
+  noteUserStopsShown?(): void;
   autoWakeState(): TowerAutoWakeState;
   noteProgress(): void;
 }

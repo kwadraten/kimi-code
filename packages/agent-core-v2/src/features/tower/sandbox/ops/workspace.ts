@@ -108,25 +108,26 @@ export class TowerInitOp implements AgentCoreTool<TowerInitInput> {
                 'Their agents belong to the dead session and cannot be resumed; missions and worktrees are preserved — tower.spawn fresh workers to continue them.',
             ]
           : []),
-        ...(await rtsRecoveryLines(store, runningTowerAgentIds(this.toolExecutor))),
+        ...(await this.rtsRecoveryLines(store)),
         '',
         'Tower mode is active and the tower tool set is enabled.',
         'Next: split the work with tower.plan (one mission per disjoint file scope), then tower.spawn a worker per mission. Assign independent reviewers for their branches, and merge with tower.merge only after a clean review with merge verdict "merge".',
       ].join('\n'));
     });
   }
-}
 
-async function rtsRecoveryLines(store: TowerStore, runningAgentIds: ReadonlySet<string>): Promise<string[]> {
-  const steps = await pendingRecovery(store, runningAgentIds);
-  if (steps.length === 0) return [];
-  return [
-    'RTS research was interrupted here. Settle these steps before you plan or spawn; `ask-human` means the user decides:',
-    ...steps.map(({ action, agent, missionId, role, reason }) => {
-      const subject = [agent, missionId, role].filter((part) => part !== undefined).join(', ');
-      return `- ${action}${subject.length === 0 ? '' : ` (${subject})`}: ${reason}`;
-    }),
-  ];
+  private async rtsRecoveryLines(store: TowerStore): Promise<string[]> {
+    const steps = await pendingRecovery(store, runningTowerAgentIds(this.toolExecutor));
+    if (steps.length === 0) return [];
+    if (steps.some((step) => step.userStopped !== undefined)) this.tower.noteUserStopsShown?.();
+    return [
+      'RTS research was interrupted here. Settle these steps before you plan or spawn; `ask-human` means the user decides:',
+      ...steps.map(({ action, agent, missionId, role, reason }) => {
+        const subject = [agent, missionId, role].filter((part) => part !== undefined).join(', ');
+        return `- ${action}${subject.length === 0 ? '' : ` (${subject})`}: ${reason}`;
+      }),
+    ];
+  }
 }
 
 function reanchorMissionLine(mission: TowerReanchorMissionDigest): string {

@@ -75,6 +75,7 @@ let repo: string;
 let disposables: DisposableStore;
 let ix: TestInstantiationService;
 let towerActive: boolean;
+const noteUserStopsShown = vi.fn();
 let currentAgentId: string;
 let currentSessionId: string;
 let liveSessionIds: string[];
@@ -168,6 +169,7 @@ beforeEach(async () => {
         withBranchLease: <T>(_branch: string, execute: () => Promise<T>) => execute(),
         autoWakeState: () => ({ consecutive: 0, limit: 8, paused: false }),
         noteProgress: () => {},
+        noteUserStopsShown,
       });
       reg.defineInstance(ISessionManager, {
         get: (id: string) => (liveSessionIds.includes(id) ? {} : undefined),
@@ -329,8 +331,10 @@ describe('TowerInitOp', () => {
     expect(await readStatus()).toMatchObject({ rtsRecovery: [{ action: 'ask-human', agent: 'strategist' }] });
 
     await rm(join(repo, '.tower/comms/state.json'));
+    noteUserStopsShown.mockClear();
     const again = await initViaTool();
     expect(again.output).toMatch(/- ask-human \(strategist, M1, strategy\): the user stopped this strategy agent/);
+    expect(noteUserStopsShown).toHaveBeenCalledTimes(1);
     expect(await readStatus()).toMatchObject({
       rtsRecovery: [{ action: 'reconcile' }, { action: 'ask-human', agent: 'strategist', role: 'strategy' }],
     });

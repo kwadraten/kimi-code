@@ -203,6 +203,7 @@ const RunRecordSchema = z
     spawnedAt: z.string(),
     usage: z.array(RunUsageSchema).optional(),
     outcome: z.enum(['user-stopped', 'merged']).optional(),
+    userDecidedAt: z.string().optional(),
   })
   .strict();
 export type RtsRunRecord = z.infer<typeof RunRecordSchema>;

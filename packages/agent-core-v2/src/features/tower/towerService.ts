@@ -383,7 +383,10 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
                 state,
                 runningAgentIds: () => runningTowerAgentIds(this.toolExecutor),
                 lastUserPromptAt: this.lastUserPromptAt,
+                startedAt: this.startedAt,
+                userStopsShownAt: this.userStopsShownAt,
               });
+              if (problem !== undefined) this.noteUserStopsShown();
               return { entry, branch, problem };
             },
             () => undefined,
@@ -839,6 +842,8 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
   private wakeTurnBatch: InboxWakeBatch | undefined;
   private wakeAbortedForUserPrompt = false;
   lastUserPromptAt: string | undefined;
+  readonly startedAt = new Date().toISOString();
+  userStopsShownAt: string | undefined;
   private consecutiveAutoWakes = 0;
   private autoWakePaused = false;
   private autoWakePausedAt: number | undefined;
@@ -857,6 +862,10 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
         ? { resumeAt: new Date(this.autoWakePausedAt + TOWER_AUTO_WAKE_COOLDOWN_MS).toISOString() }
         : {}),
     };
+  }
+
+  noteUserStopsShown(): void {
+    this.userStopsShownAt ??= new Date().toISOString();
   }
 
   noteProgress(): void {

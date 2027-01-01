@@ -237,7 +237,9 @@ describe('recovery matrix', () => {
   });
 
   it('across sessions: remembers that the user stopped the worker', () => {
-    expect(plan({ runs: [run()], stopped: ['s0/agent-1'] }).steps.map((step) => step.action)).toEqual(['ask-human']);
+    expect(plan({ runs: [run()], stopped: ['s0/agent-1'] }).steps).toEqual([
+      expect.objectContaining({ action: 'ask-human', userStopped: 'this-tower', reason: expect.stringContaining('ask in your reply') }),
+    ]);
     const log = [
       `${CREATED} tower died name=a agent=agent-1 kind=worker status=killed reason=${USER_STOP} mission=M1 session=s0 pid=1`,
       `${CREATED} tower died name=b agent=agent-1 kind=worker status=failed reason=Timed out mission=M2 session=s1 pid=1`,
@@ -245,6 +247,18 @@ describe('recovery matrix', () => {
       `${CREATED} tower revived name=c agent=agent-2 kind=worker session=s0 pid=1`,
     ];
     expect([...userStoppedAgents(log)]).toEqual(['s0/agent-1']);
+  });
+
+  it('across sessions: remembers a reviewer the user stopped until a newer one reviewed', () => {
+    const review = run({ agentId: 'agent-2', role: 'reviewer', spawnedAt: CREATED });
+    const newer = run({ agentId: 'agent-3', role: 'reviewer', spawnedAt: '2026-12-30T01:00:00.000Z' });
+    const completed = { missions: [mission('M1', 'completed')], stopped: ['s0/agent-2'] };
+    expect(plan({ ...completed, runs: [review] })).toEqual({
+      scenario: 'cross-session',
+      steps: [expect.objectContaining({ action: 'ask-human', missionId: 'M1', role: 'reviewer', userStopped: 'this-tower' })],
+    });
+    expect(plan({ ...completed, runs: [review, newer] }).steps).toEqual([]);
+    expect(plan({ ...completed, runs: [review], missions: [mission('M1', 'merged')] }).steps).toEqual([]);
   });
 
   it('across sessions: keeps an old run apart from a new agent that got the same id', () => {
@@ -284,6 +298,7 @@ describe('recovery matrix', () => {
     const stoppedRun = run({ outcome: 'user-stopped' });
     expect(plan({ ...fresh, runs: [stoppedRun, next('counter')] }).steps.map((step) => step.action)).toEqual(['reconcile', 'ask-human']);
     expect(plan({ ...fresh, runs: [stoppedRun, next('strategy')] }).steps).toEqual([]);
+    expect(plan({ ...fresh, runs: [{ ...stoppedRun, userDecidedAt: CREATED }, next('counter')] }).steps).toEqual([]);
   });
 
   it('reads merged branches from the activity log', () => {

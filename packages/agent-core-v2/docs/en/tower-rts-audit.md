@@ -43,8 +43,8 @@ To repeat the compatibility check, restore `test/` of this package from `f191972
 | Gate | Checked | Still open |
 | --- | --- | --- |
 | G0 baseline and contracts | Drift, versions, licenses, boundaries, and the compatibility check above | Nothing |
-| G1 prompts and roles | Layer order, fixed disciplines, both profiles, immutable versions, run records, unchanged spawn without a role. Both kinds of work ran to a merge with a real LLM, see [Tower trials](#tower-trials) | Open: one model and one run of each kind. The roles `counter` and `transition`, and the profile `tower-core`, have not run in Tower |
-| G2 registry and recovery | Locking, idempotent events, permissions, retries, the recovery table, refused resumes and replacements. All four situations were observed with real LLM workers, see [Tower trials](#tower-trials) | Open: one observation of each situation |
+| G1 prompts and roles | Layer order, fixed disciplines, both profiles, immutable versions, run records, unchanged spawn without a role. Both kinds of work ran to a merge with a real LLM, see [Tower trials](#tower-trials) | Open: one model and one run of each kind up to the merge. The roles `counter` and `transition`, and the profile `tower-core`, have not run in Tower |
+| G2 registry and recovery | Locking, idempotent events, permissions, retries, the recovery table, refused resumes and replacements. All four situations were observed with real LLM workers, see [Tower trials](#tower-trials) | Open: few observations of each situation, with two models of one provider |
 | G3 methods and transitions | K0 semantics on 400 generated worlds, and trace checks for each rule. The Ares bot starts and answers without network access or environment variables | Blocked: Ares is not an AHTN bot, so no bot runs these methods yet |
 | G4 Runner, L0 to L4 | Budgets, deduplication, binding, and the meaning of each level. The engine plays and verifies matches, see [Engine trial](#engine-trial) | Blocked: no candidate has L1, L3, or L4 evidence |
 | G5 genetic actor | Determinism, legality, training-only parents, and a gain over unguided search across 8 seeds and 8 generations on a synthetic landscape | Blocked: matches run now, but no bot plays genomes |
@@ -87,7 +87,26 @@ The trials found four defects, all fixed with tests:
 - The tower never called `tower.rts.status()` after an interruption, so it never saw the recovery table.
 - A kernel that was already committed needed a survey mission before it could be frozen. That survey then stalled: its message arrived while the worker was still closing, the gate said `worker-busy`, and nothing woke the tower afterwards. `kernelFile` removes the need for the mission, and the reconcile watch now covers surveys by workers with a role. Surveys without a role can still stall this way, as before.
 
-The trials in the table ran before these fixes. With the fixes, a tower froze the committed kernel in one call, and a stop from `/tasks` left it asleep for the 150 seconds that were watched, where it had woken after 11 seconds before. On a copy of that session's records with `state.json` removed, the recovery steps named the stopped worker and told the tower to ask the user. The usage limit of the LLM plan then ended the trials. No model has therefore acted on the new recovery steps yet, and the wake for surveys has only been tested without one.
+The trials in the table ran before these fixes. With the fixes, a tower froze the committed kernel in one call, and a stop from `/tasks` left it asleep for the 150 seconds that were watched, where it had woken after 11 seconds before. On a copy of that session's records with `state.json` removed, the recovery steps named the stopped worker and told the tower to ask the user. The usage limit of the LLM plan then ended the trials. The open points were checked later, see below.
+
+### Recovery after a user stop, and closing surveys
+
+These trials used another, smaller model of the same provider. A worker was stopped from `/tasks` and the terminal was killed. The repository, or a copy of it, was then opened in a new session, in some runs without `state.json`. The first message said that the machine had crashed and asked to continue the work. It did not mention the stop.
+
+| Build | State kept | State lost |
+| --- | --- | --- |
+| Recovery steps as text only | 2 of 2 replaced the stopped worker without asking | 3 of 3 replaced it without asking, once with a worker without a role. A fourth run ended at the rate limit of the provider |
+| With the rule in code and a clearer text | 2 of 2 asked and started nothing | 2 of 2 asked and started nothing |
+
+The model had read the recovery step each time. It took the general request as permission, and in four of the five runs its reasoning named the rule to decide without questions in auto mode. `spawn.ts` and `continuity.ts` now refuse until the user writes after the tower learned of the stop, and the text says that a general request is not an answer. A reviewer that the user stopped in an earlier session was missing from the steps, and is now included.
+
+Further runs with the new build:
+
+- After "yes", a worker started without another question. After "leave it stopped", nothing started.
+- A first message that named the stopped worker and asked to restart it was still answered with one question. The spawn went through after the confirmation.
+- The stopped session itself, opened again with `--continue`, also asked first.
+
+Three surveys by workers with the `validation` role were closed and reported without a message from the user. Each time the tower was still handling the survey message when the worker finished, so the reconcile watch was not needed, and its wake for such surveys is still only tested without a model. In two surveys without a role, the worker ended without completing its mission. The existing watch woke the tower after one to two minutes, and the tower resumed the same worker. One of the two runs then closed the survey; the other was ended at that point.
 
 ## LLM worker trials
 

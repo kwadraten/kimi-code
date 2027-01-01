@@ -225,6 +225,7 @@ export interface RtsServiceContext {
   readonly runningAgentIds: ReadonlySet<string>;
   readonly notify: (to: string, subject: string, body: string) => Promise<void>;
   readonly usageOf?: (run: { readonly sessionId: string; readonly agentId: string }) => readonly RtsRunUsage[];
+  readonly onUserStopsShown?: () => void;
   readonly now?: () => Date;
 }
 
@@ -375,12 +376,14 @@ class RtsService {
       currentSnapshot: registry.currentSnapshot ?? null,
     };
     if (!this.isMain) return common;
+    const recovery = (await readRecovery(this.context.store, this.context.runningAgentIds)) ?? { scenario: 'same-session', steps: [] };
+    if (recovery.steps.some((step) => step.userStopped !== undefined)) this.context.onUserStopsShown?.();
     return {
       ...common,
       graphs: deriveGraphs(registry),
       budget: { ...registry.budget, ledger: registry.budget.ledger.length, remaining: remainingBudget(registry) },
       runner: registry.runner,
-      recovery: (await readRecovery(this.context.store, this.context.runningAgentIds)) ?? { scenario: 'same-session', steps: [] },
+      recovery,
     };
   }
 

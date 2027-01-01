@@ -335,7 +335,7 @@ export class TowerExecTool implements ITowerExecTool {
   private async read(method: ReadMethod, input: unknown): Promise<unknown> {
     if (method === 'status') {
       const options = parseTowerInput(method, TowerStateReadInputSchema, input);
-      return readTowerStatus({
+      const status = await readTowerStatus({
         active: this.isWorker ? true : this.tower.isActive,
         cwd: this.sessionContext.cwd,
         agentId: this.scopeContext.agentId,
@@ -344,6 +344,10 @@ export class TowerExecTool implements ITowerExecTool {
         includeClosed: options.include_closed,
         ...(this.isWorker ? {} : { autoWakes: this.tower.autoWakeState() }),
       });
+      if (status.initialized && status.rtsRecovery?.some((step) => step.userStopped !== undefined) === true) {
+        this.tower.noteUserStopsShown?.();
+      }
+      return status;
     }
     if (method === 'missions') {
       const options = parseTowerInput(method, TowerStateReadInputSchema, input);
@@ -384,6 +388,7 @@ export class TowerExecTool implements ITowerExecTool {
         caller,
         runningAgentIds: runningTowerAgentIds(this.toolExecutor),
         usageOf: (run) => liveRunUsage(this.agentLifecycle, this.sessionContext, run),
+        onUserStopsShown: () => this.tower.noteUserStopsShown?.(),
         notify: async (to, subject, body) => {
           const sent = await store.sendDetailed(caller, { to, subject, body });
           deliverTowerMessage(

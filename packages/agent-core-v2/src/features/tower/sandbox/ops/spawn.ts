@@ -57,7 +57,13 @@ import {
   resolvePromptConfig,
   type RtsPromptConfig,
 } from '#/features/tower/rts/prompts/index';
-import { assignmentProblem, concurrentAssignmentProblem } from '#/features/tower/rts/continuity';
+import {
+  assignmentProblem,
+  concurrentAssignmentProblem,
+  earlierStop,
+  earlierStopProblem,
+} from '#/features/tower/rts/continuity';
+import { readRecovery, settleLostStops } from '#/features/tower/rts/recovery';
 import { missionRunRole, recordRun, RtsRegistry } from '#/features/tower/rts/registry';
 import type { RtsRunRecord } from '#/features/tower/rts/registryState';
 import { narrowRoleToolPolicy, resolveSpawnRole, RTS_ROLE_DEFINITIONS } from '#/features/tower/rts/roles';
@@ -287,11 +293,27 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
         worktree: mission?.worktree,
         role: rts?.role,
       };
-      const stopped = assignmentProblem(target, {
-        state,
+      const turns = {
         lastUserPromptAt: this.tower.lastUserPromptAt,
-      });
-      if (stopped !== undefined) return timedToolReturn(ctx, failedToolReturn(stopped));
+        startedAt: this.tower.startedAt,
+        userStopsShownAt: this.tower.userStopsShownAt,
+      };
+      const earlier = earlierStop(
+        target,
+        (await readRecovery(store, runningTowerAgentIds(this.tasks)))?.steps ?? [],
+      );
+      const stopped =
+        assignmentProblem(target, { state, ...turns }) ??
+        (earlier === undefined ? undefined : earlierStopProblem(earlier, turns));
+      if (stopped !== undefined) {
+        this.tower.noteUserStopsShown?.();
+        return timedToolReturn(ctx, failedToolReturn(stopped));
+      }
+      if (earlier?.userStopped === 'lost-tower') {
+        await registry.update((draft) => {
+          settleLostStops(draft, state.createdAt, new Date().toISOString());
+        });
+      }
       const own = this.profile.data();
       if (args.model !== undefined && own.modelAlias === undefined) {
         return timedToolReturn(ctx, failedToolReturn('Caller agent has no model bound'));

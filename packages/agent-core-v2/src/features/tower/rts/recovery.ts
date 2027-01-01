@@ -22,6 +22,7 @@ export interface RecoveryStep {
   readonly agentId?: string;
   readonly missionId?: string;
   readonly role?: string;
+  readonly userStopped?: 'this-tower' | 'lost-tower';
   readonly reason: string;
 }
 
@@ -36,6 +37,9 @@ export interface RecoveryInput {
   readonly runningAgentIds: ReadonlySet<string>;
   readonly userStoppedAgents: ReadonlySet<string>;
 }
+
+export const ASK_ABOUT_STOP =
+  'ask in your reply whether to restart it, then end your turn, in auto mode too; a general request to continue does not answer this, and until the user answers, leave its branch and worktree alone';
 
 export function agentKey(sessionId: string | undefined, agentId: string): string {
   return `${sessionId ?? ''}/${agentId}`;
@@ -54,7 +58,12 @@ function rosterStep(entry: TowerRosterEntry, input: RecoveryInput): RecoveryStep
     return { ...base, action: 'leave-running', reason: 'the agent is running; send it a message instead of starting another one' };
   }
   if (entry.diedAt !== undefined && isUserStopReason(entry.deathReason)) {
-    return { ...base, action: 'ask-human', reason: 'the user stopped this agent, so it is never resumed, reassigned, or replaced without the user asking' };
+    return {
+      ...base,
+      action: 'ask-human',
+      userStopped: 'this-tower',
+      reason: 'the user stopped this agent, so it is never resumed, reassigned, or replaced without the user asking',
+    };
   }
   if (isClosed(mission)) return { ...base, action: 'none', reason: `mission ${missionId ?? ''} is closed` };
   if (entry.kind === 'reviewer') {
@@ -100,7 +109,7 @@ function lostRuns(runs: readonly RtsRunRecord[], input: RecoveryInput): RtsRunRe
   const { state, registry } = input;
   const current = registry.runs.filter((run) => run.tower === state.createdAt);
   const open = runs.filter((run) => {
-    if (run.tower === state.createdAt || run.outcome === 'merged') return false;
+    if (run.tower === state.createdAt || run.outcome === 'merged' || run.userDecidedAt !== undefined) return false;
     const stopped = stoppedByUser(run, input);
     if (run.role === 'reviewer' && !stopped) return false;
     return !current.some((other) => !stopped || other.role === run.role);
@@ -119,12 +128,13 @@ export function planRecovery(input: RecoveryInput): RecoveryPlan {
     const mission = state.missions.find((candidate) => candidate.id === run.missionId);
     if (mission === undefined || steppedMissions.has(mission.id) || isClosed(mission) || mission.status === 'completed') return [];
     const base = { agent: run.name, missionId: mission.id, role: run.role };
-    if (input.userStoppedAgents.has(agentKey(run.sessionId, run.agentId))) {
+    if (stoppedByUser(run, input)) {
       return [
         {
           ...base,
           action: 'ask-human',
-          reason: 'the user stopped this worker in an earlier session, so its mission is not reassigned without the user asking',
+          userStopped: 'this-tower',
+          reason: `the user stopped this worker in an earlier session, so its mission is not reassigned without the user asking: ${ASK_ABOUT_STOP}`,
         },
       ];
     }
@@ -133,6 +143,29 @@ export function planRecovery(input: RecoveryInput): RecoveryPlan {
         ...base,
         action: 'respawn-worker',
         reason: `an earlier session ran this mission and its roster entry is retired; its agent context cannot be resumed, so check branch ${mission.branch} and the RTS registry, then spawn a new worker`,
+      },
+    ];
+  });
+  const stoppedReviews = runs.flatMap((run): RecoveryStep[] => {
+    if (run.tower !== state.createdAt || run.role !== 'reviewer' || !stoppedByUser(run, input)) return [];
+    const mission = state.missions.find((candidate) => candidate.id === run.missionId);
+    if (mission === undefined || isClosed(mission)) return [];
+    const replaced = registry.runs.some(
+      (other) =>
+        other.role === 'reviewer' &&
+        other.tower === run.tower &&
+        other.missionId === run.missionId &&
+        other.spawnedAt > run.spawnedAt,
+    );
+    if (replaced) return [];
+    return [
+      {
+        action: 'ask-human',
+        agent: run.name,
+        missionId: mission.id,
+        role: run.role,
+        userStopped: 'this-tower',
+        reason: `the user stopped this reviewer in an earlier session, so no new reviewer replaces it without the user asking: ${ASK_ABOUT_STOP}`,
       },
     ];
   });
@@ -149,24 +182,27 @@ export function planRecovery(input: RecoveryInput): RecoveryPlan {
         },
         ...lost.map((run) => lostRunStep(run, input)),
         ...respawn,
+        ...stoppedReviews,
       ],
     };
   }
   return {
-    scenario: retired.length > 0 ? 'cross-session' : 'same-session',
-    steps: [...steps, ...respawn],
+    scenario: retired.length > 0 || stoppedReviews.length > 0 ? 'cross-session' : 'same-session',
+    steps: [...steps, ...respawn, ...stoppedReviews],
   };
 }
 
 function lostRunStep(run: RtsRunRecord, input: RecoveryInput): RecoveryStep {
   const branch = run.branch === undefined ? '' : ` Its branch was ${run.branch}.`;
+  const stopped = stoppedByUser(run, input);
   return {
     action: 'ask-human',
     agent: run.name,
     missionId: run.missionId,
     role: run.role,
-    reason: stoppedByUser(run, input)
-      ? `the user stopped this ${run.role} agent before the tower state was lost, so its work is not reassigned without the user asking.${branch}`
+    ...(stopped ? { userStopped: 'lost-tower' } : {}),
+    reason: stopped
+      ? `the user stopped this ${run.role} agent before the tower state was lost, so its work is not reassigned without the user asking: ${ASK_ABOUT_STOP}.${branch}`
       : `this ${run.role} run belongs to the lost tower state; nothing shows whether its mission was completed, reviewed, or stopped by the user.${branch}`,
   };
 }
@@ -186,6 +222,12 @@ export async function keepRunOutcomes(store: TowerStore): Promise<void> {
       }
     })
     .catch(() => undefined);
+}
+
+export function settleLostStops(registry: RtsRegistryState, tower: string, decidedAt: string): void {
+  for (const run of registry.runs) {
+    if (run.tower !== tower && run.outcome === 'user-stopped') run.userDecidedAt ??= decidedAt;
+  }
 }
 
 export async function readRecovery(
