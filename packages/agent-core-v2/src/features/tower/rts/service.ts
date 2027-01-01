@@ -23,6 +23,7 @@ import {
   EvaluationRequestSchema,
   EvidenceBodySchema,
   FidelitySchema,
+  normalizeEvaluationKey,
   PairingSchema,
   plannedMatches,
   RTS_SCHEMA_VERSION,
@@ -74,6 +75,7 @@ import {
   remainingBudget,
   settleJob,
   submitEvaluation,
+  type ClaimedJob,
 } from './runner';
 import RTS_API_GUIDE from './rts-api.md?raw';
 import { asyncHalvingDecisions, sequentialDecision, summarizePairs } from './statistics';
@@ -188,8 +190,8 @@ export const RTS_METHOD_INPUTS = {
       body: EvidenceBodySchema.partial().optional(),
     })
     .strict()
-    .refine((value) => value.resultsFile === undefined || (value.ares === undefined && value.body === undefined), {
-      error: 'pass either resultsFile, or body with optional ares files',
+    .refine((value) => value.resultsFile === undefined || value.body === undefined, {
+      error: 'pass either resultsFile or body, with optional ares files',
     }),
   'rts.fail': z
     .object({
@@ -705,11 +707,17 @@ class RtsService {
 
   private async claim(input: Input<'rts.claim'>): Promise<unknown> {
     await this.context.store.load();
-    return this.registry.update((registry) => ({
-      ...claimJobs(registry, { owner: this.context.caller, ...input, now: this.now }),
-      remaining: remainingBudget(registry),
-      resultsDir: RTS_RESULTS_DIR,
-    }));
+    const { claimed, files, ...rest } = await this.registry.update((registry) => {
+      const claim = claimJobs(registry, { owner: this.context.caller, ...input, now: this.now });
+      return {
+        ...claim,
+        files: claim.claimed.map((job) => runnerJob(registry, job)),
+        remaining: remainingBudget(registry),
+        resultsDir: RTS_RESULTS_DIR,
+      };
+    });
+    const jobFiles = await Promise.all(files.map((file) => this.registry.saveJobFile(file.jobId, file)));
+    return { claimed: claimed.map((job, index) => ({ ...job, jobFile: jobFiles[index] })), ...rest };
   }
 
   private heartbeat(input: Input<'rts.heartbeat'>): Promise<unknown> {
@@ -992,11 +1000,12 @@ class RtsService {
   }
 
   private async evidenceBody(input: Input<'rts.settle'>): Promise<EvidenceBody> {
+    let given: object = input.body ?? {};
     if (input.resultsFile !== undefined) {
       const { path, sha256, text } = await this.readResults(input.resultsFile);
-      return parseBody({ ...(parseJson(path, text) as object), source: { path, sha256 } });
+      given = { ...(parseJson(path, text) as object), source: { path, sha256 } };
     }
-    if (input.ares === undefined) return parseBody(input.body ?? {});
+    if (input.ares === undefined) return parseBody(given);
     const baseline = await this.readResults(input.ares.baselineFile);
     const candidate = await this.readResults(input.ares.candidateFile);
     try {
@@ -1006,7 +1015,7 @@ class RtsService {
       return parseBody({
         matchesPlayed: left.length + right.length,
         wallClockMs: Math.round(seconds * 1000),
-        ...input.body,
+        ...given,
         pairs: pairAresRows(left, right),
         source: {
           path: baseline.path,
@@ -1075,6 +1084,23 @@ class RtsService {
     if (!(await stat(file)).isFile()) throw new TowerProtocolError(`result file "${name}" is not a regular file`);
     return file;
   }
+}
+
+function runnerJob(registry: RtsRegistryState, job: ClaimedJob) {
+  const { key, budget } = job.request;
+  const genome = registry.genomes[key.genomeHash]?.genome;
+  const selected = new Set(Object.values(genome?.methods ?? {}).flat());
+  const methods = registry.libraries[key.libraryHash]?.methods ?? [];
+  const transitions = registry.transitionSets[key.transitionSetHash]?.transitions ?? [];
+  return {
+    schemaVersion: RTS_SCHEMA_VERSION,
+    jobId: job.jobId,
+    reservation: { matches: plannedMatches(key), wallClockMs: budget.wallClockMs },
+    key: normalizeEvaluationKey(key),
+    genome: genome ?? null,
+    methods: methods.filter((method) => selected.has(method.methodId)),
+    transitions: transitions.filter((transition) => genome?.transitions.includes(transition.transitionId)),
+  };
 }
 
 async function fileHash(file: string): Promise<string> {

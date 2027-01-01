@@ -547,8 +547,11 @@ describe('first slice: from a registered method to a release snapshot', () => {
     expect(genome.transitions).toEqual(['rush-to-siege']);
 
     const settleNext = async (body: (key: EvaluationKey) => Partial<EvidenceBody>) => {
-      const { claimed } = await rts<ClaimResult>('rts.claim');
+      const { claimed } = await rts<{ claimed: (ClaimResult['claimed'][number] & { jobFile: string })[] }>('rts.claim');
       const [job] = claimed;
+      const handed = JSON.parse(await readFile(store.abs(job!.jobFile), 'utf8')) as Record<string, unknown>;
+      expect(handed).toMatchObject({ jobId: job!.jobId, key: job!.request.key, genome: { genomeHash }, reservation: { matches: plannedMatches(job!.request.key) } });
+      expect((handed['methods'] as { methodId: string; code: object }[]).map((item) => item.methodId)).toEqual(expect.arrayContaining(['rush', 'siege']));
       await writeResult(`${job!.jobId}.json`, job!.request.key, body(job!.request.key));
       return rts<{ nextLevel: string }>('rts.settle', { jobId: job!.jobId, leaseId: job!.leaseId, resultsFile: `${job!.jobId}.json` });
     };
@@ -636,6 +639,20 @@ describe('first slice: from a registered method to a release snapshot', () => {
     const moved = await rts<{ blocks: { reason: string }[] }>('rts.gate', gateFor(await git('rev-parse', 'HEAD')));
     expect(moved.blocks.map((item) => item.reason)).toContain('evidence-stale');
   }, 60_000);
+
+  it('takes the pairs from Ares files and everything else from the result file', async () => {
+    await mkdir(store.abs(RTS_RESULTS_DIR), { recursive: true });
+    const put = (name: string, value: unknown) => writeFile(store.abs(join(RTS_RESULTS_DIR, name)), JSON.stringify(value));
+    const row = { map: 'm1', side: 6, enemy_side: 0, opponent: 'o1', seed: 1, swap: false, seconds: 2 };
+    await put('base.json', { rows: [{ ...row, outcome: 'loss' }], shroud: true });
+    await put('cand.json', { rows: [{ ...row, outcome: 'win' }], shroud: true });
+    await put('body.json', { scope: 'two rows', replays: [{ path: 'cand.json', sha256: '0'.repeat(64) }] });
+    const settle = { jobId: 'a'.repeat(64), leaseId: 'lease', ares: { baselineFile: 'base.json', candidateFile: 'cand.json' } };
+    await expect(rts('rts.settle', { ...settle, resultsFile: 'body.json' })).rejects.toThrow(/"cand\.json" does not match its sha256/);
+    await put('body.json', { scope: 'two rows' });
+    await expect(rts('rts.settle', { ...settle, resultsFile: 'body.json' })).rejects.toThrow(/unknown evaluation job/);
+    await expect(rts('rts.settle', { ...settle, resultsFile: 'body.json', body: {} })).rejects.toThrow(/either resultsFile or body/);
+  });
 
   it('refuses a listed replay that does not match its hash', async () => {
     await mkdir(store.abs(RTS_RESULTS_DIR), { recursive: true });

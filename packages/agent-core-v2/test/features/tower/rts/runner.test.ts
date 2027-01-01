@@ -272,6 +272,16 @@ describe('Ares adapter', () => {
     ]);
   });
 
+  it('reads the summary file of a league run, whose rows carry numeric sides and no shroud', () => {
+    const summary = (outcome: string) => {
+      const { shroud, ...played } = row({ map: 'PCOFDUNE.MAP', side: 6, enemy_side: 0, outcome, seconds: 32.47 });
+      return JSON.stringify({ summary: { valid: 1 }, rows: [played], seat: 'both', shroud }, null, 2);
+    };
+    expect(pairAresRows(parseAresRows(summary('loss')), parseAresRows(summary('win')))).toEqual([
+      { map: 'PCOFDUNE.MAP', opponent: 'native-brutal', seed: 3, seat: 'normal', condition: '6-0-shroud', baseline: 'loss', candidate: 'win' },
+    ]);
+  });
+
   it('refuses unpaired, repeated, and malformed rows', () => {
     const base = parseAresRows(lines(row()));
     expect(() => pairAresRows(base, parseAresRows(lines(row({ seed: 9 }))))).toThrow(/not paired/);

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { replaceFile } from '@moonshot-ai/core/utils/fs';
 
-import { RTS_DIR, RTS_PROMPTS_DIR, RTS_REGISTRY_FILE } from '../protocol/paths';
+import { RTS_DIR, RTS_JOBS_DIR, RTS_PROMPTS_DIR, RTS_REGISTRY_FILE } from '../protocol/paths';
 import { TowerProtocolError, type TowerStore } from '../protocol/store';
 import type { TowerState } from '../protocol/types';
 import { textHash } from './hash';
@@ -67,6 +67,13 @@ export class RtsRegistry {
     await mkdir(this.store.abs(RTS_PROMPTS_DIR), { recursive: true });
     await this.write(rel, text);
     return hash;
+  }
+
+  async saveJobFile(jobId: string, job: unknown): Promise<string> {
+    const rel = `${RTS_JOBS_DIR}/${jobId}.json`;
+    await mkdir(this.store.abs(RTS_JOBS_DIR), { recursive: true });
+    await this.write(rel, `${JSON.stringify(job, null, 2)}\n`);
+    return rel;
   }
 
   private async write(rel: string, content: string): Promise<void> {

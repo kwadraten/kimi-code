@@ -2,11 +2,13 @@ import { z } from 'zod';
 
 import type { PairedOutcome } from './contracts';
 
+const SideSchema = z.union([z.string(), z.number().int()]).transform(String);
+
 const AresRowSchema = z
   .object({
     map: z.string(),
-    side: z.string(),
-    enemy_side: z.string(),
+    side: SideSchema,
+    enemy_side: SideSchema,
     opponent: z.string(),
     seed: z.number().int(),
     swap: z.boolean(),
@@ -18,15 +20,29 @@ const AresRowSchema = z
   .loose();
 export type AresRow = z.infer<typeof AresRowSchema>;
 
+const AresSummarySchema = z.object({ shroud: z.boolean(), rows: z.array(z.record(z.string(), z.unknown())) }).loose();
+
+function wholeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function readRows(text: string): unknown[] {
+  const value = wholeJson(text);
+  if (Array.isArray(value)) return value;
+  const summary = AresSummarySchema.safeParse(value);
+  if (summary.success) return summary.data.rows.map((row) => ({ shroud: summary.data.shroud, ...row }));
+  return text
+    .split('\n')
+    .filter((line) => line.trim().length > 0)
+    .map((line) => JSON.parse(line) as unknown);
+}
+
 export function parseAresRows(text: string): AresRow[] {
-  const trimmed = text.trim();
-  const values: unknown[] = trimmed.startsWith('[')
-    ? (JSON.parse(trimmed) as unknown[])
-    : trimmed
-        .split('\n')
-        .filter((line) => line.trim().length > 0)
-        .map((line) => JSON.parse(line) as unknown);
-  return values.map((value, index) => {
+  return readRows(text).map((value, index) => {
     const parsed = AresRowSchema.safeParse(value);
     if (!parsed.success) {
       const [issue] = parsed.error.issues;
