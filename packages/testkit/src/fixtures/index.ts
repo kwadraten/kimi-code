@@ -1,6 +1,5 @@
 export { startHttpFixture, type HttpEndpoint } from '#/model/http-transport';
 export { TestkitError, WaitTimeoutError } from '#/errors';
-export { startBrowserSite, type BrowserSite } from '#/fixtures/browser-site';
 export {
   kimiConfigToml,
   type KimiConfigFileFormat,

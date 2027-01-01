@@ -33,12 +33,12 @@ import {
 } from '@moonshot-ai/testkit/model';
 import { test as base, expect } from 'vitest';
 
-import { scenarioFixtures, type ScenarioFixtures } from './support/scenario';
+import { engineFixtures, type EngineFixtures } from './support/engine';
 
 const SECOND_MODEL = 'testkit-second';
 
-const test = base.extend<ScenarioFixtures>(
-  scenarioFixtures({
+const test = base.extend<EngineFixtures>(
+  engineFixtures({
     config: {
       models: { [SECOND_MODEL]: { provider: FAKE_PROVIDER_DEFAULTS.alias, model: 'testkit-model-2', maxContextSize: FAKE_PROVIDER_DEFAULTS.maxContextSize } },
       extra: {
@@ -94,11 +94,9 @@ const EVERY_ARGUMENT: readonly ReplyStep[] = [
   skill({ skill: 's', path: 'p', args: 'a' } satisfies Required<SkillArgs>),
 ];
 
-test('every tool builder matches the schema the engine offers to the model', async ({ kap, model }) => {
+test('every tool builder matches the schema the engine offers to the model', async ({ engine, model }) => {
   model.script(say('ok'));
-  const session = await kap.createSession();
-  await kap.prompt(session.id, 'hello');
-  await kap.waitIdle(session.id);
+  await engine.run(await engine.create(), 'hello');
 
   const offered = model.request(0).view.tools;
   expect(EVERY_ARGUMENT.flatMap((step) => callProblems(step, offered))).toEqual([]);

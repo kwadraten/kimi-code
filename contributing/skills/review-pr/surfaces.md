@@ -10,10 +10,7 @@
 |---|---|---|
 | TUI 交互用户 | `kimi` 默认入口，唯一的对话界面 | `apps/kimi-code/src/tui/` |
 | print 模式用户 | `kimi -p`，含解析 `--output-format stream-json` 输出的脚本。脚本解析者算二等人群，但输出格式变化必须写进 changeset（#3146） | `apps/kimi-code/src/cli/options.ts` |
-| desktop 与 web 用户 | 桌面端与 Web 端共用 `apps/desktop/src/renderer`。改动 kap-server 的 `/api/v1` REST 或 `/api/v1/ws` 时，核对本仓 `apps/desktop/src/renderer/core/api/daemon` 的调用及受影响的界面 | `packages/kap-server/src/routes/`、`packages/kap-server/src/transport/ws/`、`packages/kap-server/docs/kap.md` |
-| 通过 KAP 操控的外部 AI Agent 与轻量机器人/自定义界面 | 通过纯 HTTP（`kimi web --json` 或 `server.token` + `:wait` / `/interactions` / `/turns` / `/prompts` / `/steer`）或 `/api/v1/ws` 驱动会话；仅核心会话与对话流接口保持向后兼容并通过 `meta.capabilities` 探测增量能力，宿主管理接口不在此列 | `packages/kap-server/AGENTS.md`、`packages/kap-server/docs/kap.md`、`skills/use-kimi-code/SKILL.md`、`docs/{en,zh}/customization/other-agents.md` |
 | SDK 调用方 | `@moonshot-ai/kimi-code-sdk` 的导出面；其中 `KimiForCodingProvider` 使用 node-sdk 本地 provider 契约，错误类来自 agent-core-v2 | `packages/node-sdk/src/index.ts`、`packages/node-sdk/package.json` 的 `exports`、`packages/node-sdk/src/model-provider.ts` |
-| 远程控制用户 | `kimi web --remote-control`，凭据槽位与 relay 按登录区域选择（#3969） | `packages/remote-control/` |
 | `kimi export` 的消费者 | 导出格式 | |
 
 ### provider 方言
@@ -56,7 +53,7 @@
 | 自定义 agent 用户 | `--agent` 的 `disallowedTools` 等策略（#3417） | |
 | 配了 hooks 的用户 | 事件名与载荷是外部脚本的契约；审批面板没显示就被批准（#3888）、`PreToolUse` 没触发（#3431）都发生过，改动时核对这两处 | `packages/agent-core-v2/src/features/externalHooks/internal/types.ts`、`docs/en/customization/hooks.md` |
 | skills、plugins、MCP 用户 | 含 stdio MCP、用户级 skill 根目录、`[watch]` 热加载。关掉 `[watch]` 后，`config.toml`、AGENTS.md 和 skills 的改动要运行 `/reload` 才生效 | `docs/en/customization/` |
-| 环境变量用户 | 同一个变量在 TUI、print 模式、kap-server 三个入口要行为一致（#3498：三个入口两种行为） | `docs/en/configuration/env-vars.md` |
+| 环境变量用户 | 同一个变量在 TUI、print 模式、SDK 三个入口要行为一致（#3498：不同入口两种行为） | `docs/en/configuration/env-vars.md` |
 | 关闭遥测的用户 | `KIMI_DISABLE_TELEMETRY` 在所有入口生效 | |
 | 主题、键位、TUI 模式自定义用户 | `tui.toml` | `docs/en/customization/themes.md`、`docs/en/reference/keyboard.md` |
 
@@ -89,7 +86,6 @@ prompt 文本改动影响全体用户，且没有测试能证明“无影响”�
 | `packages/agent-core-v2/src/**/flag.ts`、`packages/agent-core-v2/src/app/flag/flagRegistry.ts` | experimental flag | `stages` 改成 `ga` 等于面向全体发布，按行为变更处理 |
 | `packages/agent-core-v2/src/human/utils/watch.ts`（热加载开关）以及任何模块级默认常量、`?? true` / `?? false` 兜底被配置键覆盖的地方 | 默认值来源 | 默认翻转必列；退路的 config 路径要有 guard 测试，不能只靠 env；退路是否依赖 ConfigService 先于消费方构造 |
 | `packages/agent-core-v2/docs/wire-manifest.d.ts`、`packages/agent-core-v2/docs/state-manifest.d.ts` | 磁盘会话格式 | 旧会话能否读、回滚到上一版能否读、有无迁移 |
-| `packages/kap-server/schema/contract.txt`、`packages/kap-server/src/{routes,protocol,transport/ws}/` | desktop、web、VS Code 与通过 KAP 接入的外部 Agent / 机器人 | 核对本仓桌面端与 Web 端调用方。如果改动属于核心会话与对话流接口（`/sessions`、`:wait`、`:cancel`、`/turns`、`/prompts`、`/steer`、`/interactions` 及核心 WS 对话帧），核对已有参数默认语义是否稳定、`meta.capabilities` 与 `packages/kap-server/docs/kap.md` 是否同步（宿主设置/供应商/OAuth/MCP 等第一方管理接口可随产品自由演进，不作外部兼容阻塞） |
 | `packages/node-sdk/src/index.ts`、`packages/node-sdk/package.json` | SDK 导出面 | 删除或改签名即破坏性变更 |
 | `packages/klient/src/` | SDK 下面的客户端门面契约 | 只改 klient 的 PR 碰不到 node-sdk 导出面，按 SDK 调用方核行为变化 |
 | `.github/workflows/release.yml`、`_native-build.yml`、`manual-native-bundle.yml`，`apps/kimi-code/scripts/native/` | 发布产物 | 按安装方式与平台核：npm 包内容、各平台 native 二进制是否仍齐全 |
@@ -98,7 +94,7 @@ prompt 文本改动影响全体用户，且没有测试能证明“无影响”�
 | `packages/core/src/llm/builtin/protocol/` | provider 方言分支 | 枚举每种上游载荷形态改动前后各走哪条分支，尤其是多个字段并存的网关 |
 | `packages/agent-core-v2/src/app/git/`、`apps/kimi-code/src/utils/git/` | 后台 git 的调用方式、config 覆盖、超时 | 对照“git 仓库形态”人群逐行核：前置探针失败是否让整个后台 git 静默不可用；覆盖的 config 键是否有 `required`、`gpgSign`、`hooksPath` 这类会把“禁用”变成“失败”的键；Windows 用例是否全部 skip |
 | `packages/migration-legacy/`、任何读写 `~/.kimi-code/` 布局的代码 | 数据年代 | 老数据是否仍可读、可迁移 |
-| 任何环境变量读取点的新增、删除或语义变化，不限写法（`process.env.X`、`process.env['X']`、动态键、helper）也不限 `KIMI_` 前缀 | 环境变量 | 对照 `docs/en/configuration/env-vars.md` 的全部条目；TUI、print 模式、kap-server 三个入口是否一致 |
+| 任何环境变量读取点的新增、删除或语义变化，不限写法（`process.env.X`、`process.env['X']`、动态键、helper）也不限 `KIMI_` 前缀 | 环境变量 | 对照 `docs/en/configuration/env-vars.md` 的全部条目；TUI、print 模式、SDK 三个入口是否一致 |
 | `packages/agent-core-v2/src/app/scopes.ts`、`packages/agent-core-v2/src/app/composition/`、config ready 相关 | 启动顺序与生命周期 | 谁依赖原来的顺序；#3471 在合入 34 分钟后被 #3486 整体 revert |
 | `docs/en/**`、`docs/zh/**` 的 reference、configuration、customization 页 | 公开承诺 | 改了行为没改文档，或改了文档没改行为，都要指出 |
 | 测试里把旧断言改成新行为 | 行为变化的直接证据 | 逐条对应到行为变化清单 |

@@ -16,7 +16,6 @@ export const NON_VITEST_SUITES = new Map([
   ['packages/pi-tui/', 'pi-tui runs its tests with node:test, where vi.stubEnv does not exist'],
   ['scripts/', 'the repository scripts, these checks included, are tested with node:test'],
   ['tests/e2e/', 'the E2E scenarios run in Playwright and pass the environment to the product processes they start'],
-  ['packages/kap-server/test/globalSetup.ts', 'Vitest globalSetup runs once in the main process and starts the shared server there; vi does not exist in that process'],
 ]);
 
 export const WRITES = [

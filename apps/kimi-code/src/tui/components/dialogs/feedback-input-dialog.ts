@@ -1,4 +1,3 @@
-import { parseFeedbackContact } from '@moonshot-ai/kap-server/protocol/feedback-contact';
 import {
   Editor,
   FAKE_CURSOR_END,
@@ -30,6 +29,7 @@ import { currentTheme } from '#/tui/theme';
 import { createEditorTheme } from '#/tui/theme/pi-tui-theme';
 import { isCaretInLastRow } from '#/tui/utils/caret-row';
 import { focusOnUnfocusedMouse } from '#/tui/utils/mouse-hit-test';
+import { parseFeedbackContact } from '#/utils/feedback-contact';
 
 import { readKey } from '../editor/composer-keys';
 import { foldedPasteLabel, newlineInsteadOfSubmit, textToPaste } from '../editor/prompt-text';

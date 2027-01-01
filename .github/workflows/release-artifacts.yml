@@ -9,7 +9,7 @@ name: Release artifacts
 #   It is also installed globally over the latest release with its postinstall
 #   allowed to run, which recent npm versions skip unless told otherwise.
 #   A set of scenarios then runs the installed CLI in the TUI, and the
-#   recorded released sessions are continued with it through kimi -p and KAP
+#   recorded released sessions are continued with it through kimi -p
 #   (TESTKIT_CLI_ENTRY points the testkit at it).
 #   On Windows four terminal scenarios also start the globally installed
 #   command the way a user does, by typing kimi in PowerShell, which finds
@@ -125,7 +125,7 @@ jobs:
         if: ${{ failure() && steps.scenarios.outcome == 'failure' }}
         timeout-minutes: 15
         run: node scripts/e2e-rerun-failures.mjs --results "${{ runner.temp }}/e2e-results/e2e.json"
-      - name: Continue the recorded released sessions with the installed CLI through kimi -p and KAP
+      - name: Continue the recorded released sessions with the installed CLI through kimi -p
         if: ${{ !cancelled() && env.TESTKIT_CLI_ENTRY != '' }}
         run: pnpm exec vitest run tests/scenarios/released-sessions.test.ts --reporter=default --reporter=./scripts/vitest-nightly-results.mjs
         env:

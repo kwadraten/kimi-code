@@ -56,13 +56,11 @@
         ./packages/account
         ./packages/agent-core-v2
         ./packages/core
-        ./packages/kap-server
         ./packages/klient
         ./packages/migration-legacy
         ./packages/node-sdk
         ./packages/pi-tui
         ./packages/product
-        ./packages/remote-control
         ./packages/session-import
         ./packages/telemetry
         ./packages/testkit
@@ -76,14 +74,12 @@
       workspaceNames = [
         "@moonshot-ai/agent-core-v2"
         "@moonshot-ai/core"
-        "@moonshot-ai/kap-server"
         "@moonshot-ai/migration-legacy"
         "@moonshot-ai/kimi-code-account"
         "@moonshot-ai/kimi-code-sdk"
         "@moonshot-ai/klient"
         "@moonshot-ai/pi-tui"
         "@moonshot-ai/kimi-code-product"
-        "@moonshot-ai/remote-control"
         "@moonshot-ai/session-import"
         "@moonshot-ai/kimi-telemetry"
         "@moonshot-ai/testkit"

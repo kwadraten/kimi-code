@@ -340,7 +340,7 @@ await test('a pull request runs only the part of the suite its files can break, 
   const scenarios = ['true', 'false'];
   const everything = ['true', 'true'];
   for (const [name, files, expected] of [
-    ['product and documents', ['packages/kap-server/src/index.ts', ...documents], nothing],
+    ['product and documents', ['packages/node-sdk/src/index.ts', ...documents], nothing],
     ['a scenario with its documents', [scenario, ...documents], scenarios],
     ['a driver with documents', [...documents, 'tests/e2e/surfaces/tui.ts'], everything],
     ['a scenario and a self-test', [scenario, 'tests/e2e/self-test/send.spec.ts'], everything],

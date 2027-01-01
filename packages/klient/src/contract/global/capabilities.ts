@@ -1,8 +1,3 @@
-import type {
-  Camelize,
-  CapabilityInstallProgressWire as KapCapabilityInstallProgress,
-  CapabilityStatusWire as KapCapabilityStatus,
-} from '@moonshot-ai/kap-server/contract';
 import { z } from 'zod';
 
 import type { ServiceContract } from '../types.js';
@@ -21,7 +16,7 @@ export const capabilityInstallProgressSchema = z.object({
   error: z.string().optional(),
   note: z.string().optional(),
   confirmationRequired: z.literal('stop-processes').optional(),
-}) satisfies z.ZodType<Camelize<KapCapabilityInstallProgress>>;
+});
 
 const capabilitySummaryFields = {
   displayName: z.string(),
@@ -39,7 +34,7 @@ export const capabilityStatusSchema = z.object({
   state: capabilityReadinessSchema,
   steps: z.array(capabilityStepSchema),
   install: capabilityInstallProgressSchema,
-}) satisfies z.ZodType<Camelize<KapCapabilityStatus>>;
+});
 
 export const capabilitiesContract = {
   listCapabilities: { input: z.tuple([]), output: z.array(capabilityStatusSchema) },

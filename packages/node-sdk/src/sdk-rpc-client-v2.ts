@@ -56,7 +56,7 @@
  *   `createSession`'s `environmentId` / `environmentCwd` options ride the
  *   engine's own `mainAgentBinding` + environment seed path. The constructor
  *   attaches the `remote-exec` environment provider with the region CDN
- *   artifact locator, mirroring the kap-server composition root.
+ *   artifact locator.
  * - `prompt` / `steer` / `runShellCommand` / `cancelShellCommand` → the
  *   `klient.session(id).agent(id)` facade; `activatePluginCommand` →
  *   `IAgentPluginCommandService` through the agent scope; `activateSkill` →
@@ -694,7 +694,7 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
    * `{resumed, experimental_flags}` copy would double-count every open.
    * Direct `SDKRpcClientV2` consumers never call this and keep the engine row
    * — it is their only `session_started` producer. Hosts without a harness
-   * (run-v2-print, kap-server) wire their own appenders and are unaffected
+   * (run-v2-print) wire their own appenders and are unaffected
    * either way.
    */
   suppressEngineSessionStarted(): void {
@@ -881,8 +881,7 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
   }
 
   /**
-   * The same engine suggest the kap-server `fs:suggest` routes serve (fuzzy
-   * scoring, directories included, gitignore respected), either through the
+   * The engine's own file suggestions (fuzzy scoring, directories included, gitignore respected), either through the
    * workspace instance's local fs or a live session's own working directory.
    */
   override async suggestFiles(workDir: string, input: SuggestFilesInput): Promise<SuggestFilesResult | undefined> {
@@ -979,8 +978,7 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
   }
 
   /**
-   * The same engine git status the kap-server `fs:git_status` route serves:
-   * a live session's working directory on the session's own environment, or
+   * The engine's own git status: a live session's working directory on the session's own environment, or
    * `workDir` on the local machine. The pull request is read separately so a
    * slow `gh` never delays the status.
    */
@@ -3590,8 +3588,7 @@ function normalizeRequiredWorkDir(operation: string, workDir: string): string {
 }
 
 /**
- * The kap-server `POST /workspaces` rule applied to every SDK path that
- * registers a workDir as a workspace: the local root must exist and be a
+ * The workspace rule applied to every SDK path that registers a workDir as a workspace: the local root must exist and be a
  * directory — a missing root is rejected here instead of silently creating
  * a workspace record the engine's `resolveImplicit` would accept.
  */

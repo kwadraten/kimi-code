@@ -5,7 +5,7 @@ entries:
     coverage:
       - kind: explicit
         test: tests/e2e/scenarios/cache/restart-keeps-the-prefix.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: keeps every main request and every request of a subagent on the prompt cache prefix through a retry, compaction, a restart, an automatic compaction and a subagent
 
@@ -32,7 +32,7 @@ entries:
         test: tests/e2e/scenarios/cache/manual-compaction-keeps-the-prefix-across-a-restart.spec.ts
       - kind: implicit
         test: tests/e2e/scenarios/conversation/compact-builds-the-next-turn-from-the-summary.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: keeps every main request and every request of a subagent on the prompt cache prefix through a retry, compaction, a restart, an automatic compaction and a subagent
 
@@ -48,7 +48,7 @@ entries:
         test: tests/e2e/scenarios/cache/quit-during-the-first-reply-after-compaction.spec.ts
       - kind: explicit
         test: tests/e2e/scenarios/cache/automatic-compaction-keeps-the-prefix.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: keeps every main request and every request of a subagent on the prompt cache prefix through a retry, compaction, a restart, an automatic compaction and a subagent
       - kind: engine
@@ -155,9 +155,9 @@ entries:
     operation: After crashing during a question, restart with a smaller window and compact before processing the correction
     promise: keeps
     coverage:
-      - kind: kap
-        test: tests/scenarios/compaction-cache-recovery.test.ts
-        case: keeps the pending correction across a crash during a question, a smaller window and another restart
+      - kind: integration
+        test: tests/scenarios/compaction.test.ts
+        case: a correction sent after a crash during a question survives the compaction a smaller window forces, and another restart
 
   - id: A15
     operation: Keep the pending correction and resume the completed summary across restart after a window-squeezed summary was truncated and retried
@@ -174,7 +174,7 @@ entries:
         test: tests/e2e/scenarios/cache/permission-mode-changes-keep-the-prefix-across-a-restart.spec.ts
       - kind: implicit
         test: tests/e2e/scenarios/approval/permission-mode-changes-what-asks.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: switching to manual approvals
 
@@ -184,7 +184,7 @@ entries:
     coverage:
       - kind: explicit
         test: tests/e2e/scenarios/cache/plan-mode-keeps-the-prefix.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: turning plan mode on
 
@@ -209,7 +209,7 @@ entries:
     operation: Hold a whole conversation with every experimental feature on
     promise: keeps
     coverage:
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: every experimental feature on
 
@@ -217,15 +217,15 @@ entries:
     operation: Turn swarm, tower or goal mode on between two turns
     promise: keeps
     coverage:
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: turning swarm mode on
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: turning tower mode on
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
-        case: keeps the goal turn on the same prompt cache prefix
+        case: keeps a goal turn on the same prompt cache prefix
 
   - id: B7
     operation: Add a workspace directory with /add-dir between two turns
@@ -245,7 +245,7 @@ entries:
     operation: Turn a next-session experimental feature on or off with /experiments in the middle of a session
     promise: keeps
     coverage:
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: turning a next-session experimental feature off and reloading the session
 
@@ -313,7 +313,7 @@ entries:
     operation: Load a deferred tool with select_tools while on-demand tool loading is on
     promise: keeps
     coverage:
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: a deferred MCP server behind progressive tool loading
 
@@ -328,10 +328,10 @@ entries:
     operation: Enable a plugin with /plugins in the middle of a session
     promise: keeps
     coverage:
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: enabling a plugin
-    gap: The plugin skill scenario enables a plugin and then starts a new session. Only the KAP test checks the next request in the same session.
+    gap: The plugin skill scenario enables a plugin and then starts a new session. Only the integration test checks the next request in the same session.
 
   - id: C8
     operation: Send an image or a video with a prompt, or let the model read a media file, then continue the conversation
@@ -399,9 +399,9 @@ entries:
         test: tests/e2e/scenarios/turn/steer-reaches-the-running-turn.spec.ts
       - kind: implicit
         test: tests/e2e/scenarios/turn/steer-twice-while-thinking.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
-        case: resends the interrupted request on the same prompt cache prefix
+        case: resends a request interrupted by a steered message on the same prompt cache prefix
 
   - id: D5
     operation: Stop a turn, then send the next message
@@ -420,7 +420,7 @@ entries:
     coverage:
       - kind: explicit
         test: tests/e2e/scenarios/cache/retry-after-a-finished-turn-keeps-the-prefix.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: keeps every main request and every request of a subagent on the prompt cache prefix through a retry, compaction, a restart, an automatic compaction and a subagent
 
@@ -430,7 +430,7 @@ entries:
     coverage:
       - kind: explicit
         test: tests/e2e/scenarios/cache/subagent-requests-extend-each-other.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: keeps every main request and every request of a subagent on the prompt cache prefix through a retry, compaction, a restart, an automatic compaction and a subagent
       - kind: engine
@@ -485,7 +485,7 @@ entries:
     coverage:
       - kind: explicit
         test: tests/e2e/scenarios/cache/agents-md-written-mid-session-keeps-the-prefix.spec.ts
-      - kind: kap
+      - kind: integration
         test: tests/scenarios/prompt-cache.test.ts
         case: writing AGENTS.md into the workspace
 
@@ -574,14 +574,6 @@ entries:
       - kind: engine
         test: packages/agent-core-v2/test/integration/conversation/subagent-restriction.test.ts
         case: applies subagent restrictions uniformly to task subagents on restricted models across steps
-
-  - id: F1
-    operation: Two clients follow the same session
-    promise: keeps
-    coverage:
-      - kind: kap
-        test: tests/scenarios/prompt-cache.test.ts
-        case: keeps the next request on the same prompt cache prefix when a second client subscribes in the middle of the session
 
   - id: F2
     operation: Resize the window between two turns

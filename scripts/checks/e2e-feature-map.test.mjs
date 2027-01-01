@@ -28,13 +28,6 @@ const repo = {
   'packages/agent-core-v2/src/session/agentLifecycle/profile/profiles.ts': lines('const AGENT_TOOLS = [', "  'Read',", "  'Bash',", '  ...TOWER_MAIN_EXECUTION_TOOL_NAMES,', "  'mcp__*',", '] as const;'),
   'packages/agent-core-v2/src/features/skill/catalog/builtin/builtin.ts': lines('export const BUILTIN_SKILLS: readonly SkillDefinition[] = [', '  MCP_CONFIG_SKILL,', '];'),
   [CONFIG_MANIFEST]: lines('# Index (1 sections · 1 overlay(s))', '#   providers                src/features/providerCatalog/config/configSection.ts', '#   (overlay)                env'),
-  'packages/kap-server/schema/contract.txt': lines(
-    'GET /api/v1/sessions param query:cwd: string optional',
-    'GET /api/v1/sessions: operation',
-    'HEAD /api/v1/hosts/{id}/proxy: operation',
-    'ws client message pong.type: const "pong"',
-    'ws client message pong: object',
-  ),
   'packages/agent-core-v2/src/features/tower/tower.ts': "export const TOWER_FLAG_ID = 'tower';",
   'packages/agent-core-v2/src/features/tower/flag.ts': lines(
     'export const towerFlag: FlagDefinitionInput = {',
@@ -44,7 +37,7 @@ const repo = {
     '',
     'registerFlagDefinition(towerFlag);',
   ),
-  'packages/kap-server/src/notify/flag.ts': lines('const notifyFlag = {', "  id: 'notify_user',", '};', '', 'registerFlagDefinition(notifyFlag);'),
+  'packages/agent-core-v2/src/features/notify/flag.ts': lines('const notifyFlag = {', "  id: 'notify_user',", '};', '', 'registerFlagDefinition(notifyFlag);'),
   [CLI]: lines(
     "import { Command, Option } from 'commander';",
     "const program = new Command('kimi').version('1.0.0');",
@@ -91,9 +84,6 @@ const ALL_ENTRIES = [
   'tool:Bash',
   'skill:MCP_CONFIG_SKILL',
   'config:providers',
-  'kap:GET /api/v1/sessions',
-  'kap:HEAD /api/v1/hosts/{id}/proxy',
-  'kap-ws:pong',
   'flag:tower',
   'flag:notify_user',
   'cli:doctor',
@@ -119,7 +109,7 @@ function validMap() {
     features: [
       feature('T01', { surfaces: ['tui', 'cli'], sources: ['tui-command:model', 'cli:--model', 'verb:switchModel'], tests: ['apps/kimi-code/test/model.test.ts'] }),
       feature('T02', {
-        surfaces: ['tui', 'cli', 'kap'],
+        surfaces: ['tui', 'cli'],
         sources: [...ALL_ENTRIES.filter((key) => key !== 'tui-command:model' && !key.startsWith('flag:')), 'verb:typeCommand', 'setup:mcp', 'setup:config.providers', 'lane:compaction', 'request:failed'],
       }),
       feature('X01', { sources: ['flag:tower'], flag: 'tower', risk: 'P2' }),
@@ -253,7 +243,7 @@ await test('rejects a source of an unknown kind and tests that do not exist', ()
   map.features[0].feature.sources = ['tui-command:model', 'cli:--model', 'verb:switchModel', 'slash:model'];
   map.features[0].feature.tests = ['apps/kimi-code/test/gone.test.ts', 'tests/e2e/scenarios/model/switch.spec.ts'];
   assert.deepEqual(problemsOf(map), [
-    `T01: source slash:model is not one of tui-command, tool, skill, config, kap, kap-ws, flag, cli, verb, setup, lane, request`,
+    `T01: source slash:model is not one of tui-command, tool, skill, config, flag, cli, verb, setup, lane, request`,
     'T01: tests lists apps/kimi-code/test/gone.test.ts, which does not exist',
     'T01: tests lists tests/e2e/scenarios/model/switch.spec.ts; E2E scenarios are linked to features in tests/e2e/feature-map/scenarios.json',
   ]);
@@ -275,12 +265,8 @@ await test('checks each word of a cli: source against what the CLI defines, hidd
 await test('requires a feature to list the surface each of its entry points belongs to', () => {
   const map = validMap();
   map.features[0].feature.surfaces = ['tui'];
-  map.features[1].feature.surfaces = ['tui', 'cli'];
   assert.deepEqual(problemsOf(map), [
     'T01: source cli:--model is an entry point of cli, but surfaces lists tui',
-    'T02: source kap:GET /api/v1/sessions is an entry point of kap, but surfaces lists tui, cli',
-    'T02: source kap:HEAD /api/v1/hosts/{id}/proxy is an entry point of kap, but surfaces lists tui, cli',
-    'T02: source kap-ws:pong is an entry point of kap, but surfaces lists tui, cli',
   ]);
 });
 
@@ -355,7 +341,7 @@ await test('finds a scenario that is not indexed, an index entry without a file 
 await test('checks that journeys name indexed golden scenarios and say how each dimension is covered', () => {
   const map = validMap();
   map.journeys[0].golden = ['conversation/missing.spec.ts'];
-  map.journeys[0].surfaces = ['tui', 'kap'];
+  map.journeys[0].surfaces = ['tui', 'cli'];
   map.journeys[0].dimensions = [
     ...map.journeys[0].dimensions.filter((item) => item.dimension !== 'restart' && item.dimension !== 'two-clients'),
     { dimension: 'restart' },
@@ -363,7 +349,7 @@ await test('checks that journeys name indexed golden scenarios and say how each 
     { dimension: 'two-clients', gap: '没有', notApplicable: '只有一个客户端' },
   ];
   assert.deepEqual(problemsOf(map), [
-    'tests/e2e/feature-map/journeys.json: J1: surfaces: kap is not one of tui',
+    'tests/e2e/feature-map/journeys.json: J1: surfaces: cli is not one of tui',
     'tests/e2e/feature-map/journeys.json: J1: golden scenario conversation/missing.spec.ts is not in tests/e2e/feature-map/scenarios.json',
     'tests/e2e/feature-map/journeys.json: J1: dimension restart needs scenarios, a gap, notApplicable, or lowerLayer',
     'tests/e2e/feature-map/journeys.json: J1: dimension must be one of old-session, restart, mid-turn-event, cancel-undo-compact, two-clients, windows-text, bad-config',
@@ -452,13 +438,12 @@ await test('reads the stages and capabilities lists and names the one a capabili
 
 await test('puts every feature users reach outside an experimental flag in exactly one capability', () => {
   const map = validMap();
-  map.features.push(feature('K01', { surfaces: ['kap'] }), feature('T03', { surfaces: ['cli', 'kap'] }));
-  map.capabilities[0].features = ['T01', 'T02', 'X01', 'K01', 'T09', 'T01'];
+  map.features.push(feature('T03', { surfaces: ['cli'] }));
+  map.capabilities[0].features = ['T01', 'T02', 'X01', 'T09', 'T01'];
   const file = 'tests/e2e/feature-map/capabilities.json';
   assert.deepEqual(problemsOf(map), [
     `${file}: switch-model: features lists the same value twice`,
     `${file}: switch-model: feature X01 is behind the experimental flag tower; add it once the flag is removed`,
-    `${file}: switch-model: feature K01 is only reachable over KAP; capabilities group what users do in tui, cli`,
     `${file}: switch-model: feature T09 is not in tests/e2e/feature-map/features`,
     `${file}: first-reply: feature T02 is already in switch-model; a feature belongs to one capability`,
     `T03 (功能 T03) is in no capability: add its id to the capability in ${file} that it belongs to, or add a capability for it`,

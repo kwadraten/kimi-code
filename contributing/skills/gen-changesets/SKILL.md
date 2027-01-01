@@ -18,8 +18,7 @@ Product changesets are user-facing changelog entries (they feed release notes an
 ## 1. Whether To Write
 
 - **Changed a product's code and users can perceive it** → write for that product (see section 2). If users cannot perceive it, do not write a product entry.
-- **Changed a library's source code** → a library entry is optional, because it only feeds the library's own changelog. Public KAP behavior, below, is the exception.
-- **Changed public KAP (HTTP API) behavior that external callers can perceive** → write for the owning package (for example `@moonshot-ai/kap-server`); hidden first-party endpoints (`hide: true`) are exempt.
+- **Changed a library's source code** → a library entry is optional, because it only feeds the library's own changelog.
 - **A library change flows into a product and is user-perceivable there** → write for the product, in its own file with a user-facing sentence.
   - Changed how `agent-core-v2` resumes a session and users feel the change → a `@moonshot-ai/kimi-code` entry.
   - `agent-core-v2` internal refactor (wire / journal / lifecycle plumbing) → no product entry.

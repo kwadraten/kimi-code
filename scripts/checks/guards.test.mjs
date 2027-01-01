@@ -73,9 +73,9 @@ await test('diffConfigs reports a promoted rule as strengthened and changed opti
 });
 
 await test('diffConfigs reports a newly ignored path as a weakened lint scope', () => {
-  const after = config({ ignorePatterns: ['dist/', 'packages/kap-server/'] });
+  const after = config({ ignorePatterns: ['dist/', 'packages/node-sdk/'] });
   assert.deepEqual(kindsAndDetails(diffConfigs(config(), after)), [
-    'weakened: ignore pattern added: packages/kap-server/',
+    'weakened: ignore pattern added: packages/node-sdk/',
   ]);
 });
 

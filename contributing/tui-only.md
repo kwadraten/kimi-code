@@ -7,6 +7,7 @@
 - 桌面应用（Electron）、浏览器界面（`kimi web`）、VS Code 扩展、会话可视化页面（`kimi vis`）。
 - 给编辑器用的 ACP 服务（`kimi acp`）。
 - 远程控制（`kimi remote-control`、`/remote-control`）和从终端转到浏览器的 `/web`。
+- 只为上面这些界面服务的本地 HTTP / WebSocket 服务（KAP，`packages/kap-server`）和远程控制客户端（`packages/remote-control`）。
 - 随 CLI 分发的网页资源，以及上面这些产品的构建、发布和端到端测试。
 
 ## 必须保留
@@ -37,3 +38,14 @@
 
 - `packages/telemetry` 由 CLI、TUI 和引擎共用，不直接删。要完全停止对外发送，就注入空实现，并用测试证明没有网络请求。
 - Tower 和 RTS 的协议、迁移步骤、许可证与审计文档一律保留。
+
+## 集成验证放在哪
+
+删掉 KAP 之后，跨进程和跨层的行为由下面几处继续守着，增减时不要只删不补：
+
+| 要守的行为 | 位置 |
+| --- | --- |
+| 会话恢复、旧版本会话、压缩、提示缓存、后台任务、钩子 | [`tests/scenarios`](../tests/scenarios/AGENTS.md)，走 SDK 和真实的 `kimi` 进程 |
+| Tower 的派出、消息、审查、合并门禁，以及进程被杀后的接手 | `tests/scenarios/tower.test.ts`，细节在 `packages/agent-core-v2/test/features/tower/` |
+| 终端界面 | [`tests/e2e`](../tests/e2e/README.md) |
+| 原地升级、启动耗时、长会话耗时 | `tests/scenarios/nightly`、`tests/scenarios/perf`，只在每晚的工作流里跑 |

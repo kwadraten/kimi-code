@@ -41,7 +41,6 @@ const PRODUCT_EXAMPLES = new Set([
   'examples/managed-policy/scripts/time-mcp-server.mjs',
 ]);
 const KIMI_SERVICE_PROTOCOL = /chat_title|\/coding\/v1\/(?:tools|feedback)\b|upload_url|upload_complete|(?<!\/api\/v1)\/(?:client|resource)_configs\b|KIMI_CODE_BASE_URL['"]?\s*[:,=]\s*`https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\$\{/g;
-const REMOTE_CONTROL_RELAY_PROTOCOL = /register_(?:ack|nak)|\/v1\/remote\/(?:create|http)\b|\bis_last\b[\s\S]{0,160}?\bbody_base64\b|\bbody_base64\b[\s\S]{0,160}?\bis_last\b|set-cookie['"]?\s*:\s*['"`]rc_session=/gi;
 const MCP_SERVER_CONSTRUCTION = /\bnew\s+(?:\w+\.)?(?:McpServer|StdioServerTransport|StreamableHTTPServerTransport|SSEServerTransport)\s*\(/g;
 const MCP_SERVER_ALIAS = /\b(?:McpServer|StdioServerTransport|StreamableHTTPServerTransport|SSEServerTransport)\s+as\s+(\w+)/g;
 const SERVES_HTTP = /\b(?:create(?:Http|HTTP|Https)?Server|serveHttp|HTTPServer|setupServer)\s*\(|\.listen\(\s*0\b/;
@@ -121,10 +120,6 @@ export const KIMI_CLIENT_PROTOCOL_TESTS = new Map([
   ['apps/kimi-code/test/utils/recommended-effort-config.test.ts', 'the CLI tests how it parses the effort_switch_confirm envelope'],
 ]);
 
-export const REMOTE_CONTROL_CLIENT_PROTOCOL_TESTS = new Map([
-  ['packages/remote-control/test/remote-control.test.ts', 'the tunnel and device clients test their own relay protocol, including the frames and failures the fake relay does not model'],
-]);
-
 export const PLUGIN_MARKETPLACE_CLIENT_PROTOCOL_TESTS = new Map([
   ['packages/agent-core-v2/test/features/plugin/app/manager.test.ts', 'the marketplace, archive and plugin manager clients test their own requests, redirects and download failures'],
   ['apps/kimi-code/test/utils/plugin-marketplace.test.ts', 'the CLI marketplace loader tests the token and headers it adds to its own requests'],
@@ -194,7 +189,7 @@ export const LEGACY_DOUBLES = [
     id: 'http-test-service',
     instead: 'use the corresponding @moonshot-ai/testkit service, or startHttpFixture() for raw HTTP protocol samples',
     applies: (file) => AUTOMATED_TEST.test(file) && !PROXY_CLIENT_PROTOCOL_TESTS.has(file)
-      && !REMOTE_CONTROL_CLIENT_PROTOCOL_TESTS.has(file),
+,
     count: (text) => {
       if (!LOCAL_SERVICE.test(text)) return 0;
       const count = occurrences(text, LOCAL_LISTENER);
@@ -223,12 +218,6 @@ export const LEGACY_DOUBLES = [
     instead: `script session titles, feedback and client or resource configs with the testkit fake Kimi services (@moonshot-ai/testkit/services): createKimiServices() answers through its fetch, startKimiServices() over HTTP, and verify() checks every request. Only the clients' own protocol tests listed in KIMI_CLIENT_PROTOCOL_TESTS write the wire format by hand`,
     applies: (file) => !KIMI_CLIENT_PROTOCOL_TESTS.has(file),
     count: (text) => occurrences(text, KIMI_SERVICE_PROTOCOL),
-  },
-  {
-    id: 'remote-control-relay-stub',
-    instead: 'start the testkit fake Remote Control relay (@moonshot-ai/testkit/services): startRemoteControlRelay() answers registration, the HTTP tunnel and the device endpoints, and verify() checks every request. Only the clients\' own protocol tests listed in REMOTE_CONTROL_CLIENT_PROTOCOL_TESTS write relay frames by hand',
-    applies: (file) => !REMOTE_CONTROL_CLIENT_PROTOCOL_TESTS.has(file),
-    count: (text) => occurrences(text, REMOTE_CONTROL_RELAY_PROTOCOL),
   },
   {
     id: 'mcp-server-stub',

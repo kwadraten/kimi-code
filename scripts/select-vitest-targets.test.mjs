@@ -14,7 +14,6 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const manifests = {
   'packages/engine': { name: '@x/engine' },
   'packages/server': { name: '@x/server', dependencies: { '@x/engine': 'workspace:^' } },
-  'packages/kap-server': { name: '@x/kap-server' },
   'packages/agent-core-v2': { name: '@x/agent-core-v2' },
   'packages/ui': { name: '@x/ui' },
   'apps/cli': { name: 'cli', devDependencies: { '@x/server': 'workspace:^', react: '^19' } },
@@ -73,11 +72,12 @@ await test('runs nothing for a package without dependents and without tests', ()
 
 await test('adds the tests that read files of another package without depending on it', () => {
   assert.deepEqual(select(['tests/e2e/feature-map/features/engine.json', 'docs/index.md']).mode, 'all');
-  assert.ok(select(['packages/kap-server/src/a.ts']).targets.includes('packages/agent-core-v2/test/environment/architectureBoundaries.test.ts'));
+  const { from, tests } = { from: 'scripts/e2e-nightly-notify.mjs', tests: 'packages/agent-core-v2/test/integration/conversation/randomSequences/recovery.test.ts' };
+  assert.ok(select([from]).targets.includes(tests));
 });
 
 await test('drops a test file already covered by its selected package', () => {
-  assert.deepEqual(select(['packages/kap-server/src/a.ts', 'packages/agent-core-v2/src/a.ts']).targets, ['packages/agent-core-v2/', 'packages/kap-server/']);
+  assert.deepEqual(select(['scripts/e2e-nightly-notify.mjs', 'packages/agent-core-v2/src/a.ts']).targets, ['packages/agent-core-v2/']);
 });
 
 await test('points every undeclared read at a test path that exists', () => {
@@ -135,16 +135,15 @@ const slow = AFTER_MERGE.map(({ test: file }) => file);
 await test('leaves the slow process tests to main unless the pull request changes them or what they guard', () => {
   assert.deepEqual(leftForMain(['packages/agent-core-v2/src/agent/undo/undo.ts']), { tests: slow, tuiOnce: true });
   const kept = (...changed) => slow.filter(file => !leftForMain(changed).tests.includes(file)).map(file => file.split('/').at(-1).replace('.test.ts', ''));
-  assert.deepEqual(kept('tests/scenarios/two-clients.test.ts'), ['two-clients']);
-  for (const path of ['persistence/backends/node-fs/sessionLockService.ts', 'persistence/interface/sessionLock.ts', 'app/sessionTakeover/sessionTakeoverService.ts']) {
-    assert.deepEqual(kept(`packages/agent-core-v2/src/${path}`), ['two-clients', 'print-sessions'], path);
+  assert.deepEqual(kept('tests/scenarios/compaction.test.ts'), ['compaction']);
+  for (const path of ['persistence/backends/node-fs/sessionLockService.ts', 'persistence/interface/sessionLock.ts']) {
+    assert.deepEqual(kept(`packages/agent-core-v2/src/${path}`), ['print-sessions'], path);
   }
-  assert.deepEqual(kept('packages/agent-core-v2/src/features/swarm/swarm.ts'), ['swarm-mode']);
   assert.deepEqual(kept('packages/core/src/llm/index.ts'), ['providers']);
   assert.deepEqual(kept('tests/scenarios/AGENTS.md', 'apps/kimi-code/README.md', 'apps/kimi-code/src/tui/kimi-tui.ts'), []);
   assert.deepEqual(kept('apps/kimi-code/src/cli/run-prompt.ts'), ['print-mcp-start', 'print-background-config', 'print-sessions']);
-  assert.equal(kept('tests/scenarios/support/setup.ts').length, 8);
-  assert.equal(kept('packages/testkit/src/kap/index.ts').length, slow.length);
+  assert.equal(kept('tests/scenarios/support/setup.ts').length, 4);
+  assert.equal(kept('packages/testkit/src/model/index.ts').length, slow.length);
 });
 
 await test('runs the TUI tests on the second renderer only for changes to the TUI', () => {
@@ -171,7 +170,7 @@ await test('points every test left out, and every path that brings one back, at 
 });
 
 await test('keeps the tests that guard a published contract on pull requests', () => {
-  for (const name of ['released-sessions', 'session-compat', 'cold-recovery', 'v1-compatibility', 'v1-launcher', 'approval-and-recovery', 'conversation', 'request-cost']) {
+  for (const name of ['released-sessions', 'session-compat', 'session-recovery', 'tower', 'request-cost']) {
     const file = `tests/scenarios/${name}.test.ts`;
     assert.ok(existsSync(join(root, file)), file);
     assert.ok(!slow.includes(file), file);

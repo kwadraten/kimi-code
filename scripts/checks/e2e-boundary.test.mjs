@@ -65,7 +65,7 @@ await test('moduleReferences reads every way a file can name a module', () => {
       "export * from './y';",
       "import type { Page } from '@playwright/test';",
       "import fs = require('node:fs');",
-      "type Server = typeof import('@moonshot-ai/kap-server');",
+      "type Server = typeof import('@moonshot-ai/kimi-code-sdk');",
       "const lazy = await import('./lazy');",
       'const computed = await import(name);',
       "const required = require('req');",
@@ -78,7 +78,7 @@ await test('moduleReferences reads every way a file can name a module', () => {
   assert.deepEqual(sleeps, []);
   assert.deepEqual(
     references.map(({ specifier, line }) => `${line}:${specifier}`),
-    ['1:@moonshot-ai/testkit/fixtures', '2:side-effect', '3:./x', '4:./y', '5:@playwright/test', '6:node:fs', '7:@moonshot-ai/kap-server', '8:./lazy', '10:req', '12:tsx'],
+    ['1:@moonshot-ai/testkit/fixtures', '2:side-effect', '3:./x', '4:./y', '5:@playwright/test', '6:node:fs', '7:@moonshot-ai/kimi-code-sdk', '8:./lazy', '10:req', '12:tsx'],
   );
   assert.deepEqual(dynamic, [
     { call: 'import(', line: 9 },
@@ -107,13 +107,12 @@ await test('imports: support and driver files may use the testkit, Playwright, t
 
 await test('imports: anything outside the allowlist is rejected, including product packages, legacy fixtures and network modules', () => {
   const rejected = [
-    '@moonshot-ai/kap-server',
+    '@moonshot-ai/kimi-code-sdk',
     '@moonshot-ai/klient',
     '@moonshot-ai/agent-core-v2',
     '@agentclientprotocol/sdk',
     'node:child_process',
     '@moonshot-ai/app-core',
-    '@moonshot-ai/testkit/kap',
     '@moonshot-ai/testkit/vitest',
     '@moonshot-ai/testkit',
     '@moonshot-ai/a-package-added-next-year',
@@ -126,8 +125,8 @@ await test('imports: anything outside the allowlist is rejected, including produ
     'fs',
     'child_process',
     '../../../apps/kimi-code/e2e/fixtures/app',
-    '../../../packages/kap-server/src/start',
-    '../../scenarios/support/scenario',
+    '../../../packages/node-sdk/src/index',
+    '../../scenarios/support/engine',
     '../node_modules/ws/index.js',
     '#/utils/process/fd-detect',
     '/absolute/path.ts',
@@ -135,7 +134,7 @@ await test('imports: anything outside the allowlist is rejected, including produ
   const text = rejected.map((specifier, index) => `import x${index} from '${specifier}';`).join('\n');
   assert.deepEqual(importPatterns(SUPPORT, text), rejected);
   const [first] = importFindings(SUPPORT, text);
-  assert.deepEqual({ file: first.file, line: first.line, rule: first.rule, match: first.match }, { file: SUPPORT, line: 1, rule: 'imports', match: '@moonshot-ai/kap-server' });
+  assert.deepEqual({ file: first.file, line: first.line, rule: first.rule, match: first.match }, { file: SUPPORT, line: 1, rule: 'imports', match: '@moonshot-ai/kimi-code-sdk' });
   assert.match(first.instead, /@moonshot-ai\/testkit\/model/);
 });
 
@@ -181,7 +180,7 @@ await test('imports: a computed import or require is a finding, a literal one is
   assert.deepEqual(importPatterns(SUPPORT, 'const loaded = await import(`./verbs`);'), []);
   assert.deepEqual(importPatterns(SUPPORT, "const loaded = await import('node:net');"), ['node:net']);
   assert.deepEqual(importPatterns(SUPPORT, "const loaded = require('ws');"), ['ws']);
-  assert.deepEqual(importPatterns(SUPPORT, "const url = import.meta.resolve('@moonshot-ai/kap-server');"), ['@moonshot-ai/kap-server']);
+  assert.deepEqual(importPatterns(SUPPORT, "const url = import.meta.resolve('@moonshot-ai/kimi-code-sdk');"), ['@moonshot-ai/kimi-code-sdk']);
 });
 
 await test('imports: a file that does not parse is reported instead of passing unchecked', () => {

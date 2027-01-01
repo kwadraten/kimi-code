@@ -14,7 +14,7 @@ await test('isCheckedFile looks at test sources and skips the checks themselves'
   assert.equal(isCheckedFile(FILE), true);
   assert.equal(isCheckedFile('apps/kimi-code/e2e/core-turn.spec.ts'), true);
   assert.equal(isCheckedFile('packages/testkit/test/model.test.ts'), true);
-  assert.equal(isCheckedFile('packages/kap-server/src/server.ts'), false);
+  assert.equal(isCheckedFile('packages/node-sdk/src/server.ts'), false);
   assert.equal(isCheckedFile('scripts/checks/fixed-waits.test.mjs'), false);
   assert.equal(isCheckedFile('packages/klient/node_modules/x/test/a.test.ts'), false);
 });

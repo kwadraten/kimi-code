@@ -19,7 +19,7 @@ export const RECORD_SETUP_FILE = 'tests/e2e/support/scenario.ts';
 export const RECORD_FILE = 'tests/e2e/support/run-record.ts';
 export const LANES_FILE = 'packages/testkit/src/model/lanes.ts';
 export const GENERIC_VERBS = new Set(['send', 'submit', 'waitIdle', 'expectReply', 'expectTranscript', 'expectTool', 'expectAbsent', 'expectNotice', 'expectError']);
-export const SURFACES = ['tui', 'cli', 'kap'];
+export const SURFACES = ['tui', 'cli'];
 export const E2E_SURFACES = ['tui'];
 export const RISKS = ['P0', 'P1', 'P2'];
 export const DIMENSIONS = ['old-session', 'restart', 'mid-turn-event', 'cancel-undo-compact', 'two-clients', 'windows-text', 'bad-config'];
@@ -35,13 +35,8 @@ const CLI_OPTION_END = /\.(?:option|requiredOption|addOption|command|action|argu
 const SOURCE_SURFACES = {
   'tui-command': ['tui'],
   cli: ['cli'],
-  kap: ['kap'],
-  'kap-ws': ['kap'],
 };
-const KAP_CONTRACT = 'packages/kap-server/schema/contract.txt';
-const FLAG_CODE = /^packages\/(agent-core-v2|kap-server)\/src\//;
-const KAP_OPERATION = /^(GET|HEAD|POST|PUT|PATCH|DELETE) (\S+): operation$/;
-const KAP_WS_MESSAGE = /^ws client message ([a-z_]+): /;
+const FLAG_CODE = /^packages\/agent-core-v2\/src\//;
 const PLAYWRIGHT_PROJECT = /\{\s*name: '([\w-]+)'.*\bsurface: '(\w+)'/;
 const FLAG_REGISTRATION = /\bregisterFlagDefinition\(\s*([A-Za-z_$][\w$]*)\s*\)/g;
 const FLAG_ID_CONSTANT = /\bexport const ([A-Z][A-Z0-9_]*) = '([a-z0-9_]+)'/g;
@@ -56,12 +51,10 @@ const JOURNEY_FIELDS = ['id', 'name', 'risk', 'surfaces', 'projects', 'golden', 
 const DIMENSION_FIELDS = ['dimension', 'scenarios', 'gap', 'notApplicable', 'lowerLayer'];
 const STAGE_FIELDS = ['id', 'name'];
 const CAPABILITY_FIELDS = ['id', 'name', 'stage', 'features'];
-const USER_SURFACES = SURFACES.filter((surface) => surface !== 'kap');
 
 const filled = (value) => typeof value === 'string' && value.trim() !== '';
 const entry = (kind, name, where) => ({ key: `${kind}:${name}`, where });
 const kindOf = (key) => key.slice(0, key.indexOf(':'));
-const userFacing = (feature) => Array.isArray(feature?.surfaces) && feature.surfaces.some((surface) => USER_SURFACES.includes(surface));
 
 export function codeEntries(files, readText) {
   const problems = [];
@@ -71,7 +64,6 @@ export function codeEntries(files, readText) {
     ...namedEntries('tool', TOOLS, toolNames(tools), problems),
     ...namedEntries('skill', SKILLS, identifiers(readText(SKILLS.file), SKILLS.table), problems),
     ...configSources(readText(CONFIG_MANIFEST), problems).map(({ name }) => entry('config', name, CONFIG_MANIFEST)),
-    ...kapEntries(readText(KAP_CONTRACT), problems),
     ...flagEntries(files, readText, problems),
   ];
   problems.push(...toolSpreadProblems(tools, new Set(entries.map((item) => item.key))));
@@ -235,17 +227,6 @@ function quotedNames(list) {
   return [...list.matchAll(/(['"])([^'"]+)\1/g)].map((match) => match[2]);
 }
 
-function kapEntries(text, problems) {
-  const lines = text?.split(/\r?\n/) ?? [];
-  const operations = lines.map((line) => KAP_OPERATION.exec(line)).filter((match) => match !== null);
-  const messages = new Set(lines.map((line) => KAP_WS_MESSAGE.exec(line)?.[1]).filter((name) => name !== undefined));
-  if (operations.length === 0) problems.push(`cannot read the KAP operations in ${KAP_CONTRACT}`);
-  return [
-    ...operations.map(([, method, path]) => entry('kap', `${method} ${path}`, KAP_CONTRACT)),
-    ...[...messages].map((name) => entry('kap-ws', name, KAP_CONTRACT)),
-  ];
-}
-
 function flagEntries(files, readText, problems) {
   const texts = files
     .filter((file) => FLAG_CODE.test(file) && isProductCode(file))
@@ -260,7 +241,7 @@ function flagEntries(files, readText, problems) {
       else found.push(entry('flag', id, file));
     }
   }
-  if (found.length === 0) problems.push('cannot find any registerFlagDefinition call in packages/agent-core-v2/src or packages/kap-server/src');
+  if (found.length === 0) problems.push('cannot find any registerFlagDefinition call in packages/agent-core-v2/src');
   return found;
 }
 
@@ -574,7 +555,7 @@ function capabilityProblems(stages, capabilities, features) {
     if (!staged.has(id)) problems.push(`${CAPABILITY_FILE}: stage ${id} has no capability`);
   }
   for (const { feature } of features) {
-    if (filled(feature?.id) && userFacing(feature) && feature.flag === undefined && !owners.has(feature.id)) {
+    if (filled(feature?.id) && feature.flag === undefined && !owners.has(feature.id)) {
       problems.push(`${feature.id} (${feature.feature}) is in no capability: add its id to the capability in ${CAPABILITY_FILE} that it belongs to, or add a capability for it`);
     }
   }
@@ -598,7 +579,6 @@ function stageProblems(stages) {
 
 function memberProblem(id, feature, owners) {
   if (feature === undefined) return `feature ${id} is not in ${FEATURE_DIR}`;
-  if (!userFacing(feature)) return `feature ${id} is only reachable over KAP; capabilities group what users do in ${USER_SURFACES.join(', ')}`;
   if (feature.flag !== undefined) return `feature ${id} is behind the experimental flag ${feature.flag}; add it once the flag is removed`;
   if (owners.has(id)) return `feature ${id} is already in ${owners.get(id)}; a feature belongs to one capability`;
   return undefined;
@@ -656,7 +636,7 @@ export function main(args) {
   if (write) {
     for (const { file, document } of map.documents) writeFileSync(join(ROOT, file), mapLayout(file, document));
   }
-  const code = codeEntries(trackedFiles(ROOT, isProductCode, ['packages/agent-core-v2/src', 'packages/kap-server/src', 'apps/kimi-code/src']), readText);
+  const code = codeEntries(trackedFiles(ROOT, isProductCode, ['packages/agent-core-v2/src', 'apps/kimi-code/src']), readText);
   const { entries } = code;
   const problems = [
     ...map.problems,
@@ -669,7 +649,7 @@ export function main(args) {
       [
         `✗ e2e-feature-map: ${problems.length} problem(s) in ${MAP_DIR}`,
         '  Why: the feature map is the list of what the product lets users do, and the E2E coverage report counts against it. ' +
-          'A slash command, tool, KAP operation, or CLI command or option that is missing from the map, ' +
+          'A slash command, tool, or CLI command or option that is missing from the map, ' +
           'a source on a surface its feature does not list, a scenario that is not indexed, or a feature that belongs to no capability is a hole the report cannot see. ' +
           'tool:, verb:, setup:, lane: and request: sources say what the run record of a scenario that exercises a feature shows (a tool call, an E2E verb, a scenario option, a model lane or a request state), ' +
           'so the dashboard can check scenario tags against each run; every E2E verb belongs to a feature unless it is generic.',

@@ -14,7 +14,6 @@ import {
   type NodeCommand,
   type TestHome,
 } from '@moonshot-ai/testkit/fixtures';
-import { KapProcess } from '@moonshot-ai/testkit/kap';
 import { createFakeModel, fakeModelConfig, say, type FakeModel } from '@moonshot-ai/testkit/model';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -22,7 +21,7 @@ import { PerfReport } from '../support/perf-metrics';
 import { median, ratio } from '../support/perf-stats';
 
 const STARTUP_LIMIT = 1.12;
-const PATHS = ['version', 'print', 'web', 'acp'] as const;
+const PATHS = ['version', 'print'] as const;
 type StartupPath = typeof PATHS[number];
 
 interface StartupSide {
@@ -105,16 +104,9 @@ describe('startup performance against the last release', () => {
 });
 
 async function measure(path: StartupPath, side: StartupSide, model: FakeModel): Promise<number> {
-  if (path === 'web') {
-    const start = performance.now();
-    const server = await KapProcess.start({ home: side.home, command: side.command });
-    const elapsed = performance.now() - start;
-    await server.close();
-    return elapsed;
-  }
   const before = model.requests().length;
   if (path === 'print') model.script(say('Ready.'));
-  const args = { version: ['--version'], print: ['-p', 'Say ready.'], acp: ['acp'] }[path];
+  const args = { version: ['--version'], print: ['-p', 'Say ready.'] }[path];
   const start = performance.now();
   const child = TestProcess.start({
     label: `${side.label} ${path}`,
@@ -128,34 +120,13 @@ async function measure(path: StartupPath, side: StartupSide, model: FakeModel): 
   });
   try {
     if (path === 'version') return (await waitForExit(child)) - start;
-    if (path === 'print') {
-      const request = await model.waitForRequest((record) => record.index >= before && record.lane === 'main');
-      const elapsed = request.receivedAt - start;
-      await waitForExit(child);
-      return elapsed;
-    }
-    await acpResponse(child, 1, 'initialize', { protocolVersion: 1, clientCapabilities: {} });
-    await acpResponse(child, 2, 'session/new', { cwd: side.home.workspace, mcpServers: [] });
-    const elapsed = performance.now() - start;
-    child.stdin.end();
+    const request = await model.waitForRequest((record) => record.index >= before && record.lane === 'main');
+    const elapsed = request.receivedAt - start;
     await waitForExit(child);
     return elapsed;
   } finally {
     await child.forceKill();
   }
-}
-
-async function acpResponse(child: TestProcess, id: number, method: string, params: Readonly<Record<string, unknown>>): Promise<void> {
-  child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-  const line = await child.waitForLine((text) => {
-    try {
-      return (JSON.parse(text) as { readonly id?: unknown }).id === id;
-    } catch {
-      return false;
-    }
-  }, { description: `the ${method} response` });
-  const response = JSON.parse(line) as { readonly error?: unknown; readonly result?: unknown };
-  if (response.error !== undefined || response.result === undefined) throw new Error(`${child.label} ${method} failed: ${line}`);
 }
 
 async function waitForExit(child: TestProcess): Promise<number> {

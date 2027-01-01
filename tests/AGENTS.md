@@ -1,6 +1,6 @@
 # 测试
 
-需要模型、KAP 会话或隔离工作区时使用 [testkit](../packages/testkit/README.md)。手动创建的模型在收尾时调用 `verify()`。
+需要模型、引擎会话或隔离工作区时使用 [testkit](../packages/testkit/README.md)。手动创建的模型在收尾时调用 `verify()`。
 
 跨包读取未在包依赖中声明的文件时，在 [CI 选测脚本](../scripts/select-vitest-targets.mjs) 登记这个依赖。
 
@@ -12,12 +12,11 @@ PR 默认不跑选测脚本里 `AFTER_MERGE` 登记的慢测试，也不在第�
 
 - 引擎的回合和工具：`packages/agent-core-v2/test/integration/conversation/`。断言下一次模型请求和回合结果，不断言内部事件名。
 - 权限和安全：`packages/agent-core-v2/test/agent/` 下的 `permissionRules/`、`permissionPolicy/`、`toolApproval/`，走真实的规则和策略。
-- KAP 的字段、错误码和帧：`packages/kap-server/test/`。跨服务端与引擎的行为用 [KAP 场景](scenarios/AGENTS.md)。
+- SDK 的导出面、事件和错误码：`packages/node-sdk/test/`。要经过 SDK、引擎和磁盘，或者要重启进程的行为用[集成场景](scenarios/AGENTS.md)。
 - TUI 的显示、按键和文案：`apps/kimi-code/test/tui/`。
 - `kimi -p`：参数和输出格式在 `apps/kimi-code/test/cli/`，退出码、管道和 `Ctrl+C` 在 `tests/e2e/scenarios/print/`。
 - 已发布版本写的会话：`tests/scenarios/released-sessions.test.ts`，新语料用 `pnpm qa:capture-released <版本>` 生成。
-- 进程被强杀后恢复：`tests/scenarios/cold-recovery.test.ts`。
-- 断线重连、实时和回放不一致：`tests/scenarios/replay.test.ts`。
+- 进程被强杀后恢复：`tests/scenarios/session-recovery.test.ts`，Tower 的恢复在 `tests/scenarios/tower.test.ts`。
 
 同一个行为只在选出的那层放一条代表，边界值和配置组合放在能复现的最低一层。
 

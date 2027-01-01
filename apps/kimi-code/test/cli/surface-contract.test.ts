@@ -10,7 +10,7 @@ import { BUILTIN_SLASH_COMMANDS } from '#/tui/commands/registry';
 const REPOSITORY = resolve(import.meta.dirname, '../../../..');
 const REMOVED_COMMANDS = ['app', 'install-desktop', 'web', 'remote-control', 'remote', 'rc', 'vis', 'acp'];
 const REMOVED_SLASH_COMMANDS = ['web', 'remote-control', 'rc', 'desktop'];
-const REMOVED_DIRECTORIES = ['apps/desktop', 'apps/vscode', 'apps/vis', 'packages/acp-server', 'packages/vite-preset'];
+const REMOVED_DIRECTORIES = ['apps/desktop', 'apps/vscode', 'apps/vis', 'packages/acp-server', 'packages/vite-preset', 'packages/kap-server', 'packages/remote-control'];
 
 function program(): Command {
   return createProgram(

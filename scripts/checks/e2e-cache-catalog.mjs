@@ -17,7 +17,7 @@ const BREAK_PARTS = ['header', 'history'];
 const KINDS = {
   explicit: { where: (test) => test.startsWith(CACHE_SCENARIOS) && test.endsWith('.spec.ts'), place: `a scenario in ${CACHE_SCENARIOS}` },
   implicit: { where: (test) => test.startsWith('tests/e2e/scenarios/') && !test.startsWith(CACHE_SCENARIOS) && test.endsWith('.spec.ts'), place: `a scenario in tests/e2e/scenarios/ outside ${CACHE_SCENARIOS}` },
-  kap: { where: (test) => test.startsWith('tests/scenarios/'), place: 'a KAP scenario in tests/scenarios/' },
+  integration: { where: (test) => test.startsWith('tests/scenarios/'), place: 'an integration scenario in tests/scenarios/' },
   engine: { where: (test) => /^packages\/[^/]+\/test\//.test(test), place: 'a package test in packages/<name>/test/' },
 };
 const ID = /^[A-F][0-9]+$/;
@@ -129,7 +129,7 @@ function entryProblems(entry, index, readText, parsed) {
     }
     if (item.case !== undefined && (!filled(item.case) || !text.includes(item.case))) problems.push(`${name}: ${item.test} has no case ${JSON.stringify(item.case)}`);
     const explicit = item.kind === 'explicit';
-    const namedTest = filled(item.case) && (item.kind === 'kap' || item.kind === 'engine');
+    const namedTest = filled(item.case) && (item.kind === 'integration' || item.kind === 'engine');
     if (!explicit && !(expectsBreak && namedTest)) continue;
     if (!parsed.has(item.test)) parsed.set(item.test, declarations(item.test, text));
     const { calls, error } = parsed.get(item.test);
