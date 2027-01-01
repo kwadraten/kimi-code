@@ -711,13 +711,16 @@ class RtsService {
       const claim = claimJobs(registry, { owner: this.context.caller, ...input, now: this.now });
       return {
         ...claim,
-        files: claim.claimed.map((job) => runnerJob(registry, job)),
+        files: claim.claimed.map((job) => ({
+          ...runnerJob(registry, job),
+          resultsDir: this.context.store.abs(`${RTS_RESULTS_DIR}/${job.jobId.slice(0, 12)}-${String(job.attempt)}`),
+        })),
         remaining: remainingBudget(registry),
         resultsDir: RTS_RESULTS_DIR,
       };
     });
     const jobFiles = await Promise.all(files.map((file) => this.registry.saveJobFile(file.jobId, file)));
-    return { claimed: claimed.map((job, index) => ({ ...job, jobFile: jobFiles[index] })), ...rest };
+    return { claimed: claimed.map((job, index) => ({ ...job, jobFile: jobFiles[index], resultsDir: files[index]!.resultsDir })), ...rest };
   }
 
   private heartbeat(input: Input<'rts.heartbeat'>): Promise<unknown> {
