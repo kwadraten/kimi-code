@@ -2,6 +2,7 @@ import ARCHITECTURE_RESEARCH from './architecture-research-v4.md?raw';
 import CLAUDE_INSPIRED_V1 from './claude-inspired-v1.md?raw';
 import CORE_DISCIPLINES_V1 from './core-disciplines.md?raw';
 import CORE_DISCIPLINES_V2 from './core-disciplines-v2.md?raw';
+import OPPONENT_REPLAY from './opponent-replay-v6.md?raw';
 
 import { rtsHash, textHash } from '../hash';
 import {
@@ -128,9 +129,9 @@ interface PromptBundle {
   readonly roles: RoleCriteria;
 }
 
-export const RTS_PROMPT_VERSIONS = ['1', '2', '3', '4', '5'] as const;
+export const RTS_PROMPT_VERSIONS = ['1', '2', '3', '4', '5', '6'] as const;
 export type RtsPromptVersion = (typeof RTS_PROMPT_VERSIONS)[number];
-export const CURRENT_RTS_PROMPT_VERSION: RtsPromptVersion = '5';
+export const CURRENT_RTS_PROMPT_VERSION: RtsPromptVersion = '6';
 
 const PROMPT_BUNDLES: Readonly<Record<RtsPromptVersion, PromptBundle>> = {
   '1': {
@@ -168,6 +169,19 @@ const PROMPT_BUNDLES: Readonly<Record<RtsPromptVersion, PromptBundle>> = {
       transition: [...ROLE_CRITERIA_V4.transition, HUMAN_EVIDENCE],
       validation: [...ROLE_CRITERIA_V4.validation, HUMAN_EVIDENCE],
       reviewer: [...ROLE_CRITERIA_V4.reviewer, HUMAN_EVIDENCE],
+    },
+  },
+  '6': {
+    disciplines: CORE_DISCIPLINES_PROMPT,
+    disciplinesVersion: CORE_DISCIPLINES_VERSION,
+    packages: RTS_PROMPT_PACKAGES,
+    roles: {
+      architecture: [...ROLE_CRITERIA_V4.architecture, HUMAN_EVIDENCE, OPPONENT_REPLAY.trim()],
+      strategy: [...ROLE_CRITERIA_V4.strategy, HUMAN_EVIDENCE, OPPONENT_REPLAY.trim()],
+      counter: [...ROLE_CRITERIA_V4.counter, HUMAN_EVIDENCE, OPPONENT_REPLAY.trim()],
+      transition: [...ROLE_CRITERIA_V4.transition, HUMAN_EVIDENCE, OPPONENT_REPLAY.trim()],
+      validation: [...ROLE_CRITERIA_V4.validation, HUMAN_EVIDENCE, OPPONENT_REPLAY.trim()],
+      reviewer: [...ROLE_CRITERIA_V4.reviewer, HUMAN_EVIDENCE, OPPONENT_REPLAY.trim()],
     },
   },
 };

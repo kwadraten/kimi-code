@@ -69,6 +69,7 @@ describe('RTS prompt composer', () => {
     ['3', '95e7f07e8f656a53d0f61df2f37e256240d414cfebce2dc756c0be557d65d0dc'],
     ['4', 'e0081c0a931990361a8daa93d631bf547db86f1dbc18a71f0e80f62812482e71'],
     ['5', 'eff240443b941dcde6a8b5265218d6029dc562d92bc8100752fc6b31d01be615'],
+    ['6', 'e9600fd5fd065023658242ce6954031229a0834d20cf1cf977bca3d8e8124f10'],
   ])('never changes published prompt version %s — add a version instead', (version, expected) => {
     const hashes = Object.fromEntries(
       MATRIX.map(([role, profile]) => [`${role}/${profile}`, promptConfigHash(config(role, profile, version))]),
@@ -117,8 +118,17 @@ describe('RTS prompt composer', () => {
     expect(layers).toContain('counterexamples');
   });
 
+  it.each(MATRIX)('compares opponent replay evidence for %s with %s starting in v6', (role, profile) => {
+    const layers = composeRtsLayers(config(role, profile));
+    expect(layers).toContain("Study a strong opponent's replay");
+    expect(layers).toContain('issued orders and subsequent state changes');
+    expect(layers).toContain('legal live observations');
+    expect(layers).toContain('holdouts out of tuning');
+    expect(composeRtsLayers(config(role, profile, '5'))).not.toContain("Study a strong opponent's replay");
+  });
+
   it('defaults to claude-inspired-v1 and refuses profiles and versions it cannot reproduce', () => {
-    expect(config('strategy')).toEqual({ role: 'strategy', profile: 'claude-inspired-v1', version: '5' });
+    expect(config('strategy')).toEqual({ role: 'strategy', profile: 'claude-inspired-v1', version: '6' });
     expect(resolvePromptConfig({ role: 'strategy', profile: 'none' })).toMatchObject({ ok: false });
     expect(resolvePromptConfig({ role: 'strategy', version: '9' })).toMatchObject({ ok: false });
   });

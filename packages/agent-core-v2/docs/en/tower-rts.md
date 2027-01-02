@@ -56,7 +56,9 @@ Work starts at initialization. Waiting, builds and matches count once across con
 
 Tower, workers and reviewers receive reminders at model requests. They refresh on new turns, missing context, changed settings and expiry, or at the next request after roughly 30 seconds of continuous tool use. Check `time.workRemainingMs`, `time.deadlineRemainingMs` and their minimum `time.remainingMs` for exact balances. Reminders never interrupt tools or force a phase change. Tower decides when to integrate using measured review, build and validation costs. Evaluation jobs have their own `tower.rts.budget`.
 
-Default prompt v5 asks agents to consult relevant human videos, replays or notes if supplied. Tower gives every worker and reviewer explicit paths, reading instructions and known timestamps, checking access from private worktrees. Pass up to 32 paths or point to an index. Paths confer no permissions. Cite the file and frame, timestamp or section. Separate observations from inferred motives. Report inaccessible sources and proceed with available evidence when none were supplied.
+Default prompt v6 asks Tower to send the replay path, seats, frames and a specific question for a strong rival in an authorized completed training game. Compare orders with actual outcomes on both sides. Propose a response using legal observations and test it across starts. Keep holdouts separate. Versions 1–5 remain reproducible.
+
+The prompt also asks agents to consult relevant human videos, replays or notes if supplied. Tower gives every worker and reviewer explicit paths, reading instructions and known timestamps, checking access from private worktrees. Pass up to 32 paths or point to an index. Paths confer no permissions. Cite the file and frame, timestamp or section. Separate observations from inferred motives. Report inaccessible sources and proceed with available evidence when none were supplied.
 
 ## Messages
 

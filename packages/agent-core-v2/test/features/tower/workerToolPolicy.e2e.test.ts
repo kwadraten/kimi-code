@@ -347,7 +347,7 @@ describe('tower worker tool policy inheritance', () => {
       await waitForWorkerDone(session, workerAgentId);
 
       const requests = model.requests('subagent');
-      const layers = composeRtsLayers({ role: 'strategy', profile: 'claude-inspired-v1', version: '5' });
+      const layers = composeRtsLayers({ role: 'strategy', profile: 'claude-inspired-v1', version: '6' });
       for (const request of requests) {
         expect(request.view.system).toContain(TOWER_WORKER_ROLE);
         expect(request.view.system).toContain(layers);

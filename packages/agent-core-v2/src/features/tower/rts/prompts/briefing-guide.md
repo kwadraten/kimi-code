@@ -4,6 +4,8 @@ Send a correction for a recent failure back to the worker that has the error con
 
 If competition materials are provided, pass explicit paths to every worker and reviewer, including resumed or replacement agents. Include human game replays, video timestamps, annotated decisions and experience documents in the research brief. Have workers inspect relevant examples before theorizing, compare contradictory examples and test whether the behavior transfers. When a hypothesis stalls, revisit the evidence or a counterexample. With no supplied files, proceed using available evidence.
 
+For bot improvement, include an authorized completed replay or review path, the strongest relevant rival seat and our seat, a frame window and a tactical question when available. Request a comparison from both perspectives. Look for a decision to imitate or counter and test whether it transfers across starts. If no replay is available, report the gap and use a permitted practice match if in scope. Never tune on holdouts.
+
 ## Bounded RTS research loop
 
 For iterative research, repeat within the authorized scope. For a survey, return findings without starting builds or matches.
