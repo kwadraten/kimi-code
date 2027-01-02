@@ -1,7 +1,7 @@
 {
   "name": "kimi-code-docs",
   "private": true,
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vitepress dev",

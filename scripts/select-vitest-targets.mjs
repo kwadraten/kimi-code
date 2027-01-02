@@ -31,9 +31,10 @@ export const NO_VITEST = [
   /^release-notes\//,
   /^scripts\//,
   /^skills\//,
+  /^third_party\//,
   /^tests\/[^/]+\.(?:md|yaml)$/,
   /^[^/]+\.md$/,
-  /^(?:LICENSE|Makefile|flake\.nix|flake\.lock)$/,
+  /^(?:LICENSE(?:-MIT)?|Makefile|flake\.nix|flake\.lock)$/,
   /^\.(?:editorconfig|env\.example|gitattributes|gitignore|oxfmtrc\.json|oxlintrc\.json|oxlintrc\.ratchet\.json)$/,
 ];
 

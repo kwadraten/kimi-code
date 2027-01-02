@@ -124,6 +124,7 @@
                   ./tsconfig.json
                   ./vitest.config.ts
                   ./LICENSE
+                  ./LICENSE-MIT
                 ]
                 ++ workspacePaths
               );
@@ -193,7 +194,7 @@
             meta = {
               description = "Kimi Code CLI";
               homepage = "https://github.com/MoonshotAI/kimi-code";
-              license = lib.licenses.mit;
+              license = lib.licenses.gpl3Only;
               mainProgram = "kimi";
               platforms = systems;
             };

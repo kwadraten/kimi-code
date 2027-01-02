@@ -3,7 +3,7 @@
   "version": "0.4.3",
   "private": true,
   "description": "Loop, llm, tool, and store runtime without DI.",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "author": "Moonshot AI",
   "homepage": "https://github.com/MoonshotAI/kimi-code/tree/main/packages/core#readme",
   "repository": {

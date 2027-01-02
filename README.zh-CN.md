@@ -1,6 +1,6 @@
 # Kimi Code CLI
 
-[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Docs](https://img.shields.io/badge/docs-online-blue)](https://moonshotai.github.io/kimi-code/zh/)
+[![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE) [![Docs](https://img.shields.io/badge/docs-online-blue)](https://moonshotai.github.io/kimi-code/zh/)
 
 [Documentation](https://moonshotai.github.io/kimi-code/zh/) · [Issues](https://github.com/MoonshotAI/kimi-code/issues) · [English](README.md)
 
@@ -105,4 +105,4 @@ pnpm build      # 构建所有包
 
 ## 许可证
 
-基于 [MIT](LICENSE) 协议发布。
+按 [GNU 通用公共许可证第 3 版](LICENSE)发布。来自 [MoonshotAI/kimi-code](https://github.com/MoonshotAI/kimi-code) 的代码原以 [MIT 许可证](LICENSE-MIT)发布，每份副本都要保留它的声明。条款不同的部分见 [NOTICE.md](NOTICE.md)。

@@ -123,7 +123,7 @@ describe('native release artifacts', () => {
     const checksumPath = `${archivePath}.sha256`;
     expect(existsSync(archivePath)).toBe(true);
     expect(existsSync(checksumPath)).toBe(true);
-    expect(zipEntryNames(archivePath)).toEqual([executableName]);
+    expect(zipEntryNames(archivePath)).toEqual([executableName, 'LICENSE', 'LICENSE-MIT']);
     expect(readZipEntry(archivePath, executableName).toString('utf-8')).toBe(binaryContent);
     expect(readFileSync(checksumPath, 'utf-8')).toBe(
       `${sha256(readFileSync(archivePath))}  kimi-code-${target}.zip\n`,

@@ -55,9 +55,33 @@ job ID 是评测键的哈希，评测键包括 genome、方法库、转换集、
 
 每份证据都绑定候选 commit、构建、方法库、转换集、接口版本和引擎版本。发布门禁对 L1 至 L4 都检查这项绑定，遗传 actor 也只读取绑定相同的训练证据，并按排名从最优前沿中抽取亲本。
 
-统计方法遵循 Ares 使用的定义：按地图、阵营、对手和 seed 配对；区间按 seed 聚类；序贯判定使用 empirical Bernstein 界。Ares 采用 GPL-3.0，因此这里根据定义重新实现。
+统计方法遵循 Ares 使用的定义：按地图、阵营、对手和 seed 配对；区间按 seed 聚类；序贯判定使用 empirical Bernstein 界。这里根据定义重新实现，没有复制 Ares 的源码。
 
 默认发布策略（64 个 seed 聚类、alpha 0.05、最差对手不低于 -0.1、无效格不超过 2%、决策耗时 p95 为 200 ms、不允许超时）只是起点，尚未用真实对局校准。可以传入 `policy` 覆盖。
+
+## 引擎
+
+`third_party/ra-arena` 是进行正式对局的引擎，包括 RA Arena 的无头主机、对局裁判，以及两者依赖的 VERA20K 修改版。它是一个 git subtree，只包含 `third_party/ra-arena.keep.json` 列出的路径。不要手工修改其中的文件；应在 RA Arena 中修改，再导入新的 commit：
+
+```sh
+node scripts/sync-ra-arena.mjs <仓库> <commit>
+```
+
+脚本先筛选文件再导入，因此 VERA20K 法律声明中保留权利的图像不会进入 Git 历史。
+
+构建引擎需要 Rust 和 .NET 10 SDK。构建后即可执行一个已领取的 job：
+
+```sh
+node scripts/rts-engine/build.mjs
+node scripts/rts-engine/run-matches.mjs --job .tower/rts/jobs/<jobId>.json --bots bots.json
+```
+
+- `RA2_DIR` 或 `--game` 指定你自己的 Yuri's Revenge 数据目录。本仓库不包含任何游戏数据。
+- `bots.json` 给出两组各自的启动命令和固定的对局设置。[`engine.test.ts`](../../test/features/tower/rts/engine.test.ts) 是完整示例，使用 `scripts/rts-engine/example-bot.mjs` 中的小型 bot；构建好引擎并设置 `RA2_DIR` 后，这项测试才会运行。bot 使用的协议见 `third_party/ra-arena/docs/bot-protocol.md`。
+- 如果 job 的引擎版本、基线或 bot 构建与实际要运行的不一致，命令会拒绝执行。`--describe` 输出评测键所需的引擎版本。
+- 命令把结果写入 job 的 `resultsDir`，到达预留时长即停止，重新模拟每份 replay，并生成供 `tower.rts.settle` 使用的 `result.json`。一对对局的最终状态如果相同，就不能说明候选有任何效果；所有配对都如此时，检查项 `arms-differ` 不通过。
+
+Tower 本身仍不启动任何引擎。引擎是独立的程序，只通过文件与它交换数据。
 
 ## 方法的运行时含义
 
@@ -100,12 +124,12 @@ agent ID 只在一个会话内唯一，因此用会话加 agent ID 来标识一�
 
 | 来源 | commit | 许可证 | 用途 |
 | --- | --- | --- | --- |
-| [Kimi Code](https://github.com/kwadraten/kimi-code) | `f1919722ee9915f665cb41f746c6fb9c0a9b0f45` | MIT | 直接扩展 |
-| [RA Arena](https://github.com/kwadraten/ra-arena)，Ares 0.1.0 位于 `sparring/rust/ares` | `94dbd216c92aca9256e42ec7de7ae4a0a63e520a` | GPL-3.0 | 只读取结果文件，不复制源码 |
-| VERA20K 0.5.0，位于 RA Arena 的 `third_party/vera20k` | 同上 | GPL-3.0-only 及附加条款 | 只作为外部进程，不复制源码 |
+| [Kimi Code](https://github.com/kwadraten/kimi-code) | `f1919722ee9915f665cb41f746c6fb9c0a9b0f45` | MIT；从本仓库起为 GPL-3.0-only | 直接扩展 |
+| [RA Arena](https://github.com/kwadraten/ra-arena)，Ares 0.1.0 位于 `sparring/rust/ares` | `94dbd216c92aca9256e42ec7de7ae4a0a63e520a` | GPL-3.0 | 无头主机、裁判和协议位于 `third_party/ra-arena`。不包含 Ares，只读取它的结果文件 |
+| VERA20K 0.5.0，位于 RA Arena 的 `third_party/vera20k` | 同上 | GPL-3.0-only 及附加条款 | RA Arena 中的修改版属于同一个 subtree，作为独立进程运行 |
 
 ## 不包含的内容
 
-- 引擎工作：性能分析、Exact Fast 与 Approx Fast 模式、引擎 checkpoint。`rts.qualify` 只评判这些模式的测量结果。发布门禁只接受正式引擎的 L4 结果，因此快速模式不能支持发布。
+- 快速引擎模式和 checkpoint：Exact Fast、Approx Fast，以及从保存的状态分支（L3）。引擎核心能够保存和恢复模拟状态（`sim/snapshot.rs`），但对局主机还没有提供相应的命令。`rts.qualify` 只评判这些模式的测量结果。发布门禁只接受正式引擎的 L4 结果，因此快速模式不能支持发布。
 - 游戏 bot。`kernel.ts` 是一个小型参考实现。bot 需要在自己的运行时中实现相同语义，并用 trace 证明。
 - 实验结果。目前来自真实对局的证据只涉及一组 bot 参数，也没有用本模块跑过提示词实验或 K1 发布。[审计文档](tower-rts-audit.md)列出了已验证和受阻的内容。

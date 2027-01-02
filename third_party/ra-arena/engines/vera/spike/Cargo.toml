@@ -1,0 +1,9 @@
+[package]
+build = "../build.rs"
+name = "vera-p0-spike"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+vera20k-core.workspace = true

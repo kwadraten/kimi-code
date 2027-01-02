@@ -26,6 +26,7 @@ const shared: UserConfig = {
 export default defineConfig([
   {
     ...shared,
+    copy: ['../../LICENSE', '../../LICENSE-MIT'],
     entry: ['./src/launcher.ts'],
     banner: { js: '#!/usr/bin/env node' },
     outputOptions: {

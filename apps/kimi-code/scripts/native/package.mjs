@@ -42,6 +42,7 @@ await mkdir(artifactsDir, { recursive: true });
 
 const zip = new ZipFile();
 zip.addFile(sourceBinary, execName, { mode: 0o100755 });
+for (const name of ['LICENSE', 'LICENSE-MIT']) zip.addFile(resolve(import.meta.dirname, '../../../..', name), name);
 zip.end();
 await pipeline(zip.outputStream, createWriteStream(artifactPath));
 

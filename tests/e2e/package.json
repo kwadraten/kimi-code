@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "End-to-end scenarios: simulated user input against the real product processes, with the testkit fake model as the only fake.",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

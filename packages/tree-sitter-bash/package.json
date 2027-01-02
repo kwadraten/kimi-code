@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "A pure-TypeScript bash parser producing a syntax tree whose named node types match tree-sitter-bash one-to-one.",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "author": "Moonshot AI",
   "homepage": "https://github.com/MoonshotAI/kimi-code/tree/main/packages/tree-sitter-bash#readme",
   "repository": {

@@ -1,0 +1,17 @@
+[package]
+name = "ra-arena-wasm-worker"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+sha2 = "0.10"
+serde_json.workspace = true
+wasmparser = "0.245"
+vera20k-wasm-ext = { path = "../../../third_party/vera20k/crates/wasm-ext" }
+
+[dev-dependencies]
+wat = "=1.245.1"

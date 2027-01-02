@@ -58,4 +58,6 @@
 | 会话恢复、旧版本会话、压缩、提示缓存、后台任务、钩子 | [`tests/scenarios`](../tests/scenarios/AGENTS.md)，走 SDK 和真实的 `kimi` 进程 |
 | Tower 的派出、消息、审查、合并门禁，以及进程被杀后的接手 | `tests/scenarios/tower.test.ts`，细节在 `packages/agent-core-v2/test/features/tower/` |
 | 终端界面 | [`tests/e2e`](../tests/e2e/README.md) |
+| RTS 评测任务在真实引擎上打完对局并登记证据 | `packages/agent-core-v2/test/features/tower/rts/engine.test.ts`。需要先构建引擎并设置 `RA2_DIR`，CI 没有游戏数据，所以那里会跳过。`.github/workflows/rts-engine.yml` 只构建引擎并跑不需要游戏数据的测试 |
+| 从引擎 checkpoint 分支（L3） | 还没有。引擎核心能保存和恢复状态（`sim/snapshot.rs`），但对局主机没有提供对应的命令 |
 | 原地升级、启动耗时、长会话耗时 | `tests/scenarios/nightly`、`tests/scenarios/perf`，只在每晚的工作流里跑 |

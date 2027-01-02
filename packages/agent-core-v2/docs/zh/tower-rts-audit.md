@@ -19,11 +19,18 @@
 
 | 来源 | 版本 | 许可证 | 边界 |
 | --- | --- | --- | --- |
-| RA Arena | `94dbd216c92aca9256e42ec7de7ae4a0a63e520a` | GPL-3.0 | Tower 只读取结果文件，不复制源码 |
-| Ares，位于 `sparring/rust/ares` | 0.1.0 | GPL-3.0 | 独立进程，通过 stdin 和 stdout 传输 JSON 行 |
+| RA Arena | `94dbd216c92aca9256e42ec7de7ae4a0a63e520a` | GPL-3.0 | 以 git subtree 放在 `third_party/ra-arena`，共 2,702 个文件：无头主机、对局裁判、协议及其依赖。它们可以单独构建，并作为独立进程运行 |
+| Ares，位于 `sparring/rust/ares` | 0.1.0 | GPL-3.0 | 不包含在本仓库。独立进程，通过 stdin 和 stdout 传输 JSON 行 |
 | VERA20K，位于 `third_party/vera20k` | 0.5.0（`f13dd5b2`），补丁见 RA Arena 的 `docs/vera-patches.md` | GPL-3.0-only 及附加条款 | 独立进程，使用 `ra-arena-vera run` 和 `verify` |
 
-Kimi Code 采用 MIT 许可证。如果把 VERA20K 或 Ares 的源码复制到本仓库，随之分发的内容就要遵守 GPL-3.0 条款，因此需要先就许可证作出决定。
+本仓库的所有者决定改用 GPL-3.0-only，以便把引擎纳入仓库。来自 MoonshotAI/kimi-code 的代码以 MIT 许可证发布，只要保留其声明就允许这样做，见 `LICENSE-MIT` 和 `NOTICE.md`。
+
+VERA20K 的法律声明另有以下条款，对这份副本同样有效：
+
+- 修改版不得称为 VERA20K，也不得使用与之相近的名称、标志或图标。本仓库的文档称它为 RA Arena 引擎，只在说明来源时提到 VERA20K。
+- 声明中保留权利的品牌图像、截图和其他图像没有导入。
+- 导入了 `data/Terrain/vera_ice.mix`，因为缺少它引擎无法编译。它使用 Yuri's Revenge 的地块尺寸和雪地调色板，声明没有授予单独使用这些图像的权利。
+- 声明请求不要把这份作品用于商业用途，但这不是许可条件。
 
 ## 契约
 
