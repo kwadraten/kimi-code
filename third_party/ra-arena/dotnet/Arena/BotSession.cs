@@ -65,6 +65,7 @@ internal sealed class BotSession : IDisposable
         null;
     private bool _chunkObservations;
     internal bool WantsPlaceable { get; private set; }
+    internal bool WantsIdentity { get; private set; }
     internal bool WantsCommandEvents { get; private set; }
     internal bool WantsMatchInfo { get; private set; }
 
@@ -153,11 +154,12 @@ internal sealed class BotSession : IDisposable
             (session.WantsMatchInfo, session._chunkObservations) = BotProtocol.NegotiateMatch(msg.Capability);
             var extensions = msg.Extensions?.Split(',') ?? [];
             session.WantsPlaceable = extensions.Contains("placeable-v1");
+            session.WantsIdentity = extensions.Contains("identity-v1");
             session.WantsCommandEvents = extensions.Contains("command-events-v1");
             session.StartupMs = startup.Elapsed.TotalMilliseconds;
-            if (launch.ChargeBetweenRequests)
+            if (timing?.NoCpuLimit != true)
                 session._lastProcessCpu = session.CpuTime();
-            else
+            if (spec.Kind == "exe")
             {
                 bot.DisplayName = msg.Name;
                 bot.Version ??= msg.Version;
@@ -190,15 +192,17 @@ internal sealed class BotSession : IDisposable
     public Task<string[]> DecideOrdersAsync(BotView view, int timeoutMs, CancellationToken ct, TraceStep? trace = null,
         bool accountTimeout = false)
     {
+        if (view.ProductionJobs is { } jobs) _jobs.Bind(jobs, Results);
         if (Results.Length > 0) view = view with { OrderResults = Results.ToArray() };
         long started = Stopwatch.GetTimestamp();
+        int cuts = 0;
         // Only v1 forces JSON. Record the actual format after any lossless fallback.
-        var wire = EncodeObservation(view, trace is { Compact: false } ? null : _observationFormat, ref _lastObservationBytes, out var delivered);
+        var wire = EncodeObservation(view, trace is { Compact: false } ? null : _observationFormat, ref _lastObservationBytes, out var delivered, ref cuts);
         view = delivered;
         if (trace is not null) trace.View = delivered;
         if (trace is { Compact: true })
             trace.Format = wire.Span[0] == (byte)'{' ? "json" : _observationFormat;
-        Profile?.Record(Seat, wire.Length, PipelineProfile.Elapsed(started));
+        Profile?.Record(Seat, wire.Span, PipelineProfile.Elapsed(started), delivered.Tick, cuts);
         if (trace is not null) trace.SerializeMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         return DecideWireAsync(view, wire, timeoutMs, ct, trace, accountTimeout);
     }
@@ -207,6 +211,13 @@ internal sealed class BotSession : IDisposable
         EncodeObservation(view, format, ref capacity, out _);
 
     internal static ReadOnlyMemory<byte> EncodeObservation(BotView view, string? format, ref int capacity, out BotView delivered)
+    {
+        int cuts = 0;
+        return EncodeObservation(view, format, ref capacity, out delivered, ref cuts);
+    }
+
+    private static ReadOnlyMemory<byte> EncodeObservation(BotView view, string? format, ref int capacity,
+        out BotView delivered, ref int cuts)
     {
         delivered = view;
         // Older wire layouts cannot carry optional tactical data or order results.
@@ -242,25 +253,42 @@ internal sealed class BotSession : IDisposable
             using var writer = new Utf8JsonWriter(buffer, new() { Encoder = ObservationJson.Encoder });
             JsonSerializer.Serialize(writer, view, ObservationJson);
         }
+        // One count per actual retry, including two-stage placement pruning.
         // Extra sites must not displace observations already available to old bots.
         // Resolve requests against exactly the indexes delivered, including after fallback.
         if (buffer.WrittenCount > BotProtocol.ObservationBytes && view.Placeable is { } sites)
         {
+            cuts++;
             var ready = sites.Where(row => view.Production.Any(q => q.State == "ready" && q.Type == row.Type)).ToArray();
             return EncodeObservation(view with { TerrainStatus = view.TerrainStatus | 4, Placeable = ready.Length > 0 && ready.Length < sites.Length ? ready : null },
-                null, ref capacity, out delivered);
+                null, ref capacity, out delivered, ref cuts);
         }
         if (buffer.WrittenCount > BotProtocol.ObservationBytes && view.Terrain.Any(t => t.Passable.HasValue))
         {
+            cuts++;
             // Drop optional data first. Preserve the sampled cells and action anchors.
             bool zones = view.Terrain.Any(t => t.Zones is not null);
             var terrainFallback = view.Terrain.Select(t => zones ? t with { Zones = null } :
                 new TerrainCell(t.X, t.Y, t.Kind, t.Gems, t.Object, t.Overlay)).ToArray();
-            return EncodeObservation(view with { Terrain = terrainFallback, TerrainStatus = view.TerrainStatus | (zones ? 8 : 16) }, null, ref capacity, out delivered);
+            return EncodeObservation(view with { Terrain = terrainFallback, TerrainStatus = view.TerrainStatus | (zones ? 8 : 16) }, null, ref capacity, out delivered, ref cuts);
         }
         if (buffer.WrittenCount > BotProtocol.ObservationBytes && view.Obstacles is not null)
+        {
+            cuts++;
             return EncodeObservation(view with { Obstacles = null, TerrainStatus = view.TerrainStatus | 2 },
-                null, ref capacity, out delivered);
+                null, ref capacity, out delivered, ref cuts);
+        }
+        if (buffer.WrittenCount > BotProtocol.ObservationBytes && view.IdentityEvents is { } events)
+        {
+            cuts++;
+            if (events.Length > 1 || view.ProductionJobs is not null || view.Buildings.Any(b => b.Passengers is not null))
+                return EncodeObservation(view with {
+                    IdentityEvents = [new("gap", events[0].Frame)], ProductionJobs = null,
+                    Buildings = view.Buildings.Select(b => b with { Passengers = null }).ToArray()
+                }, null, ref capacity, out delivered, ref cuts);
+            // A missing negotiated field also signals a gap, even at the exact byte limit.
+            return EncodeObservation(view with { IdentityEvents = null }, null, ref capacity, out delivered, ref cuts);
+        }
         buffer.GetSpan(1)[0] = (byte)'\n';
         buffer.Advance(1);
         capacity = Math.Min(buffer.WrittenCount + 256, BotProtocol.ObservationBytes);
@@ -317,6 +345,7 @@ internal sealed class BotSession : IDisposable
         var msg = await ExchangeAsync(wire, TimeSpan.FromMilliseconds(timeoutMs), ct, trace: trace, accountTimeout: accountTimeout);
         var selected = msg.ResolveOrders(view, out var results);
         Results = results;
+        if (WantsIdentity) _jobs.Remember(view, selected, results);
         if (trace is not null)
         {
             trace.Chosen = selected;
@@ -327,9 +356,15 @@ internal sealed class BotSession : IDisposable
             msg.ActionIds.ValueKind == JsonValueKind.Undefined ? msg.ActionId : msg.ActionIds) : selected;
     }
 
+    private readonly JobOrigins _jobs = new();
+
     internal OrderResult[] Results { get; private set; } = [];
 
-    internal void Receipt(string? bits, string? events = null) => ApplyReceipt(Results, bits, events);
+    internal void Receipt(string? bits, string? events = null)
+    {
+        ApplyReceipt(Results, bits, events);
+        if (events is not null) Profile?.Receiver(bits!, events);
+    }
 
     internal static void ApplyReceipt(OrderResult[] results, string? bits, string? events)
     {
@@ -405,8 +440,7 @@ internal sealed class BotSession : IDisposable
         TimingSettings timing, CancellationToken ct, TraceStep? trace, bool realtime = false)
     {
         if (!timing.NoCpuLimit)
-            _budget ??= new(TimeSpan.FromMilliseconds(timing.BotCpuMs),
-                timing.BotCpuBankSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null);
+            _budget ??= CpuBudget.From(timing);
         var clock = Stopwatch.StartNew();
         int softWallMs = _firstDecision ? timing.FirstWallMs : timing.BotWallMs;
         _firstDecision = false;
@@ -414,7 +448,7 @@ internal sealed class BotSession : IDisposable
         ulong? cycles = trace is null ? null : TryCpuCycles();
         try
         {
-            if (_budget is not null) before = _launch.ChargeBetweenRequests ? _lastProcessCpu ?? CpuTime() : CpuTime();
+            if (_budget is not null) before = _lastProcessCpu ?? CpuTime();
             else if (trace is not null) before = TryCpuTime();
             return await MeasuredDecisionAsync(decide, timing.HardWallMs, softWallMs, ct, before, trace, clock, realtime);
         }
@@ -451,7 +485,11 @@ internal sealed class BotSession : IDisposable
                 if (TryCpuTime() is not { } now) break; // the worker may be exiting with a protocol error
                 TimeSpan elapsed = now - start!.Value;
                 if (trace is not null) trace.CpuMs = elapsed.TotalMilliseconds;
-                if (budget.Exceeded(elapsed)) throw BotFault.CpuLimit();
+                if (budget.Exceeded(elapsed))
+                {
+                    Profile?.RecordCpu(Seat, elapsed);
+                    throw BotFault.CpuLimit();
+                }
             }
             string[] actions;
             BotFault? replyFault = null;
@@ -461,6 +499,7 @@ internal sealed class BotSession : IDisposable
             bool hardTimeout = replyFault?.HostWall == true || wall.TotalMilliseconds >= hardWallMs;
 
             TimeSpan? used = start is { } before && TryCpuTime() is { } after ? after - before : null;
+            if (used is { } measured) Profile?.RecordCpu(Seat, measured);
             if (trace is not null) trace.CpuMs = used?.TotalMilliseconds;
             if (hardTimeout) Stop(_worker);
             // Even an immediate error can follow substantial work between requests.
@@ -483,7 +522,7 @@ internal sealed class BotSession : IDisposable
                 _budget = active.Charge(used ?? throw BotFault.Create("crashed"));
                 // Native code can keep working between requests. Charge that time at
                 // the next decision instead of taking a fresh baseline after it ran.
-                if (_launch.ChargeBetweenRequests) _lastProcessCpu = start!.Value + used.Value;
+                _lastProcessCpu = start!.Value + used.Value;
             }
             return actions;
         }
