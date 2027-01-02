@@ -97,7 +97,6 @@ await test('npm stays a single command and only the recovery guide runs the veri
   assert.deepEqual(snippets('apps/kimi-code/README.md'), [install]);
   for (const locale of ['en', 'zh']) {
     assert.deepEqual(snippets(`docs/${locale}/guides/getting-started.md`), [install, install + '@latest', NPM_PATH_REPAIR]);
-    assert.deepEqual(snippets(`docs/${locale}/guides/migration.md`), []);
   }
 });
 

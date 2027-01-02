@@ -7,9 +7,6 @@ scenario(
   {
     releasedSession: '2.10.2',
     workspace: { 'notes.txt': 'edited alpha\nbeta line\n' },
-    except: {
-      acp: 'ACP session/list only lists sessions whose visibility includes acp, and this KAP-written 2.10.2 session has cli/desktop visibility.',
-    },
   },
   async ({ product, model, releasedSession, workspace }) => {
     const probeCommand = "printf '%s%s\\n' ui-payload- from-old-session";

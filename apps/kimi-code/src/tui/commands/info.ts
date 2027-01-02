@@ -54,7 +54,6 @@ import {
 import { detectInstallSource } from '#/cli/update/source';
 import { isManagedUsageProvider } from '../constant/kimi-tui';
 import { formatErrorMessage } from '../utils/event-payload';
-import { sessionWorkDir } from '../utils/session-work-dir';
 import { openUrl } from '#/utils/open-url';
 import { detectShellEnvironment } from '#/utils/process/shell-env';
 import { promptFeedbackAttachment, promptFeedbackInput } from './prompts';
@@ -96,18 +95,7 @@ export async function handleFeedbackCommand(host: SlashCommandHost): Promise<voi
     return;
   }
 
-  const remoteSession =
-    host.state.appState.environment !== undefined &&
-    host.state.appState.environment.environmentId !== 'local';
-  if (remoteSession) {
-    host.showStatus(
-      t({
-        en: 'Codebase attachment is not supported for remote sessions — the scanner only reads the local filesystem.',
-        zh: '远程会话无法附带项目代码，因为只能扫描本地文件。',
-      }),
-    );
-  }
-  const level = await promptFeedbackAttachment(host, remoteSession, availability.session);
+  const level = await promptFeedbackAttachment(host, availability.session);
   if (level === undefined) {
     host.showStatus(t(FEEDBACK_STATUS_CANCELLED));
     return;
@@ -285,7 +273,7 @@ function localStatusFields(appState: AppState) {
   return {
     version: appState.version,
     model: appState.model,
-    workDir: sessionWorkDir(appState),
+    workDir: appState.workDir,
     sessionId: appState.sessionId,
     sessionTitle: appState.sessionTitle,
     thinkingEffort: appState.thinkingEffort,

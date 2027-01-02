@@ -14,7 +14,6 @@ scenario(
   {
     kimiAccount: 'only',
     accountModels: [ACCOUNT_PRO],
-    except: { acp: 'An editor sets the thinking effort of a session itself, and kimi acp has no request that asks the user about it.' },
   },
   async ({ product, model }) => {
     model.script(say('Thought hard about the route.'), say('Thought hard again.'), say('Thought a little.'));

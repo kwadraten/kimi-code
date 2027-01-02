@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'stops just one of two background commands and reports the other command’s failure separately',
-  { except: { acp: 'An editor cannot stop one background command over ACP.' } },
+  {},
   async ({ product, model, workspace }) => {
     const watcher = 'Watch the queue';
     const build = 'Compile the project';

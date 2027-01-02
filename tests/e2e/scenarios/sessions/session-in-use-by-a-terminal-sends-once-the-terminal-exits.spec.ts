@@ -8,11 +8,7 @@ const ASK = 'Anything else?';
 
 scenario(
   'says the session is in use while kimi in another terminal runs it, and sends the message with that terminal’s work once it exits',
-  {
-    onlyOn: ['tui', 'web'],
-    reason:
-      'kimi acp has no "Session in use" prompt to retry from: it answers session/prompt with an error and leaves the rest to the editor. Desktop hides sessions that kimi in a terminal creates until the user imports them from the sidebar\'s List options menu, which this scenario does not drive.',
-  },
+  {},
   async ({ product, model, secondTerminal }) => {
     model.script(say('Ready to build.'), held('build', say('Build finished.')), say('Nothing else.'));
 

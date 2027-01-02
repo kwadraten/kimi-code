@@ -5,8 +5,6 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'returns the original Windows console input mode to the shell after a conversation and /exit',
   {
-    onlyOn: ['tui'],
-    reason: 'The terminal UI owns the console while the user is chatting.',
     exceptPlatforms: { linux: 'Linux uses POSIX terminal modes.', darwin: 'macOS uses POSIX terminal modes.' },
     windowsConsole: true,
   },

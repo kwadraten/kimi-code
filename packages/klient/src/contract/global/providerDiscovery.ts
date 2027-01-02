@@ -1,4 +1,3 @@
-import type { RefreshProviderModelsResponse as KapRefreshProviderModelsResponse } from '@moonshot-ai/kap-server/contract';
 import { z } from 'zod';
 
 import type { ServiceContract } from '../types.js';
@@ -26,7 +25,7 @@ export const refreshProviderModelsResponseSchema = z.object({
       from_display_name: z.string(),
     })
     .optional(),
-}) satisfies z.ZodType<KapRefreshProviderModelsResponse>;
+});
 
 export const providerDiscoveryContract = {
   refreshProviderModels: {

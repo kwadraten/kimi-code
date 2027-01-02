@@ -9,11 +9,7 @@ const AGAIN = 'Paint the gate too.';
 
 scenario(
   'refuses to hand over a session while the other terminal is replying, says why, gives the message back, and lets that terminal finish and carry on',
-  {
-    onlyOn: ['tui', 'web'],
-    reason:
-      'kimi acp has no "Session in use" prompt to take a session over from. Desktop hides sessions that kimi in a terminal creates until the user imports them, and it shares these dialogs with Web.',
-  },
+  {},
   async ({ product, model, secondTerminal }) => {
     model.script(say('Ready to paint.'), held('paint', say('The fence is painted.')), say('The gate is painted.'));
     const terminal = await secondTerminal();

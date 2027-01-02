@@ -68,7 +68,7 @@ PR 标题由 `pr-title-checker` 工作流检查，不合规会失败。
 
 本仓库使用 [changesets](https://github.com/changesets/changesets) 管理版本与发布。
 
-- CLI/TUI、桌面端、`kimi web` 或 VS Code 扩展的用户能感觉到的改动，**必须**写产品 changeset，并从用户的角度写。改动在 `packages/` 里时也一样。
+- CLI 或 TUI 的用户能感觉到的改动，**必须**写产品 changeset，并从用户的角度写。改动在 `packages/` 里时也一样。
 - 用户感觉不到的改动不用写产品 changeset。`packages/` 下各个库的 changeset 可写可不写。
 - 用 `pnpm changeset` 生成并按提示操作（涉及哪些包、什么 bump 级别）。
 - 包选择、版本升级级别和措辞见 [changeset 技能](contributing/skills/gen-changesets/SKILL.md)。在会话中使用[贡献者技能](contributing/skills/)时，给出对应的 `SKILL.md` 路径。

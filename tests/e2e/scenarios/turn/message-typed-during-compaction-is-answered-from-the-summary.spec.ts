@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'holds a message typed while the context is being compacted, then answers it once from the summary, also after a restart',
-  { except: { acp: 'An ACP editor sends /compact as a prompt and waits for it to end before it sends the next one.' } },
+  {},
   async ({ product, model }) => {
     const first = 'Plan the ferry trip.';
     const firstReply = 'Take the harbor ferry at nine.';

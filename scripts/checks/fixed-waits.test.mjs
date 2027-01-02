@@ -12,9 +12,9 @@ function countIn(text) {
 
 await test('isCheckedFile looks at test sources and skips the checks themselves', () => {
   assert.equal(isCheckedFile(FILE), true);
-  assert.equal(isCheckedFile('apps/desktop/e2e/core-turn.spec.ts'), true);
+  assert.equal(isCheckedFile('apps/kimi-code/e2e/core-turn.spec.ts'), true);
   assert.equal(isCheckedFile('packages/testkit/test/model.test.ts'), true);
-  assert.equal(isCheckedFile('packages/kap-server/src/server.ts'), false);
+  assert.equal(isCheckedFile('packages/node-sdk/src/server.ts'), false);
   assert.equal(isCheckedFile('scripts/checks/fixed-waits.test.mjs'), false);
   assert.equal(isCheckedFile('packages/klient/node_modules/x/test/a.test.ts'), false);
 });
@@ -62,8 +62,8 @@ await test('timers from node:timers/promises count under the name they were impo
 });
 
 await test("Playwright's waitForTimeout counts", () => {
-  assert.deepEqual(countFixedWaits([{ file: 'apps/desktop/e2e/a.spec.ts', text: 'await page.waitForTimeout(500);' }]), {
-    'wait-for-timeout': { 'apps/desktop/e2e/a.spec.ts': 1 },
+  assert.deepEqual(countFixedWaits([{ file: 'apps/kimi-code/e2e/a.spec.ts', text: 'await page.waitForTimeout(500);' }]), {
+    'wait-for-timeout': { 'apps/kimi-code/e2e/a.spec.ts': 1 },
   });
 });
 

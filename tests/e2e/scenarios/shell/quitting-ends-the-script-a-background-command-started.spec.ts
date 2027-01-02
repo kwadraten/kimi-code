@@ -11,7 +11,6 @@ scenario(
   'ends a background command and the script it started when the user quits',
   {
     workspace: { 'watch.sh': SCRIPT },
-    except: { acp: 'Over ACP a background command stays a running tool call for the editor, and the driver closes kimi acp only when no tool call is running.' },
   },
   async ({ product, model, workspace }) => {
     const command = 'bash watch.sh; true';

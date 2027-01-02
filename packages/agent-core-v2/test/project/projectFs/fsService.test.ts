@@ -27,11 +27,10 @@ import { IProjectFsService } from '#/project/projectFs/fs';
 import { ProjectFsService } from '#/project/projectFs/fsService';
 import { IProjectGitService } from '#/project/projectGit/projectGit';
 import { ProjectGitService } from '#/project/projectGit/projectGitService';
-import { HandshakeError } from '#/remote/client/connection';
 import { slashPathOf } from '@moonshot-ai/testkit/fixtures';
 import picomatch from 'picomatch';
 import { create as createTar } from 'tar';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 // The commands of these tests are fakes that answer to the bare names, on every system.
 vi.mock('#/environment/programPath', async (importOriginal) => ({
@@ -482,42 +481,45 @@ function resolverFor(environment: FakeEnvironment): EnvironmentResolver {
   };
 }
 
-function makeRemoteSession(
-  files: Record<string, string | Buffer>,
-  handler: RunHandler,
-  events: Array<{ event: string; properties: Record<string, unknown> }> = [],
-  environmentId = 'ssh-dev',
-  homeDir = '/home/target',
-  hostFs?: IHostFileSystem,
-  target: {
-    readonly osKind?: string;
-    readonly osArch?: string;
-    readonly fs?: IHostFileSystem;
-    readonly runner?: IHostProcessService;
-  } = {},
+function makeBareSession(
+  hostFs: IHostFileSystem,
+  runner: IHostProcessService = fakeRunner(() => ({ stdout: '', exitCode: 127 })),
+  host: { readonly osKind?: string; readonly osArch?: string } = {},
 ): IProjectFsService {
   const environment = new FakeEnvironment(
-    { environmentId, generation: 'test' },
-    { capabilities: ['process'], host: { homeDir, osKind: target.osKind, osArch: target.osArch } },
+    { environmentId: 'local', generation: 'test' },
+    { capabilities: ['process'], host: { homeDir: '/home/test', ...host } },
   );
-  Object.defineProperty(environment, 'process', { value: target.runner ?? fakeRunner(handler) });
-  if (target.fs !== undefined) Object.defineProperty(environment, 'fs', { value: target.fs });
+  Object.defineProperty(environment, 'process', { value: runner });
   const resolver = resolverFor(environment);
   const service = new ProjectFsService(
     stubWorkspaceContext(),
     stubWorkspaceDirs(),
-    hostFs ?? fakeFs(files),
+    hostFs,
     resolver,
-    telemetryStub(events),
+    telemetryStub([]),
     workspaceGitStub(defaultGitStub()),
-    environmentId,
+    'local',
   );
   Object.defineProperty(service, 'fdResolution', { value: null, configurable: true, writable: true });
   return service;
 }
 
-function makeRemoteWalkSession(backend: IHostFileSystem): IProjectFsService {
-  return makeRemoteSession({}, () => ({ stdout: '', exitCode: 127 }), [], 'ssh-dev', '/home/target', backend);
+async function onLocalOpenHarmony(run: (paths: { readonly fixtureDir: string; readonly fdPath: string }) => Promise<void>): Promise<void> {
+  const fixtureDir = mkdtempSync(join(tmpdir(), 'kimi-fs-ohos-fd-'));
+  const shareDir = slashPathOf(join(fixtureDir, 'home'));
+  const savedPlatform = process.platform;
+  const savedArch = process.arch;
+  vi.stubEnv('KIMI_CODE_HOME', shareDir);
+  Object.defineProperty(process, 'platform', { value: 'openharmony' });
+  Object.defineProperty(process, 'arch', { value: 'arm64' });
+  try {
+    await run({ fixtureDir, fdPath: join(shareDir, 'bin', 'fd') });
+  } finally {
+    Object.defineProperty(process, 'platform', { value: savedPlatform });
+    Object.defineProperty(process, 'arch', { value: savedArch });
+    rmSync(fixtureDir, { recursive: true, force: true });
+  }
 }
 
 async function buildUnsignedOhosFdArchive(fixtureDir: string): Promise<Buffer> {
@@ -866,7 +868,6 @@ describe('WorkspaceFsService git batches', () => {
         if (cwd === '/invalid-cwd') throw new EnvironmentError('environment.invalid_cwd', 'invalid');
         if (cwd === '/conflict') throw new EnvironmentError('environment.conflict', 'conflict');
         if (cwd === '/unavailable') throw new EnvironmentError('environment.unavailable', 'unavailable');
-        if (cwd === '/handshake') throw new HandshakeError('handshake');
         return { branch: 'main', ahead: 0, behind: 0, entries: {}, additions: 0, deletions: 0, pullRequest: null };
       },
       pullRequest: async () => null,
@@ -875,7 +876,7 @@ describe('WorkspaceFsService git batches', () => {
       findWorkTree: async () => null,
       currentBranch: async () => null,
     };
-    const roots = ['__proto__', '/missing-env', '/invalid-cwd', '/conflict', '/unavailable', '/handshake'];
+    const roots = ['__proto__', '/missing-env', '/invalid-cwd', '/conflict', '/unavailable'];
     const files = Object.fromEntries(roots.filter(root => root.startsWith('/')).map(root => [`${root}/placeholder`, '']));
     const fs = makeSession(
       { '__proto__/placeholder': '', ...files },
@@ -898,7 +899,6 @@ describe('WorkspaceFsService git batches', () => {
       '/invalid-cwd': { code: 40001, msg: 'invalid' },
       '/conflict': { code: 40901, msg: 'conflict' },
       '/unavailable': { code: 40926, msg: 'unavailable' },
-      '/handshake': { code: 40926, msg: 'handshake' },
     });
   });
 });
@@ -1003,7 +1003,7 @@ describe('WorkspaceFsService.search', () => {
       walks += 1;
       return walk(...args);
     };
-    const fs = makeRemoteWalkSession(backend);
+    const fs = makeBareSession(backend);
 
     const capped = await fs.search({ query: 'ts', limit: 2, follow_gitignore: false });
     expect(capped.items.map((item) => item.path)).toEqual(['a.ts', 'm.ts']);
@@ -1025,7 +1025,7 @@ describe('WorkspaceFsService.search', () => {
       'weak-one.tmp.ts': '',
       'weak-two.tmp.ts': '',
     });
-    const dotFs = makeRemoteWalkSession(dotBackend);
+    const dotFs = makeBareSession(dotBackend);
     const exact = await dotFs.search({ query: '.tmp', limit: 1, follow_gitignore: false });
     expect(exact.items.map((item) => item.path)).toEqual(['.tmp']);
     expect(exact.truncated).toBe(true);
@@ -1193,7 +1193,7 @@ describe('WorkspaceFsService requests about files', () => {
     backend.mkdir = async (path) => {
       throw failures[path]!;
     };
-    const fs = makeRemoteWalkSession(backend);
+    const fs = makeBareSession(backend);
 
     await expect(fs.mkdir({ path: 'missing/new', recursive: false })).rejects.toMatchObject({ code: 'fs.path_not_found', message: 'parent not found: missing/new' });
     await expect(fs.mkdir({ path: 'notes.txt/new', recursive: false })).rejects.toMatchObject({ code: 'fs.path_not_found', message: 'parent not found: notes.txt/new' });
@@ -1207,7 +1207,7 @@ describe('WorkspaceFsService requests about files', () => {
       if (path === '/repo/huge') throw new HostFsError('os.fs.directory_too_large', 'too many entries in /repo/huge');
       return readdir(path);
     };
-    const fs = makeRemoteWalkSession(backend);
+    const fs = makeBareSession(backend);
     const listed = await fs.listMany({ paths: ['src', 'notes.txt', 'huge', 'gone'], depth: 1, limit: 1, show_hidden: false, follow_gitignore: false, sort: 'name_asc', include_git_status: false });
 
     expect(Object.entries(listed.results).map(([path, items]) => [path, items.map((item) => item.name)])).toEqual([['src', ['a.ts']]]);
@@ -1226,7 +1226,7 @@ describe('WorkspaceFsService requests about files', () => {
       if (path === '/repo/locked.txt') throw new HostFsError('os.fs.permission_denied', 'permission denied');
       return readText(path, options);
     };
-    const result = await makeRemoteWalkSession(backend).grep(WALK_GREP_REQUEST);
+    const result = await makeBareSession(backend).grep(WALK_GREP_REQUEST);
     expect(result.files.map((file) => file.path)).toEqual(['a.txt', 'z.txt']);
   });
 
@@ -2264,7 +2264,7 @@ describe('WorkspaceFsService.suggest', () => {
       reads.push(posixPathOf(path));
       return readdir(path);
     };
-    const nodeFs = makeRemoteWalkSession(backend);
+    const nodeFs = makeBareSession(backend);
     const searched = await nodeFs.search({ query: '.git', limit: 20, follow_gitignore: false });
     const suggested = await nodeFs.suggest({ query: '.git', limit: 20, follow_gitignore: false, show_hidden: true });
     for (const response of [searched, suggested]) {
@@ -2432,71 +2432,6 @@ describe('WorkspaceFsService.suggest', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('bootstraps a self-signed fd on an OpenHarmony target when fd is missing', async () => {
-    const fixtureDir = mkdtempSync(join(tmpdir(), 'kimi-fs-ohos-fd-'));
-    try {
-      const archive = await buildUnsignedOhosFdArchive(fixtureDir);
-      vi.spyOn(binaryArchive, 'verifyBinaryArchiveChecksum').mockResolvedValue();
-      const fetchMock = vi.fn().mockResolvedValue(archiveResponse(archive));
-      vi.stubGlobal('fetch', fetchMock);
-
-      const remoteBin = '/home/target/.kimi-code/bin/fd';
-      let installed = false;
-      let fdSearches = 0;
-      const writeBytes = vi.fn(async (_path: string, _data: Uint8Array) => {});
-      const remoteFs = {
-        mkdir: vi.fn(async () => {}),
-        writeBytes,
-        rename: vi.fn(async () => {
-          installed = true;
-        }),
-        remove: vi.fn(async () => {}),
-      } as unknown as IHostFileSystem;
-      const fs = makeRemoteSession(
-        { 'src/ohos-app.ts': '' },
-        (args) => {
-          if (args[0] === '/system/bin/chmod') return { stdout: '', exitCode: 0 };
-          if (installed && args[0] === remoteBin && args[1] === '--version') {
-            return { stdout: 'fd 10.4.2', exitCode: 0 };
-          }
-          if (installed && args[0] === remoteBin) {
-            fdSearches += 1;
-            return { stdout: 'src/ohos-app.ts\n', exitCode: 0 };
-          }
-          return { stdout: '', exitCode: 1 };
-        },
-        [],
-        'ssh-ohos',
-        '/home/target',
-        undefined,
-        { osKind: 'openharmony', osArch: 'arm64', fs: remoteFs },
-      );
-      Object.defineProperty(fs, 'fdResolution', { value: undefined });
-      const request = { query: 'ohos', limit: 20, follow_gitignore: false, show_hidden: false };
-
-      const result = await fs.suggest(request);
-
-      expect(result.items.map((item) => item.path)).toEqual(['src/ohos-app.ts']);
-      expect(fdSearches).toBe(0);
-      await vi.waitFor(() => {
-        expect(Reflect.get(fs, 'fdResolution')).not.toBeUndefined();
-      });
-      const bootstrapped = await fs.suggest(request);
-      expect(bootstrapped.items.map((item) => item.path)).toEqual(['src/ohos-app.ts']);
-      expect(fdSearches).toBeGreaterThan(0);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringMatching(
-          /^https:\/\/code\.kimi\.(?:com|ai)\/kimi-code\/fd\/fd-v10\.4\.2-aarch64-unknown-linux-ohos\.tar\.gz$/,
-        ),
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
-      );
-      expect(hasOhosElfCodeSign(writeBytes.mock.calls[0]![1])).toBe(true);
-    } finally {
-      rmSync(fixtureDir, { recursive: true, force: true });
-    }
-  });
-
   it('bootstraps a self-signed fd for a local OpenHarmony environment', async () => {
     const fixtureDir = mkdtempSync(join(tmpdir(), 'kimi-fs-local-ohos-fd-'));
     const shareDir = slashPathOf(join(fixtureDir, 'home'));
@@ -2566,8 +2501,7 @@ describe('WorkspaceFsService.suggest', () => {
   });
 
   it('keeps an in-flight OpenHarmony fd bootstrap alive across keystroke cancellations', async () => {
-    const fixtureDir = mkdtempSync(join(tmpdir(), 'kimi-fs-ohos-fd-abort-'));
-    try {
+    await onLocalOpenHarmony(async ({ fixtureDir, fdPath }) => {
       const archive = await buildUnsignedOhosFdArchive(fixtureDir);
       vi.spyOn(binaryArchive, 'verifyBinaryArchiveChecksum').mockResolvedValue();
       let releaseArchive!: (response: Response) => void;
@@ -2584,9 +2518,6 @@ describe('WorkspaceFsService.suggest', () => {
       });
       vi.stubGlobal('fetch', fetchMock);
 
-      const remoteBin = '/home/target/.kimi-code/bin/fd';
-      let installed = false;
-      let chmodCalls = 0;
       let versionProbes = 0;
       const runner: IHostProcessService = {
         _serviceBrand: undefined,
@@ -2617,13 +2548,10 @@ describe('WorkspaceFsService.suggest', () => {
           }
           let exitCode = 1;
           let stdout = '';
-          if (full[0] === '/system/bin/chmod' && full[2] === remoteBin) {
-            chmodCalls += 1;
-            exitCode = 0;
-          } else if (installed && full[0] === remoteBin && full[1] === '--version') {
+          if (full[0] === fdPath && full[1] === '--version' && existsSync(fdPath)) {
             exitCode = 0;
             stdout = 'fd 10.4.2';
-          } else if (installed && full[0] === remoteBin) {
+          } else if (full[0] === fdPath && existsSync(fdPath)) {
             exitCode = 0;
             stdout = 'src/ohos-app.ts\n';
           } else if (full[0] === 'rg' && full[1] === '--version') {
@@ -2636,20 +2564,7 @@ describe('WorkspaceFsService.suggest', () => {
           return fakeProcess(stdout, '', exitCode);
         },
       };
-      const remoteFs = {
-        mkdir: vi.fn(async () => {}),
-        writeBytes: vi.fn(async (_path: string, _data: Uint8Array) => {}),
-        rename: vi.fn(async () => {
-          installed = true;
-        }),
-        remove: vi.fn(async () => {}),
-      } as unknown as IHostFileSystem;
-      const fs = makeRemoteSession({}, rgMissingHandler, [], 'ssh-ohos', '/home/target', undefined, {
-        osKind: 'openharmony',
-        osArch: 'arm64',
-        fs: remoteFs,
-        runner,
-      });
+      const fs = makeBareSession(fakeFs({}), runner, { osKind: 'openharmony', osArch: 'arm64' });
       Object.defineProperty(fs, 'fdResolution', { value: undefined });
       const request = { query: 'ohos', limit: 20, follow_gitignore: false, show_hidden: false };
 
@@ -2680,17 +2595,16 @@ describe('WorkspaceFsService.suggest', () => {
       const bootstrapped = await collectFinal();
       expect(bootstrapped.items.map((item) => item.path)).toEqual(['src/ohos-app.ts']);
       expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(chmodCalls).toBe(1);
       expect(versionProbes).toBe(probesBeforeDownloadFinished + 1);
-    } finally {
-      rmSync(fixtureDir, { recursive: true, force: true });
-    }
+    });
   });
 
   it('serves rg fallback while an OpenHarmony fd download outlives the suggest deadline', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const fixtureDir = mkdtempSync(join(tmpdir(), 'kimi-fs-ohos-fd-deadline-'));
-    try {
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    await onLocalOpenHarmony(async ({ fixtureDir, fdPath }) => {
       const archive = await buildUnsignedOhosFdArchive(fixtureDir);
       vi.spyOn(binaryArchive, 'verifyBinaryArchiveChecksum').mockResolvedValue();
       let releaseArchive!: (response: Response) => void;
@@ -2707,32 +2621,16 @@ describe('WorkspaceFsService.suggest', () => {
       });
       vi.stubGlobal('fetch', fetchMock);
 
-      const remoteBin = '/home/target/.kimi-code/bin/fd';
-      let installed = false;
       const runner = fakeRunner((args) => {
-        if (args[0] === 'chmod' || args[0] === '/system/bin/chmod') return { stdout: '', exitCode: 0 };
-        if (installed && args[0] === remoteBin && args[1] === '--version') {
+        if (args[0] === fdPath && args[1] === '--version' && existsSync(fdPath)) {
           return { stdout: 'fd 10.4.2', exitCode: 0 };
         }
-        if (installed && args[0] === remoteBin) return { stdout: 'src/from-fd.ts\n', exitCode: 0 };
+        if (args[0] === fdPath && existsSync(fdPath)) return { stdout: 'src/from-fd.ts\n', exitCode: 0 };
         if (args[0] === 'rg' && args[1] === '--version') return { stdout: 'ripgrep 15.1.0', exitCode: 0 };
         if (args[0] === 'rg' && args.includes('--files')) return { stdout: 'src/from-rg.ts\n', exitCode: 0 };
         return { stdout: '', exitCode: 1 };
       });
-      const remoteFs = {
-        mkdir: vi.fn(async () => {}),
-        writeBytes: vi.fn(async (_path: string, _data: Uint8Array) => {}),
-        rename: vi.fn(async () => {
-          installed = true;
-        }),
-        remove: vi.fn(async () => {}),
-      } as unknown as IHostFileSystem;
-      const fs = makeRemoteSession({}, rgMissingHandler, [], 'ssh-ohos-deadline', '/home/target', undefined, {
-        osKind: 'openharmony',
-        osArch: 'arm64',
-        fs: remoteFs,
-        runner,
-      });
+      const fs = makeBareSession(fakeFs({}), runner, { osKind: 'openharmony', osArch: 'arm64' });
       Object.defineProperty(fs, 'fdResolution', { value: undefined });
       const request = { query: 'from', limit: 20, follow_gitignore: false, show_hidden: false };
       const collectFinal = async () => {
@@ -2744,12 +2642,12 @@ describe('WorkspaceFsService.suggest', () => {
 
       const suggestPending = fs.suggest(request);
       const streamPending = collectFinal();
-      await vi.advanceTimersByTimeAsync(15_000);
+      await downloadStarted;
       const [suggestResult, streamResult] = await Promise.all([suggestPending, streamPending]);
+      await vi.advanceTimersByTimeAsync(15_000);
 
       expect(suggestResult.items.map((item) => item.path)).toEqual(['src/from-rg.ts']);
       expect(streamResult.items.map((item) => item.path)).toEqual(['src/from-rg.ts']);
-      await downloadStarted;
       expect(fetchMock).toHaveBeenCalledTimes(1);
 
       releaseArchive(archiveResponse(archive));
@@ -2759,10 +2657,7 @@ describe('WorkspaceFsService.suggest', () => {
       const afterDownload = await fs.suggest(request);
       expect(afterDownload.items.map((item) => item.path)).toEqual(['src/from-fd.ts']);
       expect(fetchMock).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-      rmSync(fixtureDir, { recursive: true, force: true });
-    }
+    });
   });
 
   it('hides dot entries in the fallback walk unless show_hidden is set', async () => {
@@ -2792,7 +2687,7 @@ describe('WorkspaceFsService.suggest', () => {
       receivedIgnore = options.ignore;
       return { truncated: true };
     };
-    const fs = makeRemoteWalkSession(backend);
+    const fs = makeBareSession(backend);
 
     const result = await fs.suggest({
       query: 'node_modules/app',
@@ -2819,7 +2714,7 @@ describe('WorkspaceFsService.suggest', () => {
       reads.push(posixPathOf(path));
       return readdir(path);
     };
-    const fs = makeRemoteWalkSession(backend);
+    const fs = makeBareSession(backend);
 
     const result = await fs.grep({ ...WALK_GREP_REQUEST });
 
@@ -2834,7 +2729,7 @@ describe('WorkspaceFsService.suggest', () => {
 
   it.each([false, true])('skips a linked-worktree .git file when follow_gitignore is %s', async (followGitignore) => {
     const backend = fakeFs({ '.git': 'gitdir: /elsewhere/.git/worktrees/repo\n', 'src/gitdir.ts': 'gitdir\n' });
-    const fs = makeRemoteWalkSession(backend);
+    const fs = makeBareSession(backend);
 
     const search = await fs.search({ query: 'git', limit: 50, follow_gitignore: followGitignore });
     const grep = await fs.grep({ ...WALK_GREP_REQUEST, pattern: 'gitdir', follow_gitignore: followGitignore });
@@ -2844,7 +2739,7 @@ describe('WorkspaceFsService.suggest', () => {
   });
 
   it.each(['search', 'suggest', 'grep'] as const)('handles dot-only filenames during %s with gitignore disabled', async (operation) => {
-    const fs = makeRemoteWalkSession(fakeFs({ '...': 'hello\n', 'kept.ts': 'hello\n', '.git/config': 'hello\n' }));
+    const fs = makeBareSession(fakeFs({ '...': 'hello\n', 'kept.ts': 'hello\n', '.git/config': 'hello\n' }));
     const result = operation === 'search'
       ? await fs.search({ query: 'kept', limit: 50, follow_gitignore: false })
       : operation === 'suggest'
@@ -3299,7 +3194,7 @@ describe('WorkspaceFsService.suggest', () => {
       expect(await visit({ path: 'src/foo-late.ts', kind: 'file' })).toBe(false);
       return { truncated: true };
     };
-    const fs = makeRemoteWalkSession(backend);
+    const fs = makeBareSession(backend);
     Object.defineProperty(fs, 'suggestRoots', {
       value: async () => [
         { dir: WORK_DIR, real: WORK_DIR, primary: true },
@@ -3344,7 +3239,7 @@ describe('WorkspaceFsService.suggest', () => {
         throw new Error('spawn failed');
       },
     };
-    const fs = makeRemoteWalkSession(backend);
+    const fs = makeBareSession(backend);
     Object.defineProperty(fs, 'resolver', {
       value: {
         acquire: () => ({
@@ -3804,7 +3699,7 @@ describe('WorkspaceFsService.grep', () => {
       clock += 30_000;
       return { truncated: true };
     };
-    const fs = makeRemoteWalkSession(backend);
+    const fs = makeBareSession(backend);
     Object.defineProperty(fs, 'suggestRoots', {
       value: async () => [
         { dir: WORK_DIR, real: WORK_DIR, primary: true },
@@ -3835,7 +3730,7 @@ describe('WorkspaceFsService.grep', () => {
       await visit({ path: 'src/b.ts', kind: 'file' });
       return { truncated: false };
     };
-    const fs = makeRemoteWalkSession(backend);
+    const fs = makeBareSession(backend);
 
     const result = await fs.grep({ ...WALK_GREP_REQUEST });
 
@@ -3855,7 +3750,7 @@ describe('WorkspaceFsService.list', () => {
       }
       return readdir(path);
     };
-    const fs = makeRemoteSession({}, () => ({ stdout: '', exitCode: 127 }), [], 'ssh-dev', '/home/target', backend);
+    const fs = makeBareSession(backend);
 
     const result = operation === 'list'
       ? fs.list({ path: '.', depth: 2, limit: 200, show_hidden: false, follow_gitignore: false, sort: 'name_asc', include_git_status: false })
@@ -3957,7 +3852,7 @@ describe('WorkspaceFsService.list', () => {
 
   it('applies .gitignore edits to the next listing', async () => {
     const hostFs = fakeFs({ '.gitignore': '', 'src/a.ts': '', 'dist/a.js': '' });
-    const fs = makeRemoteSession({}, emptyHandler, [], 'local', '/home/test', hostFs);
+    const fs = makeBareSession(hostFs, fakeRunner(emptyHandler));
     const names = async () => {
       const listed = await fs.list({
         path: '.',

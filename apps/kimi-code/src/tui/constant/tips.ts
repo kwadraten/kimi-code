@@ -61,10 +61,6 @@ export const WORKING_TIPS: readonly ToolbarTip[] = [
     },
     solo: true,
   },
-  {
-    text: { en: '/web: use the Web UI for a better experience', zh: '/web 打开 Web UI，体验更好' },
-    solo: true,
-  },
   { text: { en: '@: mention files', zh: '@ 引用文件' }, priority: 2 },
   { text: { en: '! to run a shell command', zh: '! 运行 Shell 命令' }, priority: 2 },
 ];

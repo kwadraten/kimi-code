@@ -15,14 +15,14 @@ const SUMMARY = {
   [join(ROOT, 'packages/core/src/loop.ts')]: lines(100, 60),
   [join(ROOT, 'packages/core/src/unused.ts')]: lines(20, 0),
   [join(ROOT, 'packages/core/src/types.ts')]: lines(0, 0),
-  [join(ROOT, 'apps/vis/web/src/App.tsx')]: lines(30, 10),
-  [join(ROOT, 'apps/desktop/src/renderer/Panel.vue')]: lines(10, 0),
+  [join(ROOT, 'packages/klient/src/app.ts')]: lines(30, 10),
+  [join(ROOT, 'apps/kimi-code/src/panel.ts')]: lines(10, 0),
 };
 
-await test('groups files by workspace package, keeping the two vis apps apart', () => {
+await test('groups files by workspace package, apps and packages alike', () => {
   assert.equal(packageOf('packages/agent-core-v2/src/a.ts'), 'packages/agent-core-v2');
-  assert.equal(packageOf('apps/desktop/src/renderer/Panel.vue'), 'apps/desktop');
-  assert.equal(packageOf('apps/vis/server/src/a.ts'), 'apps/vis/server');
+  assert.equal(packageOf('apps/kimi-code/src/panel.ts'), 'apps/kimi-code');
+  assert.equal(packageOf('packages/core/src/a.ts'), 'packages/core');
   assert.equal(packageOf('scripts/a.ts'), 'other');
 });
 
@@ -30,7 +30,7 @@ await test('reports line coverage overall and per package, and counts the files 
   const report = coverageReport({ summary: SUMMARY, root: ROOT, tests: { ran: 900, failed: 2 }, commit: 'abc' });
   assert.deepEqual(
     report.never.map(entry => entry.file),
-    ['apps/desktop/src/renderer/Panel.vue', 'packages/core/src/unused.ts'],
+    ['apps/kimi-code/src/panel.ts', 'packages/core/src/unused.ts'],
   );
   assert.equal(report.document.source, 'unit-coverage');
   assert.equal(report.document.commit, 'abc');
@@ -40,9 +40,9 @@ await test('reports line coverage overall and per package, and counts the files 
   assert.equal(value('unit.coverage.never_executed_files'), 2);
   assert.equal(value('unit.coverage.tests_failed'), 2);
   assert.equal(value('unit.coverage.lines', { package: 'packages/core' }), 60 / 120);
-  assert.equal(value('unit.coverage.never_executed_files', { package: 'apps/desktop' }), 1);
-  assert.equal(value('unit.coverage.never_executed_files', { package: 'apps/vis/web' }), 0);
-  assert.equal(neverExecutedList(report.never), 'apps/desktop/src/renderer/Panel.vue\t10\npackages/core/src/unused.ts\t20\n');
+  assert.equal(value('unit.coverage.never_executed_files', { package: 'apps/kimi-code' }), 1);
+  assert.equal(value('unit.coverage.never_executed_files', { package: 'packages/klient' }), 0);
+  assert.equal(neverExecutedList(report.never), 'apps/kimi-code/src/panel.ts\t10\npackages/core/src/unused.ts\t20\n');
   const markdown = coverageMarkdown(report, { ran: 900, failed: 2 });
   assert.match(markdown, /全部：43\.8%（70\/160 行）；一行都没执行过的文件 2 个/);
   assert.match(markdown, /\| `packages\/core` \| 50\.0% \| 2 \| 1 \|/);

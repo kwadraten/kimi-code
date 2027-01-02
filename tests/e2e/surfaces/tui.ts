@@ -353,14 +353,6 @@ const SESSION_TITLE_END = '  ';
 const SESSION_RESUMED = 'Resumed session (';
 const RESUME_HINT = 'To resume this session:';
 const PRINTED_RESUME = /^To resume this session: kimi\s*(-[A-Za-z])\s*(\S+)$/;
-const MIGRATION_ASK = 'Migrate this data to kimi-code?';
-const MIGRATION_SESSIONS_ASK = 'Migrate chat sessions too? (they are bulky and slower)';
-const MIGRATE_NOW = /^Migrate now$/;
-const MIGRATE_SESSIONS = /^Config \+ \d+ sessions$/;
-const MIGRATION_POINTER = '❯ ';
-const MIGRATION_CHOICES = 3;
-const MIGRATION_DONE = 'Migration complete';
-const MIGRATED_SESSIONS = /^✓ \d+ sessions migrated$/;
 const SESSION_SWITCHED = 'to resume this session.';
 const WELCOME_SESSION = /^│\s*Session:\s+(\S+)/;
 const SESSION_RESUME_FAILURES = ['Failed to resume session', 'Failed to replay session history', 'Cannot switch sessions'] as const;
@@ -1999,8 +1991,7 @@ export class TuiDriver implements SurfaceDriver<'tui'> {
     });
   }
 
-  async ready(workspaceTrust?: SurfaceLaunch['workspaceTrust'], pick?: SessionPick, migration?: SurfaceLaunch['kimiCliMigration']): Promise<void> {
-    if (migration !== undefined) await this.migrateKimiCliData();
+  async ready(workspaceTrust?: SurfaceLaunch['workspaceTrust'], pick?: SessionPick): Promise<void> {
     if (workspaceTrust !== undefined) {
       await this.wait('the workspace trust prompt', (screen) =>
         screen.viewport.some((line) => line.includes('Trust this project?')) &&
@@ -2031,34 +2022,6 @@ export class TuiDriver implements SurfaceDriver<'tui'> {
     if (lastPrompt !== undefined) {
       await this.wait(`the resumed conversation to show ${JSON.stringify(lastPrompt)}`, (screen) => (showsUserMessage(screen, lastPrompt) ? true : undefined));
     }
-  }
-
-  private async migrateKimiCliData(): Promise<void> {
-    await this.chooseMigration(MIGRATION_ASK, MIGRATE_NOW);
-    await this.chooseMigration(MIGRATION_SESSIONS_ASK, MIGRATE_SESSIONS);
-    await this.wait('the migration to finish and count the migrated sessions', (screen) =>
-      screen.viewport.some((row) => row.trim() === MIGRATION_DONE) && screen.viewport.some((row) => MIGRATED_SESSIONS.test(row.trim())) ? true : undefined,
-    );
-    this.write(KEYS.enter);
-  }
-
-  private async chooseMigration(question: string, choice: RegExp): Promise<void> {
-    const options = (screen: Screen): readonly string[] | undefined => {
-      const rows = screen.viewport.map((row) => row.trim());
-      const asked = rows.indexOf(question);
-      return asked < 0 ? undefined : rows.slice(asked + 1).filter((row) => row !== '').slice(0, MIGRATION_CHOICES);
-    };
-    let shown = await this.wait(`the migration screen to ask ${JSON.stringify(question)}`, options);
-    for (let moves = 0; !shown.some((row) => row.startsWith(MIGRATION_POINTER) && choice.test(row.slice(MIGRATION_POINTER.length))); moves += 1) {
-      if (moves > MIGRATION_CHOICES) throw this.failure(`The migration screen offers no choice matching ${String(choice)} for ${JSON.stringify(question)}.`, await this.read());
-      const left = shown.find((row) => row.startsWith(MIGRATION_POINTER));
-      this.write(KEYS.down);
-      shown = await this.wait('the migration screen to move its selection', (screen) => {
-        const now = options(screen);
-        return now !== undefined && now.find((row) => row.startsWith(MIGRATION_POINTER)) !== left ? now : undefined;
-      });
-    }
-    this.write(KEYS.enter);
   }
 
   private async pickStartupSession({ pick: title, firstPrompt }: SessionPick): Promise<void> {
@@ -2590,14 +2553,13 @@ export class TuiDriver implements SurfaceDriver<'tui'> {
     }
     const reloaded = rowsShowing(before, SESSION_RELOADED, true);
     const failures = commandFailures(before);
-    const clears = this.screenClears;
     this.queued = [];
     this.turn = undefined;
     await this.command(RELOAD_COMMAND);
     let previous: string | undefined;
     const outcome = await this.wait('the CLI to reload the session and finish redrawing it', (screen) => {
       if (commandFailures(screen) > failures) return 'failed' as const;
-      if (this.screenClears <= clears || rowsShowing(screen, SESSION_RELOADED, true) <= reloaded || !this.turnOver(screen)) {
+      if (rowsShowing(screen, SESSION_RELOADED, true) <= reloaded || !this.turnOver(screen)) {
         previous = undefined;
         return undefined;
       }
@@ -3597,7 +3559,7 @@ export class TuiDriver implements SurfaceDriver<'tui'> {
     this.assertEmptyInput('steer()', screen);
     if (queuedMessages(screen).length > 0) {
       throw this.failure(
-        'steer() needs an empty queue: with messages queued, Ctrl+S on the terminal UI steers the whole queue into the turn along with this message, while Desktop and Web steer only this one. Let the queue run first.',
+        'steer() needs an empty queue: with messages queued, Ctrl+S on the terminal UI steers the whole queue into the turn along with this message, while Web steers only this one. Let the queue run first.',
         screen,
       );
     }
@@ -3747,7 +3709,7 @@ export class TuiDriver implements SurfaceDriver<'tui'> {
     const queued = queuedMessages(screen);
     if (queued.length !== 1) {
       throw this.failure(
-        `steerQueued() needs exactly one message in the queue, but ${queued.length} wait there: with several queued, Ctrl+S on the terminal UI steers them all into the turn while Desktop and Web steer only the first.`,
+        `steerQueued() needs exactly one message in the queue, but ${queued.length} wait there: with several queued, Ctrl+S on the terminal UI steers them all into the turn while Web steers only the first.`,
         screen,
       );
     }
@@ -5412,7 +5374,7 @@ async function standInClipboard(root: string): Promise<StandInClipboard | undefi
   return { file, env: (path) => ({ ...reader.env, PATH: [bin, path].join(delimiter) }) };
 }
 
-export async function startTui({ home, reopen, variant, workspaceTrust, kimiAccount, mcpAuthorization, terminalLagMs, configuredModel, kimiCliMigration, secondTerminal, windowsConsole, windowsClipboard, args: given = [] }: SurfaceLaunch): Promise<SurfaceDriver<'tui'>> {
+export async function startTui({ home, reopen, variant, workspaceTrust, kimiAccount, mcpAuthorization, terminalLagMs, configuredModel, secondTerminal, windowsConsole, windowsClipboard, args: given = [] }: SurfaceLaunch): Promise<SurfaceDriver<'tui'>> {
   const command = kimiCliCommand();
   if (!existsSync(command.entry)) {
     throw new Error(`The CLI entry ${command.entry} does not exist; build the CLI before running against its bundle.`);
@@ -5469,7 +5431,7 @@ export async function startTui({ home, reopen, variant, workspaceTrust, kimiAcco
   const models = [...(reopen?.state.models ?? []), ...(flagged === undefined ? [] : [flagged]), ...(configuredModel === undefined ? [] : [configuredModel])];
   const driver = new TuiDriver(pty, networkLog, exitMarker, { workspace: home.workspace, lastPrompt: reopen?.lastPrompt, size, kitty: variant === 'kitty-keyboard', fullscreen: variant !== 'regular', floatingMenu: variant === 'dom', models, clipboard: clipboard?.file, account: kimiAccount, browser, terminalLagMs, cast, castFile: join(home.root, secondTerminal ? SECOND_TERMINAL_CAST : `tui-${launch}.cast`) }, startup);
   try {
-    await driver.ready(reopen === undefined ? workspaceTrust : undefined, typeof reopen?.relaunch === 'object' ? reopen.relaunch : undefined, reopen === undefined ? kimiCliMigration : undefined);
+    await driver.ready(reopen === undefined ? workspaceTrust : undefined, typeof reopen?.relaunch === 'object' ? reopen.relaunch : undefined);
   } catch (error) {
     const diagnostics = await driver.diagnostics();
     await driver.kill();

@@ -10,8 +10,6 @@ const OUTPUT = 'written in the workspace';
 scenario(
   'withdraws only the prompt the user picks and what follows it when a ! command ran after that prompt, also after a restart',
   {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI has a ! shell mode in its input box, and only it withdraws prompts from a list.',
     workspace: { 'notes.txt': `${OUTPUT}\n` },
   },
   async ({ product, model }) => {

@@ -3,12 +3,12 @@ import { delimiter, dirname, join } from 'node:path';
 
 import { ripgrepPath } from '@moonshot-ai/testkit/fixtures';
 import { glob, grep, read, say, write } from '@moonshot-ai/testkit/model';
-import { afterEach, expect, test as base, vi } from 'vitest';
+import { expect, test as base, vi } from 'vitest';
 
-import { scenarioFixtures, type ScenarioFixtures } from './support/scenario';
+import { engineFixtures, type EngineFixtures } from './support/engine';
 
 const REASON = 'Keys stay private.';
-const test = base.extend<ScenarioFixtures>(scenarioFixtures({
+const test = base.extend<EngineFixtures>(engineFixtures({
   config: {
     extra: {
       permission: {
@@ -18,13 +18,15 @@ const test = base.extend<ScenarioFixtures>(scenarioFixtures({
   },
 }));
 
-test('files that the user config denies can be neither read nor written, not even through a link', async ({ kap, model }) => {
-  const { workspace } = kap.home;
+async function writeSecret(workspace: string): Promise<void> {
   await mkdir(join(workspace, 'secrets'));
   await writeFile(join(workspace, 'secrets', '.token'), 'MARK-secret\n');
   await writeFile(join(workspace, 'open.txt'), 'MARK-public\n');
   await symlink(join(workspace, 'secrets'), join(workspace, 'shortcut'), 'junction');
-  const session = await kap.createSession();
+}
+
+test('files that the user config denies can be neither read nor written, not even through a link', async ({ engine, model, testHome }) => {
+  await writeSecret(testHome.workspace);
   model.script(
     read('secrets/.token'),
     read('shortcut/.token'),
@@ -33,29 +35,19 @@ test('files that the user config denies can be neither read nor written, not eve
     say('Done.'),
   );
 
-  await kap.prompt(session.id, 'Look around.');
-  await kap.waitIdle(session.id);
+  expect(await engine.run(await engine.create(), 'Look around.')).toMatchObject({ reason: 'completed' });
 
   const results = model.requests('main').at(-1)!.texts('tool');
   expect(results).toHaveLength(4);
   for (const refused of results.slice(0, 3)) expect(refused).toContain(REASON);
   expect(results[3]).toContain('MARK-public');
   expect(results.join('\n')).not.toContain('MARK-secret');
-  await expect(access(join(workspace, 'secrets', 'new.txt'))).rejects.toThrow();
+  await expect(access(join(testHome.workspace, 'secrets', 'new.txt'))).rejects.toThrow();
 });
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
-test('searches leave out files that the user config denies, even when they start inside a link', async ({ kap, model }) => {
+test('searches leave out files that the user config denies, even when they start inside a link', async ({ engine, model, testHome }) => {
   vi.stubEnv('PATH', `${dirname(await ripgrepPath())}${delimiter}${process.env['PATH'] ?? ''}`);
-  const { workspace } = kap.home;
-  await mkdir(join(workspace, 'secrets'));
-  await writeFile(join(workspace, 'secrets', '.token'), 'MARK-secret\n');
-  await writeFile(join(workspace, 'open.txt'), 'MARK-public\n');
-  await symlink(join(workspace, 'secrets'), join(workspace, 'shortcut'), 'junction');
-  const session = await kap.createSession();
+  await writeSecret(testHome.workspace);
   model.script(
     grep({ pattern: 'MARK', output_mode: 'content' }),
     glob('**'),
@@ -64,8 +56,7 @@ test('searches leave out files that the user config denies, even when they start
     say('Done.'),
   );
 
-  await kap.prompt(session.id, 'Search.');
-  await kap.waitIdle(session.id);
+  expect(await engine.run(await engine.create(), 'Search.')).toMatchObject({ reason: 'completed' });
 
   const results = model.requests('main').at(-1)!.texts('tool');
   expect(results).toHaveLength(4);

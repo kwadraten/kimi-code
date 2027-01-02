@@ -1,10 +1,3 @@
-import type {
-  OAuthFlowSnapshot as KapOAuthFlowSnapshot,
-  OAuthFlowStart as KapOAuthFlowStart,
-  OAuthLoginCancelResponse as KapOAuthLoginCancelResponse,
-  OAuthLogoutResponse as KapOAuthLogoutResponse,
-  RefreshOAuthProviderModelsResponse as KapRefreshOAuthProviderModelsResponse,
-} from '@moonshot-ai/kap-server/contract';
 import { z } from 'zod';
 
 import { maybe, noResult } from '../helpers.js';
@@ -36,7 +29,7 @@ export const oAuthFlowStartSchema = z.discriminatedUnion('status', [
     provider: z.string(),
     status: z.literal('authenticated'),
   }),
-]) satisfies z.ZodType<KapOAuthFlowStart>;
+]);
 
 export const oAuthFlowSnapshotSchema = z.object({
   flow_id: z.string(),
@@ -50,17 +43,17 @@ export const oAuthFlowSnapshotSchema = z.object({
   interval: z.number(),
   resolved_at: z.string().optional(),
   error_message: z.string().optional(),
-}) satisfies z.ZodType<KapOAuthFlowSnapshot>;
+});
 
 export const oAuthLoginCancelResponseSchema = z.object({
   cancelled: z.boolean(),
   status: oAuthFlowStatusSchema,
-}) satisfies z.ZodType<KapOAuthLoginCancelResponse>;
+});
 
 export const oAuthLogoutResponseSchema = z.object({
   logged_out: z.literal(true),
   provider: z.string(),
-}) satisfies z.ZodType<KapOAuthLogoutResponse>;
+});
 
 export const authStatusSchema = z.object({
   loggedIn: z.boolean(),
@@ -68,7 +61,7 @@ export const authStatusSchema = z.object({
 });
 
 export const refreshOAuthProviderModelsResponseSchema = refreshProviderModelsResponseSchema
-  .omit({ retired_default: true }) satisfies z.ZodType<KapRefreshOAuthProviderModelsResponse>;
+  .omit({ retired_default: true });
 
 export const oAuthLoginOptionsSchema = z.object({
   region: z.enum(['mainland-cn', 'global']).optional(),

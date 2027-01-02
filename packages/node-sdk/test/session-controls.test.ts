@@ -91,20 +91,6 @@ describe('what a session reports about its work', () => {
     expect(usage.byModel).toEqual({ testkit: usage.total });
   });
 
-  test('lists the local machine and every declared environment with its type', async ({ harness, testHome }) => {
-    await harness.setConfig({ ...{ environments: { 'build-box': { type: 'ssh', host: 'build.example.test', defaultCwd: '/srv' }, sandbox: { command: 'sandbox-shell' } } }, promptPrediction: { enabled: false } });
-    const session = await harness.createSession({ workDir: testHome.workspace });
-
-    const { environments } = await session.listEnvironments();
-
-    expect(environments.map(({ environmentId, type }) => ({ environmentId, type })).toSorted((a, b) => a.environmentId.localeCompare(b.environmentId))).toEqual([
-      { environmentId: 'build-box', type: 'ssh' },
-      { environmentId: 'local', type: 'local' },
-      { environmentId: 'sandbox', type: 'command' },
-    ]);
-    expect(environments.find(({ environmentId }) => environmentId === 'local')).toMatchObject({ status: 'ready' });
-  });
-
   test('follows a goal the host edits and cancels', async ({ harness, model, testHome }) => {
     const session = await harness.createSession({ workDir: testHome.workspace });
     const created = await session.createGoal({ objective: 'Ship the feature' });

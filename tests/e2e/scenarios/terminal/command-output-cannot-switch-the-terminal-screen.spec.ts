@@ -5,8 +5,6 @@ import { expect, scenario } from '../../support/scenario';
 scenario(
   'keeps the shell on its normal screen when a command prints a sequence that switches to the alternate screen',
   {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI writes command output into the user’s own terminal.',
     windowsConsole: true,
   },
   async ({ product, model }) => {

@@ -3,7 +3,7 @@ name: Unit tests
 # 在指定系统上跑 Vitest 单测：不填 tests 时按 shards 把全量分到几台 runner 上，填了就只跑这些文件。
 # os 是 runner 的标签，label 是它在 artifact 名字里的写法；node 不填时用 .nvmrc 的版本，填了就换成这个版本，用来测新版 Node。
 # cli 是同一次运行里构建好的 CLI 的 artifact 名：填了，启动 CLI 的用例就跑用户装到的那份构建，每次启动也不用再编译源码；不填就从源码启动。
-# desktop-ci 的手动触发和 E2E 的每晚运行都调用它：每晚在 Windows、macOS 上各跑一遍，在 Linux 上用最新的 LTS 版 Node 跑一遍。
+# unit-tests-manual 的手动触发和 E2E 的每晚运行都调用它：每晚在 Windows、macOS 上各跑一遍，在 Linux 上用最新的 LTS 版 Node 跑一遍。
 # 每片上传两份结果：Vitest 的 JSON 报告（vitest-<label>-n），方便逐条比对；
 # scripts/vitest-nightly-results.mjs 写的失败用例（e2e-results-unit-<label>-n），E2E 夜跑的飞书通知从 e2e-results-* 里读它。
 on:
@@ -57,28 +57,17 @@ jobs:
         with:
           name: ${{ inputs.cli }}
           path: apps/kimi-code
-      - uses: ./.github/actions/setup-windows-test-bash
-        if: runner.os == 'Windows'
-        timeout-minutes: 5
       - name: Provide unzip without putting GNU tar or Bash on PATH
         if: runner.os == 'Windows'
         timeout-minutes: 5
         shell: pwsh
         run: |
-          $runtime = 'apps/desktop/resources-stage/windows-bash'
+          $runtime = 'C:\Program Files\Git'
           $tools = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'manifest-tools') -Force
           Copy-Item "$runtime/usr/bin/unzip.exe", "$runtime/usr/bin/msys-*.dll" -Destination $tools
           & (Join-Path $tools.FullName 'unzip.exe') -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $tools.FullName >> $env:GITHUB_PATH
-      - name: Build the screenshot helpers the Desktop tests load
-        if: runner.os != 'Linux'
-        run: pnpm --filter kimi-code-app run build:native:screenshot
-      - if: runner.os == 'Windows'
-        run: pnpm --filter kimi-code-app exec electron tests/main/fixtures/screenshot-windows-native.cjs
-      - name: Download the Electron binary before parallel cases start it
-        if: runner.os == 'macOS'
-        run: pnpm --filter kimi-code-app exec node -e "require('electron')"
       # Windows runner 的 TEMP 默认在 C:，那是网络托管盘，负载下单次落盘会卡到一秒以上，同一时刻本地的 D: 不会。
       # E2E 的 Windows 作业因此早就把临时目录放在 D:（见 e2e.yml）。D: 默认不生成 8.3 短名，测短名路径的用例需要，这里打开。
       - name: Keep temporary files on the local disk

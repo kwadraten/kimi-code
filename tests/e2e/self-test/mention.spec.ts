@@ -65,8 +65,6 @@ selfTest('mention', {
     },
     'refuses to mention before a message was sent since the terminal UI started': selfTestCase(
       {
-        onlyOn: ['tui'],
-        reason: 'Only the terminal UI closes an @ menu opened right after start-up, when it finishes loading skills and plugin commands.',
         workspace: FILES,
       },
       async ({ product, model }) => {

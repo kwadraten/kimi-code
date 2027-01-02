@@ -51,12 +51,9 @@
  *   the engine has no import capability of its own. `createSession`'s
  *   `model` / `thinking` / `permission` options are applied in this batch
  *   too (default-profile bind + permission mode).
- * - `getEnvironment` uses the klient agent facade; `listEnvironments`
- *   reads the workspace registry.
+ * - `getEnvironment` uses the klient agent facade.
  *   `createSession`'s `environmentId` / `environmentCwd` options ride the
- *   engine's own `mainAgentBinding` + environment seed path. The constructor
- *   attaches the `remote-exec` environment provider with the region CDN
- *   artifact locator, mirroring the kap-server composition root.
+ *   engine's own `mainAgentBinding` + environment seed path.
  * - `prompt` / `steer` / `runShellCommand` / `cancelShellCommand` → the
  *   `klient.session(id).agent(id)` facade; `activatePluginCommand` →
  *   `IAgentPluginCommandService` through the agent scope; `activateSkill` →
@@ -149,7 +146,6 @@ import { IGitService } from '@moonshot-ai/agent-core-v2/app/git/git';
 import { IWorktreeService } from '@moonshot-ai/agent-core-v2/features/worktree/app/worktree';
 import type { FsSuggestRequest, FsSuggestResponse, FsSuggestStreamEvent } from '@moonshot-ai/agent-core-v2/project/projectFs/fs';
 import { ProjectFsService } from '@moonshot-ai/agent-core-v2/project/projectFs/fsService';
-import { ILogService } from '@moonshot-ai/agent-core-v2/_base/log/log';
 import { ISessionLockService, sessionOccupiedError } from '@moonshot-ai/agent-core-v2/persistence/interface/sessionLock';
 import { ISessionRunGate } from '@moonshot-ai/agent-core-v2/session/sessionActivity/sessionRunGate';
 import { IWireService } from '@moonshot-ai/agent-core-v2/wire/wire';
@@ -169,8 +165,6 @@ import {
   IAgentGoalService,
   IAgentPluginService,
   IAgentLifecycleService,
-  IAgentEnvironmentBindingService,
-  IAgentEnvironmentService,
   IAgentLoopService,
   IAgentPermissionModeService,
   IAgentPermissionRulesService,
@@ -215,14 +209,11 @@ import {
   IProjectService,
   IProjectSessions,
   IEnvironmentService,
-  IEnvironmentDeclarationService,
   closeSessionById,
   followSessionLifecycles,
   getLiveSessionById,
   isError2,
   programForSession,
-  environmentEntryInfo,
-  snapshotAgentEnvironmentBinding,
   sessionWorktreeProperties,
   reloadProgramForSession,
   resumeSessionById,
@@ -278,7 +269,6 @@ import {
 import { RegistryImportError } from '#/catalog';
 import { createKlient } from '@moonshot-ai/klient/memory';
 import { assertKimiHostIdentity, createKimiDefaultHeaders } from '@moonshot-ai/kimi-code-account';
-import { RemoteEnvironmentProviderFactory } from '@moonshot-ai/agent-core-v2/remote';
 
 import type { FeedbackSubmitInput } from '@moonshot-ai/agent-core-v2/features/feedback/feedback';
 import { KimiAuthFacade, type KimiAuthIdentityChange } from '#/auth';
@@ -344,7 +334,6 @@ import type {
   KimiHarnessOptions,
   KimiHostIdentity,
   InstallPluginInput,
-  KimiSshPasswordOptions,
   ListSessionsOptions,
   McpManagedServerInfo,
   McpServerConfig,
@@ -368,8 +357,6 @@ import type {
   SessionStatus,
   SessionSummary,
   SessionSummaryPage,
-  SessionEnvironmentsInfo,
-  SessionEnvironmentState,
   SessionTodoItem,
   SessionUsage,
   SkillSummary,
@@ -444,7 +431,6 @@ export interface SDKRpcClientV2Options {
   readonly nonInteractive?: boolean;
   readonly telemetry?: TelemetryClient;
   readonly onOAuthRefresh?: (outcome: OAuthRefreshOutcome) => void;
-  readonly sshPassword?: KimiSshPasswordOptions;
   readonly uiMode?: string;
   /** UI surfaces this host renders; forwarded as `BootstrapInput.args.uiCapabilities`. */
   readonly uiCapabilities?: readonly HostUiCapability[];
@@ -490,13 +476,6 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
   readonly klient: Klient;
 
   private readonly app: Scope;
-  /**
-   * The remote environment provider attach handle (`remote-exec` factory), held
-   * as a promise because the constructor is synchronous. Disposed in
-   * {@link close} before the app scope; an attach failure degrades to no
-   * remote environments instead of killing the client.
-   */
-  private readonly remoteEnvironmentProvider: Promise<{ dispose(): void | Promise<void> } | undefined>;
   /**
    * The engine's config reads (`get`/`getAll`/`inspect`/`diagnostics`) are
    * synchronous over state that only exists once the initial load settles;
@@ -597,18 +576,6 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
       }
       void app.accessor.get(IConfigService).reload().catch(() => undefined).then(notify);
     };
-    this.remoteEnvironmentProvider = app.accessor
-      .get(IEnvironmentService)
-      .addProvider(
-        new RemoteEnvironmentProviderFactory({
-          clientVersion: identity.version,
-          sshPassword: options.sshPassword,
-        }),
-      )
-      .catch((error) => {
-        app.accessor.get(ILogService).warn('remote environment provider attach failed', { error });
-        return undefined;
-      });
     this.klient = createKlient({ scope: app });
     this.configReady = Promise.all([
       app.accessor.get(IConfigService).ready,
@@ -648,12 +615,7 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
       subscription.dispose();
     }
     await this.klient.close();
-    await shutdownApp(this.app, {
-      beforeDispose: async () => {
-        const remoteEnvironmentProvider = await this.remoteEnvironmentProvider;
-        await remoteEnvironmentProvider?.dispose();
-      },
-    });
+    await shutdownApp(this.app);
   }
 
   /**
@@ -694,7 +656,7 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
    * `{resumed, experimental_flags}` copy would double-count every open.
    * Direct `SDKRpcClientV2` consumers never call this and keep the engine row
    * — it is their only `session_started` producer. Hosts without a harness
-   * (run-v2-print, kap-server) wire their own appenders and are unaffected
+   * (run-v2-print) wire their own appenders and are unaffected
    * either way.
    */
   suppressEngineSessionStarted(): void {
@@ -881,8 +843,7 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
   }
 
   /**
-   * The same engine suggest the kap-server `fs:suggest` routes serve (fuzzy
-   * scoring, directories included, gitignore respected), either through the
+   * The engine's own file suggestions (fuzzy scoring, directories included, gitignore respected), either through the
    * workspace instance's local fs or a live session's own working directory.
    */
   override async suggestFiles(workDir: string, input: SuggestFilesInput): Promise<SuggestFilesResult | undefined> {
@@ -979,8 +940,7 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
   }
 
   /**
-   * The same engine git status the kap-server `fs:git_status` route serves:
-   * a live session's working directory on the session's own environment, or
+   * The engine's own git status: a live session's working directory on the session's own environment, or
    * `workDir` on the local machine. The pull request is read separately so a
    * slow `gh` never delays the status.
    */
@@ -2484,41 +2444,6 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
   }
 
   /**
-   * The engine's binding snapshot (binding + live registry generation) joined
-   * with the resolved declaration (type).
-   */
-  override async getEnvironmentState(input: SessionIdRpcInput): Promise<SessionEnvironmentState> {
-    const agent = await this.agentScope(input.sessionId, 'inspect');
-    const { binding, environment } = snapshotAgentEnvironmentBinding(
-      agent.accessor.get(IAgentEnvironmentBindingService),
-      agent.accessor.get(IAgentEnvironmentService),
-    );
-    if (environment === undefined) {
-      return { ...binding, type: binding.environmentId === 'local' ? 'local' : 'command', status: 'disposed' };
-    }
-    const declarations = await this.engineAccessor.get(IEnvironmentDeclarationService).declarations();
-    const entry = declarations?.entries.find((declaration) => declaration.id === binding.environmentId)?.entry;
-    const info = environmentEntryInfo(environment, entry);
-    return { ...binding, type: info.type, status: info.status, connectError: info.connectError };
-  }
-
-  /**
-   * The app's environment registry snapshot (status) joined with the resolved
-   * declarations (type).
-   */
-  override async listEnvironments(input: SessionIdRpcInput): Promise<SessionEnvironmentsInfo> {
-    this.requireLiveSession(input.sessionId);
-    const declarations = await this.engineAccessor.get(IEnvironmentDeclarationService).declarations();
-    const entries = new Map((declarations?.entries ?? []).map((declaration) => [declaration.id, declaration.entry]));
-    return {
-      environments: this.engineAccessor.get(IEnvironmentService).snapshot().environments.map((environment) => {
-        const { defaultCwd: _defaultCwd, ...info } = environmentEntryInfo(environment, entries.get(environment.environmentId));
-        return info;
-      }),
-    };
-  }
-
-  /**
    * Facade (`getContext`, merged client-side from `agentContextMemoryService.get`
    * and `agentTokenCountingService.statusSize`). The v2 `AgentContextData` is the
    * same wire shape as v1's — the cast only bridges the two packages' type
@@ -3590,8 +3515,7 @@ function normalizeRequiredWorkDir(operation: string, workDir: string): string {
 }
 
 /**
- * The kap-server `POST /workspaces` rule applied to every SDK path that
- * registers a workDir as a workspace: the local root must exist and be a
+ * The workspace rule applied to every SDK path that registers a workDir as a workspace: the local root must exist and be a
  * directory — a missing root is rejected here instead of silently creating
  * a workspace record the engine's `resolveImplicit` would accept.
  */

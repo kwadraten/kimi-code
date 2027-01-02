@@ -11,7 +11,7 @@ import {
   type TuiMouseEventResult,
 } from '@moonshot-ai/pi-tui';
 import { Box, Span, TextBlock, themeColor } from '@moonshot-ai/pi-tui/dom';
-import { formatSessionLabel } from '#/migration/index';
+import { formatSessionLabel } from '#/tui/utils/session-label';
 import { DockSection, type DockLayout, type DockPart } from '#/tui/components/chrome/dock-section';
 import { CURRENT_MARK, SELECT_POINTER } from '#/tui/constant/symbols';
 import { t, type LocalizedText } from '#/tui/i18n';

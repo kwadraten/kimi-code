@@ -196,8 +196,8 @@ export function main(args) {
   });
   catalog.problems.push(...scenarioInventoryProblems(catalog.cases, featureMap.scenarios));
   if (process.env.GITHUB_RUN_ID) catalog.runId = process.env.GITHUB_RUN_ID;
-  const scenarioPush = reportPlan({ macos: false, selfTests: false }).filter((report) => report.push !== undefined);
-  catalog.reports = reportPlan({ macos: process.env.E2E_RUN_MACOS !== 'false', selfTests: process.env.E2E_SCENARIOS_ONLY !== '1' });
+  const scenarioPush = reportPlan({ macos: false }).filter((report) => report.push !== undefined);
+  catalog.reports = reportPlan({ macos: process.env.E2E_RUN_MACOS !== 'false' });
   catalog.scenarioPush = scenarioPush;
   if (process.env.E2E_REPEAT_DAY) catalog.repeat = repeatPlan(Number(process.env.E2E_REPEAT_DAY));
   mkdirSync(dirname(resolve(values.out)), { recursive: true });

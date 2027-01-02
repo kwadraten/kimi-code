@@ -6,10 +6,7 @@ const NOTIFICATION_COUNT = 21;
 
 scenario(
   'keeps the first turn in the terminal transcript after background subagent notifications pass the window budget',
-  {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI trims older turns out of its live transcript window; Desktop and Web virtualize long conversations so their drivers cannot read the first turn back.',
-  },
+  {},
   async ({ product, model }) => {
     const prompt = 'Scout every area in the background.';
     const started = 'Started all background scouts.';

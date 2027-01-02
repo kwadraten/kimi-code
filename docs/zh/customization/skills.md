@@ -82,8 +82,6 @@ arguments:
 
 位置参数支持单双引号包裹：在 `/skill:commit "fix login" patch` 中，`$0` 展开为 `fix login`。若正文不含任何参数占位符，调用时附带的文本会以 `\n\nARGUMENTS: <文本>` 的形式追加到正文末尾。
 
-在通过 [`kimi acp`](../reference/kimi-acp.md) 接入的编辑器里，声明了 `arguments`，或正文用到 `$ARGUMENTS`、`$0`、`$1` 的 Skill，会标为需要输入的命令，编辑器可以停下来等你输入。声明 `arguments` 后，提示里会显示这些参数名。
-
 ## Skill 存放位置
 
 Kimi Code CLI 按作用域分四档扫描，越具体的作用域优先级越高：**Project > User > Extra > Built-in**。
@@ -118,8 +116,6 @@ extra_skill_dirs = ["~/team-skills", ".agents/team-skills"]
 /skill:code-style
 /skill:git-commits 修复登录接口的并发问题
 ```
-
-在桌面端和 Web UI 的输入框中，除了在开头输入斜杠命令，还可以在已有文字的空格或换行后输入 `/` 打开 Skill 列表；选中后会在光标处插入 Skill 标签，并保留前后文字。正文中的 `、` 仅作为普通标点输入，不会唤起菜单。此行为默认开启，可在“设置 → 智能体与会话 → 输入框”中关闭“正文中使用 / 唤起技能”；关闭后仍可在输入框开头输入 `/` 或 `、` 使用斜杠命令。
 
 模型也可以根据 `description` 和 `whenToUse` 自动调用 Skill。`disableModelInvocation` 设为 true 或 `type` 设为 flow 时不自动调用。
 

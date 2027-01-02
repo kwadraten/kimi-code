@@ -5,8 +5,6 @@ import { DIRECT_TERMINAL_WRITE, expect, scenario } from '../../support/scenario'
 scenario(
   'keeps the input box as it was when a command writes straight to the terminal',
   {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI draws on a terminal that a command could reach.',
     workspace: { 'write.cjs': DIRECT_TERMINAL_WRITE.script },
   },
   async ({ product, model }) => {

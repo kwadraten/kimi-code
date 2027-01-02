@@ -3,11 +3,12 @@ import { join } from 'node:path';
 
 import { createGitRepository, fakeMcpServer, TIMEOUTS } from '@moonshot-ai/testkit/fixtures';
 import { agent, bash, call, exitPlanMode, fakeModelConfig, held, say, write, writePlan, type ModelRequest } from '@moonshot-ai/testkit/model';
-import { KapProcess } from '@moonshot-ai/testkit/kap';
 import { homeFixtures, modelFixtures, type HomeFixtures, type ModelFixtures } from '@moonshot-ai/testkit/vitest';
 import { expect, test as base, vi } from 'vitest';
 
 import { preparePrintRun, restoreAfterPrintRuns, startPrint } from '../helpers/print-run';
+
+import { reopenSession, runTurn, startSession } from './opened-session';
 
 const test = base.extend<HomeFixtures & ModelFixtures>({ ...homeFixtures(), ...modelFixtures() });
 
@@ -137,22 +138,17 @@ test('kimi -p does not start in Plan mode when default_plan_mode is on', { timeo
 test('a session in Plan mode stays in it after kimi -p wrote a plan nobody could approve', { timeout: TIMEOUTS.server * 3 }, async ({ model, testHome }) => {
   model.script(say('Ready.'), writePlan('# Plan\n\nShip it.\n'), exitPlanMode(), say('The plan is ready.'));
   await preparePrintRun(testHome, model);
-  const server = await KapProcess.start({ home: testHome });
-  const { id } = await server.createSession();
-  await server.prompt(id, 'Hello.');
-  await server.waitIdle(id);
-  await server.rest.post(`/api/v1/sessions/${id}/profile`, { agent_config: { plan_mode: true } });
-  await server.close();
+  const id = await startSession(testHome, async (session) => {
+    expect(await runTurn(session, 'Hello.')).toBe('completed');
+    await session.setPlanMode(true);
+  });
 
   const run = startPrint('Write the plan.', { session: id });
   await run.done;
 
   expect(run.stderr.text()).toContain(`review it with \`kimi -r ${id}\``);
   expect(model.requests('main')[3]?.texts('tool').at(-1)).toContain('plan mode stays active');
-  const reopened = await KapProcess.start({ home: testHome });
-  const { agent: reopenedAgent } = await reopened.rest.post<{ readonly agent: { readonly plan_mode: boolean } }>(`/api/v1/sessions/${id}/profile`, {});
-  await reopened.close();
-  expect(reopenedAgent.plan_mode).toBe(true);
+  expect(await reopenSession(testHome, id, (session) => session.getStatus())).toMatchObject({ planMode: true });
 });
 
 test.for(['status', 'pause', 'next Ship the release'])('kimi -p "/goal %s" starts no goal and is an ordinary message', { timeout: TIMEOUTS.server }, async (subcommand, { model, testHome }) => {

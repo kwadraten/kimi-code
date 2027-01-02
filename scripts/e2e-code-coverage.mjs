@@ -10,13 +10,12 @@ const SOURCE = 'e2e-code-coverage';
 export const LINES_SCHEMA = 1;
 export const LINES_ARTIFACT_PREFIX = 'e2e-code-coverage-lines-';
 const RAW_FILE = /^coverage-.+\.json$/;
-const PRODUCT_SOURCE = /^(?:apps\/vis\/[^/]+|apps\/[^/]+|packages\/[^/]+)\/src\/.+\.(?:[cm]?[jt]s|tsx|vue)$/;
+const PRODUCT_SOURCE = /^(?:apps|packages)\/[^/]+\/src\/.+\.(?:[cm]?[jt]s|tsx)$/;
 const NOT_SOURCE = /\.(?:test|spec)\.[cm]?[jt]sx?$|\.d\.[cm]?ts$/;
-const NOT_PRODUCT = /^packages\/(?:testkit|vite-preset)\//;
-const NOT_COLLECTED = /^apps\/(?:desktop|vscode|vis)\//;
+const NOT_PRODUCT = /^packages\/testkit\//;
 const PLAIN_SCRIPT = /\.[cm]?js$/;
 const CLASSES = ['both', 'e2e_only', 'unit_only', 'neither'];
-const CLASS_WORDS = { both: 'E2E 和单测都执行到', e2e_only: '只有 E2E 执行到', unit_only: '只有单测执行到', neither: '都没执行到', not_collected: 'E2E 没有采集' };
+const CLASS_WORDS = { both: 'E2E 和单测都执行到', e2e_only: '只有 E2E 执行到', unit_only: '只有单测执行到', neither: '都没执行到' };
 const FAILED = new Set(['failed', 'timedOut', 'interrupted']);
 const LISTED = 50;
 const BASE64 = new Map('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').map((char, index) => [char, index]));
@@ -333,7 +332,7 @@ export function codeCoverageReport({ jobs, unitSummary, root, commit }) {
   const partial = jobs.filter(job => job.partial).map(job => job.partial);
   const incomplete = jobs.filter(job => job.partial || !(job.data?.processes > 0));
   const unit = unitSummary === undefined ? undefined : new Map(coverageFiles(unitSummary, root).map((entry) => [entry.file, entry]));
-  const collected = [...e2e.files].filter(([file]) => !NOT_COLLECTED.test(file));
+  const collected = [...e2e.files];
   const lines = collected.reduce((sum, [, entry]) => sum + entry.lines.size, 0);
   const executed = collected.reduce((sum, [, entry]) => sum + entry.executed.size, 0);
   const files =
@@ -345,12 +344,11 @@ export function codeCoverageReport({ jobs, unitSummary, root, commit }) {
           .map((file) => {
             const unitEntry = unit.get(file);
             const e2eEntry = e2e.files.get(file);
-            const kind = NOT_COLLECTED.test(file) ? 'not_collected' : classOf(ranInUnitTests(unitEntry), ranInE2e(e2eEntry));
+            const kind = classOf(ranInUnitTests(unitEntry), ranInE2e(e2eEntry));
             const e2eSummary = e2eEntry === undefined ? undefined : { lines: e2eEntry.lines.size, executed: e2eEntry.executed.size, functions: e2eEntry.functions.size, called: [...e2eEntry.functions.values()].filter(Boolean).length };
             return { file, package: packageOf(file), class: kind, unit: unitEntry, e2e: e2eSummary };
           });
   const packages = [...new Set(files.map((entry) => entry.package))].toSorted(byText);
-  const kinds = [...CLASSES, 'not_collected'];
   const metrics = [
     metric('e2e.code_coverage.tests_ran', e2e.tests.ran, 'tests', 'count'),
     metric('e2e.code_coverage.tests_failed', e2e.tests.failed, 'tests', 'count'),
@@ -363,9 +361,9 @@ export function codeCoverageReport({ jobs, unitSummary, root, commit }) {
     ...(unit === undefined
       ? []
       : [
-          ...kinds.map((kind) => metric('e2e.code_coverage.files', files.filter((entry) => entry.class === kind).length, 'files', 'count', { class: kind })),
+          ...CLASSES.map((kind) => metric('e2e.code_coverage.files', files.filter((entry) => entry.class === kind).length, 'files', 'count', { class: kind })),
           ...packages.flatMap((name) =>
-            kinds
+            CLASSES
               .map((kind) => [kind, files.filter((entry) => entry.package === name && entry.class === kind).length])
               .filter(([, count]) => count > 0)
               .map(([kind, count]) => metric('e2e.code_coverage.files', count, 'files', 'count', { class: kind, package: name })),
@@ -382,7 +380,7 @@ function count(files, kind, name) {
 export function codeCoverageMarkdown(report) {
   const { e2e, missing, files, packages } = report;
   const out = [
-    '## E2E 代码覆盖（Linux；TUI、ACP 和 Web 服务端的 CLI 进程）',
+    '## E2E 代码覆盖（Linux；TUI 的 CLI 进程）',
     '',
     `跑了 ${e2e.tests.ran} 条用例，${e2e.tests.failed} 条没通过（插桩让产品变慢，这里只记数，E2E 通不通过以正常作业为准）；收了 ${e2e.processes} 个进程的覆盖率，${e2e.unreadable} 个没读出来。`,
   ];
@@ -398,11 +396,11 @@ export function codeCoverageMarkdown(report) {
   }
   out.push(
     '',
-    `按文件分（文件里有函数被调用过算执行到，没有函数的文件加载过就算）：${CLASSES.map((kind) => `${CLASS_WORDS[kind]} ${count(files, kind)} 个`).join('；')}。Desktop、Web 页面、VS Code 扩展和 vis 的代码 E2E 没有采集，${count(files, 'not_collected')} 个文件只按单测算。只看缺口和趋势，不设目标。`,
+    `按文件分（文件里有函数被调用过算执行到，没有函数的文件加载过就算）：${CLASSES.map((kind) => `${CLASS_WORDS[kind]} ${count(files, kind)} 个`).join('；')}。只看缺口和趋势，不设目标。`,
     '',
     `| 包 | ${CLASSES.map((kind) => CLASS_WORDS[kind]).join(' | ')} |`,
     `|---|${CLASSES.map(() => '---').join('|')}|`,
-    ...packages.filter((name) => files.some((entry) => entry.package === name && entry.class !== 'not_collected')).map((name) => `| \`${name}\` | ${CLASSES.map((kind) => count(files, kind, name)).join(' | ')} |`),
+    ...packages.filter((name) => files.some((entry) => entry.package === name)).map((name) => `| \`${name}\` | ${CLASSES.map((kind) => count(files, kind, name)).join(' | ')} |`),
   );
   const never = files.filter((entry) => entry.class === 'neither');
   if (never.length > 0) {

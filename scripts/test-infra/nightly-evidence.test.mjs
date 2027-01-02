@@ -11,9 +11,9 @@ import { journeyCatalog, withHistoricalCatalog } from './journey-history.mjs';
 import ShardProgress, { partialEvidence } from './shard-progress.mjs';
 
 const run = { id: 3, run_attempt: 1, head_sha: 'current' };
-const source = 'e2e-results-web-1';
+const source = 'e2e-results-tui-1';
 const shard = { current: 1, total: 4 };
-const projectName = 'web';
+const projectName = 'tui';
 const reports = [{ source, platform: process.platform, projects: [projectName], shard }];
 function entry(name, kind = 'scenario') {
   return { file: `scenarios/${name}.spec.ts`, title: name, projects: [{ project: projectName, runs: true }], platforms: {}, kind };
@@ -21,7 +21,7 @@ function entry(name, kind = 'scenario') {
 const catalog = { commit: run.head_sha, reports, cases: [entry('early'), entry('later')] };
 const map = {
   features: [], scenarios: [], journeys: [
-    { id: 'J1', name: '会话', risk: 'P0', surfaces: ['web'], golden: ['early.spec.ts', 'later.spec.ts'] },
+    { id: 'J1', name: '会话', risk: 'P0', surfaces: ['tui'], golden: ['early.spec.ts', 'later.spec.ts'] },
   ],
 };
 function night(sha, entries) {
@@ -118,7 +118,7 @@ await test('a recovered 147 of 159 never fills in for a cancelled shard or its p
   const cases = Array.from({ length: 159 }, (_, i) => entry(`case-${i}`));
   const plan = { ...catalog, cases };
   const log = logOf(cases, Array(147).fill('passed'));
-  const jobs = [{ name: 'Web (optional, 1/4)', conclusion: 'cancelled', id: 8 }];
+  const jobs = [{ name: 'TUI (optional, 1/4)', conclusion: 'cancelled', id: 8 }];
   const github = { jobLog: async () => log };
   const partial = await interruptedShards({ jobs, github, catalog: plan, run });
   assert.equal(partial[0].unconfirmed, 12);
@@ -153,17 +153,6 @@ await test('the repeat plan tracks each index separately', () => {
   assert.equal(partialEvidence(log, plan, run).unconfirmed, 1);
 });
 
-await test('each Desktop repeat job reads only the progress of its own engine process mode', () => {
-  const [item] = catalog.cases;
-  const day = [0, 1, 2, 3, 4, 5, 6].find(d => repeatFiles([item.file], d).length);
-  const engineSource = 'e2e-results-repeat-desktop-inline-engine';
-  const reports = [{ source: 'e2e-results-repeat-desktop', projects: [projectName] }, { source: engineSource, projects: [projectName] }];
-  const plan = { ...catalog, reports: [], repeat: { day, reports } };
-  const log = logOf([item, item, item], ['passed'], true, engineSource);
-  assert.equal(partialEvidence(log, plan, run, 'Repeat cases three times (optional, desktop inline engine)').passed, 1);
-  assert.throws(() => partialEvidence(log, plan, run, 'Repeat cases three times (optional, desktop)'));
-});
-
 await test('a driver failure does not become a product regression or erase the product count', () => {
   const plan = { ...catalog, cases: [entry('early'), entry('later', 'self-test')] };
   const record = night('current', [['early', 'passed'], ['later', 'failed']]);
@@ -171,17 +160,17 @@ await test('a driver failure does not become a product regression or erase the p
   assert.match(card.headline, /产品场景：1 条通过.*驱动检查：首跑失败 1 条.*执行完整性：常规齐全/);
   const workflow = readFileSync(new URL('../../.github/workflows/e2e.yml', import.meta.url), 'utf8');
   const sources = [...workflow.matchAll(/E2E_PROGRESS_SOURCE: (.+)/g)].map(m => m[1]);
-  assert.equal(sources.length, 8);
+  assert.equal(sources.length, 5);
   for (const name of sources) assert.ok(workflow.includes(`name: ${name}\n`));
 });
 
 await test('an old golden file still matters after a journey moves to another file and project', () => {
-  const original = { ...entry('original'), projects: [{ project: 'web-insecure', runs: true }] };
+  const original = { ...entry('original'), projects: [{ project: 'tui-kitty', runs: true }] };
   const previous = night('old', [['original', 'failed']]);
-  previous.results[0].cases[0].projectName = 'web-insecure';
+  previous.results[0].cases[0].projectName = 'tui-kitty';
   previous.journeyCatalog = journeyCatalog({
     ...oldPlan, cases: [original],
-    journeys: [{ id: 'J1', surfaces: ['web'], projects: { web: 'web-insecure' }, golden: ['original.spec.ts'] }],
+    journeys: [{ id: 'J1', surfaces: ['tui'], projects: { tui: 'tui-kitty' }, golden: ['original.spec.ts'] }],
   });
   assert.equal(review(previous).cell.state, 'failing');
   previous.results = [];
@@ -196,13 +185,13 @@ await test('an old night without this journey is distinct from a missing report 
   assert.equal(cell.history[1].status, 'not_introduced');
   assert.equal(cell.applicableNights, 1);
   assert.equal(cell.passed, 1);
-  const plan = { ...oldPlan, journeys: [{ id: 'J1', surfaces: ['web'], golden: ['early.spec.ts'] }] };
+  const plan = { ...oldPlan, journeys: [{ id: 'J1', surfaces: ['tui'], golden: ['early.spec.ts'] }] };
   assert.equal(review({ ...old, results: [], journeyCatalog: journeyCatalog(plan) }).cell.state, 'partial');
 });
 
 await test('successful jobs cannot turn a verified first failure green, even after a passing rerun', () => {
   const record = night('current', [['early', 'passed'], ['later', 'failed']]);
-  record.jobs = [{ name: 'Web (optional, 1/4)', conclusion: 'success' }];
+  record.jobs = [{ name: 'TUI (optional, 1/4)', conclusion: 'success' }];
   const [result] = record.results;
   result.status = 'failed';
   result.failures = [{ ...result.cases[1], rerun: { passed: 5, failed: 0 } }];
@@ -228,7 +217,7 @@ await test('the same commit does not authenticate another workflow run, attempt 
   });
   assert.equal(read(stamp).execution.complete, true);
   assert.equal(read(stamp, { ...plan, runId: '400' }).execution.complete, false);
-  for (const change of [{ runId: '400' }, { attempt: 1 }, { shardSource: 'e2e-results-web-2' }, { attempt: undefined }]) {
+  for (const change of [{ runId: '400' }, { attempt: 1 }, { shardSource: 'e2e-results-tui-2' }, { attempt: undefined }]) {
     const card = read({ ...stamp, ...change });
     assert.equal(card.execution.complete, false);
     assert.equal(card.execution.groups.scenario.ran, 0);
@@ -251,7 +240,7 @@ await test('a bad case or an unplanned report cannot crash or pollute the verifi
 
 await test('another shard cannot donate a valid log, even from the same attempt', async () => {
   const log = logOf(catalog.cases, ['passed', 'passed']);
-  const jobs = [{ name: 'Web (optional, 2/4)', conclusion: 'cancelled', id: 9 }];
+  const jobs = [{ name: 'TUI (optional, 2/4)', conclusion: 'cancelled', id: 9 }];
   const github = { jobLog: async () => log };
   const [evidence] = await interruptedShards({ jobs, github, catalog, run });
   assert.equal(evidence.source, undefined);
@@ -290,7 +279,7 @@ await test('rehearsing a previous run cannot apply future scenario requirements 
 });
 
 await test('an unrelated missing self-test and a missing golden case stay distinct on both sides of midnight', () => {
-  const missing = { ...reports[0], source: 'e2e-results-web-2', shard: { current: 2, total: 4 } };
+  const missing = { ...reports[0], source: 'e2e-results-tui-2', shard: { current: 2, total: 4 } };
   const plan = { ...catalog, reports: [...reports, missing], cases: [...catalog.cases, entry('control', 'self-test')] };
   const featureMap = { ...map, scenarios: map.journeys[0].golden.map(file => ({ file, features: [] })) };
   const read = record => scorecard({ record, catalog: plan, featureMap, history: [] });
@@ -402,7 +391,7 @@ await test('ordinary first sends keep misses, failures and signed time order sep
   assert.deepEqual([group.late, group.uncovered, group.missing, group.unmatched, group.unfinished, group.unknown], [1,2,1,1,1,1]);
   const md = scorecardMarkdown(card);
   assert.match(md, /发送返回后至收件 17323 ms/);
-  assert.match(md, /e2e-records-web-1/);
+  assert.match(md, /e2e-records-tui-1/);
   assert.doesNotMatch(md, /private text|75000|发送返回后至收件 -5/);
 });
 
@@ -443,6 +432,6 @@ await test('all long sends remain locatable and an interrupted send keeps a slot
   const md = scorecardMarkdown(card);
   assert.match(md, /未分发.*发送未完成/);
   assert.match(md, /场景配有延迟/);
-  assert.match(md, /e2e-records-web-1 → web\/a{15}7-0-0.json/);
+  assert.match(md, /e2e-records-tui-1 → tui\/a{15}7-0-0.json/);
   assert.doesNotMatch(JSON.stringify(card.directSends), /sensitive/);
 });

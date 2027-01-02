@@ -1,13 +1,12 @@
-import { execFile } from 'node:child_process';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 
-import { createTestHome, kimiCliCommand, TIMEOUTS, writeKimiConfig, type TestHome } from '@moonshot-ai/testkit/fixtures';
-import { KapProcess, LONG_SESSION_NOTES, longSessionNotes, runTurns } from '@moonshot-ai/testkit/kap';
-import { createFakeModel, fakeModelConfig, type FakeModel } from '@moonshot-ai/testkit/model';
+import { createTestHome, type TestHome } from '@moonshot-ai/testkit/fixtures';
+import { createFakeModel, type FakeModel } from '@moonshot-ai/testkit/model';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { EngineHost, wireOf } from '../support/engine';
+import { LONG_SESSION_NOTES, longSessionNotes, longSessionTurn, runTurns } from '../support/long-session';
 import { PerfReport } from '../support/perf-metrics';
 import { median, ratio } from '../support/perf-stats';
 
@@ -16,118 +15,75 @@ const REQUEST_GROWTH_LIMIT = 6.7;
 const REOPEN_GROWTH_LIMIT = 1.24;
 const REOPEN_NOISE_FLOOR = 0.25;
 const REOPEN_ROUNDS = 12;
-const SIZES = ['tiny', 'half', 'full'] as const;
-const exec = promisify(execFile);
+const SIZES = { tiny: 1, half: TURNS / 2, full: TURNS } as const;
+type Size = keyof typeof SIZES;
 
 describe('long session performance', () => {
   const report = new PerfReport('long-session');
+  const labels = { turns: String(TURNS) };
   let home: TestHome | undefined;
   let model: FakeModel | undefined;
-  let server: KapProcess | undefined;
-  let requestEarly = 0;
-  let requestLate = 0;
+  let engine: EngineHost | undefined;
+  let requests = '';
   let requestGrowth = 0;
-  let reopenTiny = 0;
-  let reopenHalf = 0;
-  let reopenFull = 0;
-  let reopenHalfCost = 0;
-  let reopenFullCost = 0;
+  let reopens = '';
   let reopenGrowth = 0;
 
   beforeAll(async () => {
-    const labels = { turns: String(TURNS) };
     home = await createTestHome('perf-long-session');
     model = createFakeModel();
-    await model.listen();
-    await writeKimiConfig(home.dataDir, { ...fakeModelConfig(model, { maxContextSize: 8_000_000 }), promptPrediction: { enabled: false } });
+    engine = new EngineHost(home, model, { provider: { maxContextSize: 8_000_000 } });
+    await engine.configure();
     await writeFile(join(home.workspace, LONG_SESSION_NOTES), longSessionNotes());
-    server = await KapProcess.start({ home, command: kimiCliCommand(), env: { KIMI_CODE_PERSISTENCE_MINIDB_READMODEL: undefined } });
 
-    const warm = await server.createSession();
-    await runTurns(server, model, { sessionId: warm.id, from: 1, to: 1 });
-    const tiny = await server.createSession();
-    await runTurns(server, model, { sessionId: tiny.id, from: 1, to: 1 });
-    const half = await server.createSession();
-    await runTurns(server, model, { sessionId: half.id, from: 1, to: TURNS / 2 });
-    const full = await server.createSession();
-    const earlyTurns = await runTurns(server, model, { sessionId: full.id, from: 1, to: 30 });
-    const earlyRss = process.platform === 'win32' ? undefined : await residentKiB(server.pid);
-    const laterTurns = await runTurns(server, model, { sessionId: full.id, from: 31, to: TURNS });
-    if (earlyRss !== undefined) {
-      const lateRss = await residentKiB(server.pid);
-      report.add({ name: 'long_session.rss.growth', value: ratio(lateRss, earlyRss), unit: 'ratio', kind: 'ratio', labels });
-    }
-    const timings = [...earlyTurns, ...laterTurns];
+    const warm = await engine.create();
+    await runTurns(engine, model, { id: warm, from: 1, to: 1 });
+    const sessions = { tiny: await engine.create(), half: await engine.create(), full: await engine.create() };
+    for (const size of ['tiny', 'half'] as const) await runTurns(engine, model, { id: sessions[size], from: 1, to: SIZES[size] });
+    const timings = await runTurns(engine, model, { id: sessions.full, from: 1, to: TURNS });
     const early = timings.slice(10, 30);
     const late = timings.slice(-20);
-    requestEarly = median(early.map((timing) => timing.requestMs));
-    requestLate = median(late.map((timing) => timing.requestMs));
+    const requestEarly = median(early.map(({ requestMs }) => requestMs));
+    const requestLate = median(late.map(({ requestMs }) => requestMs));
     for (const [name, value] of [
-      ['long_session.request.early', requestEarly],
-      ['long_session.request.late', requestLate],
-      ['long_session.turn.early', median(early.map((timing) => timing.turnMs))],
-      ['long_session.turn.late', median(late.map((timing) => timing.turnMs))],
-    ] as const) report.add({ name, value, unit: 'ms', kind: 'wallclock', labels });
+      ['request.early', requestEarly],
+      ['request.late', requestLate],
+      ['turn.early', median(early.map(({ turnMs }) => turnMs))],
+      ['turn.late', median(late.map(({ turnMs }) => turnMs))],
+    ] as const) report.add({ name: `long_session.${name}`, value, unit: 'ms', kind: 'wallclock', labels });
     requestGrowth = ratio(requestLate, requestEarly);
+    requests = `${requestEarly} ms early, ${requestLate} ms late`;
     report.add({ name: 'long_session.request.growth', value: requestGrowth, unit: 'ratio', kind: 'ratio', labels });
+    report.add({ name: 'long_session.size.last_request_bytes', value: Buffer.byteLength(model.requests('main').at(-1)!.rawBody, 'utf8'), unit: 'bytes', kind: 'count', labels });
 
-    const sessions = { tiny, half, full };
-    const latest = { tiny: '', half: '', full: '' };
-    for (const size of SIZES) {
-      const history = await server.turns(sessions[size].id);
-      const expected = { tiny: 1, half: TURNS / 2, full: TURNS }[size];
-      if (history.length !== expected) throw new Error(`The ${size} session has ${history.length} turns instead of ${expected}`);
-      latest[size] = history.at(-1)?.turn_id ?? '';
-    }
-    const reopen = { tiny: [] as number[], half: [] as number[], full: [] as number[] };
+    const order = Object.keys(SIZES) as Size[];
+    const reopen: Record<Size, number[]> = { tiny: [], half: [], full: [] };
     for (let round = 0; round < REOPEN_ROUNDS; round += 1) {
-      await server.restart();
-      const socket = await server.connect();
-      try {
-        await socket.subscribe(warm.id, { timeoutMs: TIMEOUTS.server });
-        for (let position = 0; position < SIZES.length; position += 1) {
-          const size = SIZES[(round + position) % SIZES.length]!;
-          const { id } = sessions[size];
-          const start = performance.now();
-          await socket.subscribe(id, { timeoutMs: TIMEOUTS.server });
-          reopen[size].push(performance.now() - start);
-          const shown = socket.turns(id).at(-1)?.turn_id;
-          if (shown !== latest[size]) throw new Error(`Opening the ${size} session showed turn ${shown} last instead of ${latest[size]}`);
-        }
-      } finally {
-        await socket.close();
+      await engine.close();
+      await engine.session(warm);
+      for (let position = 0; position < order.length; position += 1) {
+        const size = order[(round + position) % order.length]!;
+        const start = performance.now();
+        await engine.session(sessions[size]);
+        reopen[size].push(performance.now() - start);
+        const last = (await engine.shown(sessions[size])).at(-1)?.prompt;
+        if (last !== longSessionTurn(SIZES[size]).prompt) throw new Error(`Opening the ${size} session showed ${JSON.stringify(last)} last`);
       }
     }
-    reopenTiny = median(reopen.tiny);
-    reopenHalf = median(reopen.half);
-    reopenFull = median(reopen.full);
-    for (const [size, value] of [['tiny', reopenTiny], ['half', reopenHalf], ['full', reopenFull]] as const) {
-      report.add({ name: `long_session.reopen.${size}`, value, unit: 'ms', kind: 'wallclock', labels });
-    }
-    reopenHalfCost = median(reopen.half.map((value, round) => value - reopen.tiny[round]!));
-    reopenFullCost = median(reopen.full.map((value, round) => value - reopen.tiny[round]!));
-    reopenGrowth = ratio(reopenFullCost / (TURNS - 1), Math.max(reopenHalfCost, REOPEN_NOISE_FLOOR * reopenTiny) / (TURNS / 2 - 1));
+    for (const size of order) report.add({ name: `long_session.reopen.${size}`, value: median(reopen[size]), unit: 'ms', kind: 'wallclock', labels });
+    const costOver = (size: Size): number => median(reopen[size].map((value, round) => value - reopen.tiny[round]!));
+    reopenGrowth = ratio(costOver('full') / (TURNS - 1), Math.max(costOver('half'), REOPEN_NOISE_FLOOR * median(reopen.tiny)) / (TURNS / 2 - 1));
+    reopens = order.map((size) => `${size} ${median(reopen[size])} ms`).join(', ');
     report.add({ name: 'long_session.reopen.growth', value: reopenGrowth, unit: 'ratio', kind: 'ratio', labels });
 
-    const sessionsDir = join(home.dataDir, 'sessions');
-    const workspaces = await readdir(sessionsDir, { withFileTypes: true });
-    const matches: string[] = [];
-    for (const workspace of workspaces.filter((entry) => entry.isDirectory())) {
-      const sessions = await readdir(join(sessionsDir, workspace.name));
-      if (sessions.includes(full.id)) matches.push(join(sessionsDir, workspace.name, full.id, 'agents', 'main', 'wire.jsonl'));
-    }
-    if (matches.length !== 1) throw new Error(`Expected one wire.jsonl for session ${full.id}, found ${matches.length}`);
-    const wire = await readFile(matches[0]!);
-    const lastRequest = model.requests('main').at(-1);
-    if (lastRequest === undefined) throw new Error('The full session sent no main request');
-    report.add({ name: 'long_session.size.wire_bytes', value: wire.byteLength, unit: 'bytes', kind: 'count', labels });
-    report.add({ name: 'long_session.size.wire_lines', value: wire.toString('utf8').split('\n').filter((line) => line !== '').length, unit: 'lines', kind: 'count', labels });
-    report.add({ name: 'long_session.size.last_request_bytes', value: Buffer.byteLength(lastRequest.rawBody, 'utf8'), unit: 'bytes', kind: 'count', labels });
+    const wire = (await wireOf(home, sessions.full)).map((record) => JSON.stringify(record));
+    report.add({ name: 'long_session.size.wire_bytes', value: wire.reduce((total, line) => total + Buffer.byteLength(line) + 1, 0), unit: 'bytes', kind: 'count', labels });
+    report.add({ name: 'long_session.size.wire_lines', value: wire.length, unit: 'lines', kind: 'count', labels });
   });
 
   afterAll(async () => {
     const failures: unknown[] = [];
-    for (const cleanup of [() => report.write(), () => server?.close(), () => model?.verify(), () => model?.close(), () => home?.remove()]) {
+    for (const cleanup of [() => report.write(), () => engine?.close(), () => model?.verify(), () => model?.close(), () => home?.remove()]) {
       try {
         await cleanup();
       } catch (error) {
@@ -138,20 +94,10 @@ describe('long session performance', () => {
   });
 
   it('reaches the model on the last turns of a long session in time that grows far slower than the history', () => {
-    expect(requestGrowth, `Request latency: early ${requestEarly} ms, late ${requestLate} ms, growth ${requestGrowth}, limit ${REQUEST_GROWTH_LIMIT}; inspect work that grows with the history on every turn`).toBeLessThanOrEqual(REQUEST_GROWTH_LIMIT);
+    expect(requestGrowth, `${requests}, ratio ${requestGrowth}, limit ${REQUEST_GROWTH_LIMIT}`).toBeLessThanOrEqual(REQUEST_GROWTH_LIMIT);
   });
 
-  it('reopens a long session in time that grows no faster than its history', () => {
-    expect(
-      reopenGrowth,
-      `Reopen latency: tiny ${reopenTiny} ms, half ${reopenHalf} ms, full ${reopenFull} ms; over the tiny session in the same round, half costs ${reopenHalfCost} ms and full ${reopenFullCost} ms; per-turn growth ${reopenGrowth}, limit ${REOPEN_GROWTH_LIMIT}; inspect replaying the session on open`,
-    ).toBeLessThanOrEqual(REOPEN_GROWTH_LIMIT);
+  it('opens a long session at a cost per turn that does not grow with its length', () => {
+    expect(reopenGrowth, `${reopens}, cost per turn ratio ${reopenGrowth}, limit ${REOPEN_GROWTH_LIMIT}`).toBeLessThanOrEqual(REOPEN_GROWTH_LIMIT);
   });
 });
-
-async function residentKiB(pid: number): Promise<number> {
-  const { stdout } = await exec('ps', ['-o', 'rss=', '-p', String(pid)]);
-  const value = Number(stdout.trim());
-  if (!Number.isFinite(value) || value <= 0) throw new Error(`Could not read resident memory for process ${pid}: ${stdout}`);
-  return value;
-}

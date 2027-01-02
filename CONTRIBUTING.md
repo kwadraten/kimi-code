@@ -68,7 +68,7 @@ The `pr-title-checker` workflow checks PR titles and fails on one that does not 
 
 This repo uses [changesets](https://github.com/changesets/changesets) to manage versioning and releases.
 
-- A change that users of the CLI/TUI, desktop app, `kimi web`, or VS Code extension can perceive **must** include a product changeset, written from the user's side. This includes changes made in `packages/`.
+- A change that users of the CLI or TUI can perceive **must** include a product changeset, written from the user's side. This includes changes made in `packages/`.
 - Changes that users cannot perceive need no product changeset. Changesets for the libraries in `packages/` are optional.
 - Generate one with `pnpm changeset` and follow the prompts (which packages are touched, which bump level).
 - For package selection, bump levels, and wording, see the [changeset skill](contributing/skills/gen-changesets/SKILL.md). To use a [contributor skill](contributing/skills/) in a chat, give the agent the path to its `SKILL.md`.

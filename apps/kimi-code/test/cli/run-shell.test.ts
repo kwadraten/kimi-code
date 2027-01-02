@@ -58,14 +58,12 @@ const mocks = vi.hoisted(() => {
     harnessGetExperimentalFeatures: vi.fn(async (): Promise<{ id: string; enabled: boolean }[]> => []),
     harnessGetCachedAccessToken: vi.fn(),
     harnessClose: vi.fn(),
-    detectPendingMigration: vi.fn<() => Promise<unknown>>(async () => null),
     harnessTrack: vi.fn(),
     kimiTuiConstructor: vi.fn(),
     tuiStart: vi.fn(),
     tuiGetStartupMcpMs: vi.fn(async () => 0),
     tuiGetCurrentSessionId: vi.fn(() => ''),
     tuiHasSessionContent: vi.fn(() => false),
-    tuiPromptSshPassword: vi.fn(async () => 'secret'),
     createKimiDeviceId: vi.fn<CreateKimiDeviceId>(() => 'device-1'),
     initializeTelemetry: vi.fn(),
     setCrashPhase: vi.fn(),
@@ -173,17 +171,11 @@ vi.mock('../../src/tui/index', () => ({
     getStartupMcpMs = mocks.tuiGetStartupMcpMs;
     getCurrentSessionId = mocks.tuiGetCurrentSessionId;
     hasSessionContent = mocks.tuiHasSessionContent;
-    promptSshPassword = mocks.tuiPromptSshPassword;
   },
 }));
 
 vi.mock('../../src/tui/theme/detect', () => ({
   detectTerminalTheme: mocks.detectTerminalTheme,
-}));
-
-vi.mock('../../src/migration/index', async (importOriginal) => ({
-  ...(await importOriginal()),
-  detectPendingMigration: mocks.detectPendingMigration,
 }));
 
 vi.mock('node:child_process', () => ({
@@ -241,7 +233,6 @@ describe('runShell', () => {
     skillsDirs: [],
     agent: undefined,
     agentFiles: [],
-    environment: undefined,
   };
 
   function stubTuiStartup(): void {
@@ -262,24 +253,6 @@ describe('runShell', () => {
     stubTuiStartup();
     await runShell(minimalCliOptions, '1.2.3-test');
     expect(mocks.kimiHarnessConstructor).toHaveBeenCalledTimes(1);
-  });
-
-  it('routes SSH password requests to the TUI after startup', async () => {
-    stubTuiStartup();
-    await runShell(minimalCliOptions, '1.2.3-test');
-    const options = mocks.kimiHarnessConstructor.mock.calls[0]![0] as {
-      sshPassword: {
-        prompt: (environmentId: string) => Promise<string | undefined>;
-        askpassCommand: readonly string[];
-      };
-    };
-    await expect(options.sshPassword.prompt('dev-box')).resolves.toBe('secret');
-    expect(mocks.tuiPromptSshPassword).toHaveBeenCalledExactlyOnceWith('dev-box');
-    expect(options.sshPassword.askpassCommand).toEqual([
-      process.execPath,
-      ...process.execArgv,
-      process.argv[1],
-    ]);
   });
 
   it('constructs KimiHarness and KimiTUI with startup input', async () => {
@@ -304,7 +277,6 @@ describe('runShell', () => {
       skillsDirs: [],
       agent: undefined,
       agentFiles: [],
-      environment: undefined,
       addDirs: ['../shared', '/tmp/extra'],
     };
 
@@ -526,30 +498,6 @@ describe('runShell', () => {
       expect(exit).toHaveBeenCalledExactlyOnceWith(0);
     });
 
-    it('leaves the exit code and process lifetime to the foreground task', async () => {
-      await runShell(minimalCliOptions, '1.2.3-test');
-      const [tui] = mocks.kimiTuiConstructor.mock.calls[0]! as [{
-        onExit: () => Promise<void>;
-        exitForegroundTask: (code: number) => Promise<void>;
-      }];
-      const exit = mockProcessExit();
-      const task = vi.fn(async (_code: number) => {});
-      tui.exitForegroundTask = task;
-      process.exitCode = 7;
-      vi.useFakeTimers();
-      const stdout = captureProcessWrite('stdout');
-      try {
-        await tui.onExit();
-        await vi.advanceTimersByTimeAsync(CLI_SHUTDOWN_TIMEOUT_MS + HEADLESS_FORCE_EXIT_GRACE_MS);
-        expect(task).toHaveBeenCalledExactlyOnceWith(0);
-        expect(process.exitCode).toBe(7);
-        expect(exit).not.toHaveBeenCalled();
-      } finally {
-        exit.mockRestore();
-        stdout.restore();
-      }
-    });
-
     it('still forces a requested interrupt to exit immediately with 130', async () => {
       await runShell(minimalCliOptions, '1.2.3-test');
       const [tui] = mocks.kimiTuiConstructor.mock.calls[0]! as [{ onExit: (code: number) => Promise<void> }];
@@ -672,7 +620,6 @@ describe('runShell', () => {
         skillsDirs: [],
         agent: 'reviewer',
         agentFiles: [],
-        environment: undefined,
       },
       '1.2.3-test',
     );
@@ -726,7 +673,6 @@ describe('runShell', () => {
         skillsDirs: ['/skills'],
         agent: undefined,
         agentFiles: [],
-        environment: undefined,
       },
       '1.2.3-test',
     );
@@ -763,7 +709,6 @@ describe('runShell', () => {
           skillsDirs: ['./local-skills'],
           agent: undefined,
           agentFiles: [],
-          environment: undefined,
         },
         '1.2.3-test',
       );
@@ -803,7 +748,6 @@ describe('runShell', () => {
         skillsDirs: [],
         agent: undefined,
         agentFiles: [],
-        environment: undefined,
       },
       '1.2.3-test',
     );
@@ -846,7 +790,6 @@ describe('runShell', () => {
         skillsDirs: [],
         agent: undefined,
         agentFiles: [],
-        environment: undefined,
       },
       '1.2.3-test',
     );
@@ -892,7 +835,6 @@ describe('runShell', () => {
         skillsDirs: [],
         agent: undefined,
         agentFiles: [],
-        environment: undefined,
       },
       '1.2.3-test',
     );
@@ -931,7 +873,6 @@ describe('runShell', () => {
         skillsDirs: [],
         agent: undefined,
         agentFiles: [],
-        environment: undefined,
       },
       '1.2.3-test',
     );
@@ -985,7 +926,6 @@ describe('runShell', () => {
         skillsDirs: [],
         agent: undefined,
         agentFiles: [],
-        environment: undefined,
       },
       '1.2.3-test',
     );
@@ -1048,7 +988,6 @@ describe('runShell', () => {
         skillsDirs: [],
         agent: undefined,
         agentFiles: [],
-        environment: undefined,
       },
       '1.2.3-test',
     );
@@ -1081,7 +1020,6 @@ describe('runShell', () => {
         skillsDirs: [],
         agent: undefined,
         agentFiles: [],
-        environment: undefined,
       },
       '1.2.3-test',
     );
@@ -1118,7 +1056,6 @@ describe('runShell', () => {
         skillsDirs: [],
         agent: undefined,
         agentFiles: [],
-        environment: undefined,
       },
       '1.2.3-test',
     );
@@ -1155,7 +1092,6 @@ describe('runShell', () => {
           skillsDirs: [],
           agent: undefined,
           agentFiles: [],
-          environment: undefined,
         },
         '1.2.3-test',
       );
@@ -1204,7 +1140,6 @@ describe('runShell', () => {
           skillsDirs: [],
           agent: undefined,
           agentFiles: [],
-          environment: undefined,
         },
         '1.2.3-test',
       );
@@ -1249,7 +1184,6 @@ describe('runShell', () => {
           skillsDirs: [],
           agent: undefined,
           agentFiles: [],
-          environment: undefined,
         },
         '1.2.3-test',
       ),
@@ -1287,7 +1221,6 @@ describe('runShell', () => {
         skillsDirs: [],
         agent: undefined,
         agentFiles: [],
-        environment: undefined,
       },
       '1.2.3-test',
     );
@@ -1336,7 +1269,6 @@ describe('runShell', () => {
           skillsDirs: [],
           agent: undefined,
           agentFiles: [],
-          environment: undefined,
         },
         '1.2.3-test',
       );
@@ -1412,103 +1344,6 @@ describe('runShell', () => {
       exitSpy.mockRestore();
       stdout.restore();
       stderr.restore();
-    }
-  });
-
-  it('prints the opened web URL from the TUI exit handler when set', async () => {
-    mocks.loadTuiConfig.mockResolvedValue({
-      theme: 'dark',
-      editorCommand: null,
-      notifications: { enabled: true, condition: 'unfocused' },
-    });
-    mocks.tuiStart.mockResolvedValue(undefined);
-    mocks.tuiGetCurrentSessionId.mockReturnValue('ses-1');
-    mocks.tuiHasSessionContent.mockReturnValue(true);
-
-    const stdout = captureProcessWrite('stdout');
-    const stderr = captureProcessWrite('stderr');
-    const exitSpy = mockProcessExit();
-
-    try {
-      await runShell(
-        {
-          session: undefined,
-          continue: false,
-          yolo: false,
-          auto: false,
-          plan: false,
-          model: undefined,
-          outputFormat: undefined,
-          prompt: undefined,
-          skillsDirs: [],
-          agent: undefined,
-          agentFiles: [],
-          environment: undefined,
-        },
-        '1.2.3-test',
-      );
-      const [tui] = mocks.kimiTuiConstructor.mock.calls[0]!;
-      const openedUrl = 'http://127.0.0.1:58627/sessions/ses-1#token=tok-1';
-      (tui as { exitOpenUrl?: string }).exitOpenUrl = openedUrl;
-
-      await expectSuccessfulExit((tui as { onExit: () => Promise<void> }).onExit, exitSpy);
-
-      expect(stderr.text()).toContain(' To resume this session: kimi -r ses-1');
-      expect(stderr.text()).toContain('open ');
-      expect(stderr.text()).toContain(openedUrl);
-    } finally {
-      exitSpy.mockRestore();
-      stdout.restore();
-      stderr.restore();
-    }
-  });
-
-  it('surfaces an invalid target config as an error for kimi migrate, not silently', async () => {
-    mocks.loadTuiConfig.mockResolvedValue({
-      theme: 'dark',
-      editorCommand: null,
-      notifications: { enabled: true, condition: 'unfocused' },
-    });
-    mocks.detectPendingMigration.mockResolvedValue({ totalSessions: 1 });
-    mocks.harnessGetConfig.mockRejectedValue(
-      new Error('Invalid configuration in ~/.kimi-code/config.toml'),
-    );
-
-    await expect(
-      runShell(
-        {
-          session: undefined,
-          continue: false,
-          yolo: false,
-          auto: false,
-          plan: false,
-          model: undefined,
-          outputFormat: undefined,
-          prompt: undefined,
-          skillsDirs: [],
-          agent: undefined,
-          agentFiles: [],
-          environment: undefined,
-        },
-        '1.2.3-test',
-        { migrateOnly: true },
-      ),
-    ).rejects.toThrow('Invalid configuration');
-    expect(mocks.tuiStart).not.toHaveBeenCalled();
-  });
-
-  it('refuses migration when KIMI_SHARE_DIR resolves to the Kimi Code home', async () => {
-    const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    try {
-      await withEnv({ KIMI_SHARE_DIR: '/tmp/kimi-code-test-home' }, async () => {
-        await runShell(minimalCliOptions, '1.2.3-test', { migrateOnly: true });
-      });
-      expect(mocks.detectPendingMigration).not.toHaveBeenCalled();
-      expect(mocks.harnessClose).toHaveBeenCalledOnce();
-      expect(mocks.tuiStart).not.toHaveBeenCalled();
-      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('KIMI_SHARE_DIR'));
-    } finally {
-      stderrSpy.mockRestore();
     }
   });
 

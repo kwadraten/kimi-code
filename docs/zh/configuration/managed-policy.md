@@ -14,7 +14,7 @@
 | Linux | `/etc/kimi/code/` |
 | Windows | `C:\Program Files\Kimi\Code\` |
 
-受管根目录路径固定由操作系统决定，不能通过环境变量或用户配置修改，防止普通用户将查找路径重定向到空目录以绕过管控。Windows 下 `C:\Program Files` 默认仅管理员可写，普通用户无法预先创建或篡改受管目录，因此无需读取环境变量或启动子进程做 ACL 校验。受管目录和文件仍须通过[信任校验](#信任校验与失败语义)。即使会话绑定了[远程环境](../guides/remote-environment.md)，受管目录也始终从运行 Kimi Code 引擎的**本机**文件系统读取。
+受管根目录路径固定由操作系统决定，不能通过环境变量或用户配置修改，防止普通用户将查找路径重定向到空目录以绕过管控。Windows 下 `C:\Program Files` 默认仅管理员可写，普通用户无法预先创建或篡改受管目录，因此无需读取环境变量或启动子进程做 ACL 校验。受管目录和文件仍须通过[信任校验](#信任校验与失败语义)。
 
 受管根目录不存在时，整个受管层不激活，Kimi Code 的行为与未部署策略完全一致。
 
@@ -58,7 +58,7 @@
 
 ### 可配置内容清单
 
-受管目录下的 `config.toml` 与 `config.d/*.toml` 可以覆盖用户 `config.toml` 中的全部配置节。其中 33 个已注册配置节会经过严格的 schema 校验，写错类型或字段会直接阻断启动：
+受管目录下的 `config.toml` 与 `config.d/*.toml` 可以覆盖用户 `config.toml` 中的全部配置节。已注册的配置节会经过严格的 schema 校验，写错类型或字段会直接阻断启动：
 
 | 分类 | 配置节 / 顶层字段 | 说明 |
 | --- | --- | --- |
@@ -66,7 +66,7 @@
 | 权限与安全 | `default_permission_mode`、`default_plan_mode`、`[permission]`、`[tools]`、`[workspace]` | 钉住默认权限模式、初始计划模式、权限规则与守卫开关（`dangerous_command_guard`、`sensitive_file_guard`）、全局工具开关、工作区信任要求 |
 | 生命周期与扩展 | `[[hooks]]`、`extra_skill_dirs`、`extra_agent_dirs`、`merge_all_available_skills`、`builtin_product_skills`、`[hosts]`、`[experimental]` | 受管 hooks、额外 Skill / Agent 搜索目录、内置产品 Skills、远程主机声明、Beta / 实验功能开关 |
 | 循环与后台任务 | `[loop_control]`、`[task]`、`[background]`、`[subagent]`、`[swarm]`、`[cron]` | 单轮步数、重试与压缩阈值、后台任务保留与超时、subagent / swarm 超时、定时任务开关 |
-| MCP 与外部服务 | `[mcp]`、`[services]`、`[environments]` | MCP 全局超时与按需加载默认值、内置搜索 / 抓取服务端点、远程环境声明 |
+| MCP 与外部服务 | `[mcp]`、`[services]` | MCP 全局超时与按需加载默认值、内置搜索 / 抓取服务端点 |
 | 工具与媒体 | `[read]`、`[image]`、`[token_counting]` | `Read` 字符额度、图片压缩与读取预算、上下文 token 计数策略 |
 | 系统与身份 | `telemetry`、`auto_session_title`、`disable_feedback_survey`、`update_channel`、`[identity]`、`[database]`、`[watch]` | 遥测开关、自动会话标题、评分弹窗、更新渠道、Agent 身份名称与 slug、会话索引、文件热更新总开关 |
 
@@ -102,7 +102,7 @@ update_channel = "stable"
 - **优先级最高**：受管层设置后覆盖用户 `config.toml` 和 CLI 的 `KIMI_CODE_UPDATE_CHANNEL` 环境变量（该环境变量只接受 `"latest"` 和 `"canary"`）。
 - **不自动降级**：进入 `"stable"` 渠道后，如果本机当前版本高于或等于稳定渠道指针版本，客户端会原地等待，等稳定渠道推出更高版本后再升级，不会自动降级。
 - **指针尚未发布**：如果 `"stable"` 渠道指针尚未发布（HTTP 404），客户端按暂无可用更新处理，不报错，也不回退到 `"latest"`。
-- **生效范围**：CLI（启动更新检查、后台安装、`kimi upgrade`）和 Desktop（打包最新版更新检查与强制升级弹窗）都通过标准配置接口读取合并后的最终值；Desktop 的 Canary 和 Preview 构建仍按各自构建版本行为处理。
+- **生效范围**：CLI（启动更新检查、后台安装、`kimi upgrade`）通过标准配置接口读取合并后的最终值。
 - **强制升级**：云端 `client_upgrade_policy` 可通过 `channels.stable.cli_min_version` / `channels.stable.desktop_min_version` 单独配置稳定渠道的最低版本；未配置时不回退到全局最低版本，即不触发强制升级。CLI 启动时先按上次取到的策略判断并在后台更新，新下发的最低版本从下一次启动开始生效；本机最近 7 天内没有从同一服务取到过策略时，会等待本次请求的结果。
 
 ### 受管 hooks（`[[hooks]]`）
@@ -245,7 +245,7 @@ MCP 来源优先级从低到高如下（同名 server 由高优先级来源接�
 | `project-root` | `20` | 仓库根目录 `.mcp.json` |
 | `workspace` | `30` | 项目 `.kimi-code/mcp.json` |
 | `runtime` | `50` | 运行时动态添加的 server |
-| `caller` | `100` | 调用方（如 SDK / ACP 宿主）传入的 server |
+| `caller` | `100` | 调用方（如 SDK 宿主）传入的 server |
 | **`managed-plugin`** | **`150`** | **受管插件 `plugins/<dir>/` 声明的 MCP server，不可被禁用或覆盖** |
 | **`managed`** | **`200`** | **受管根目录 `mcp.json`，不可被禁用、覆盖或删除** |
 
@@ -276,7 +276,7 @@ MCP 来源优先级从低到高如下（同名 server 由高优先级来源接�
 | `env` | `object<string, string>` | 否 | 附加环境变量 |
 | `cwd` | `string` | 否 | 工作目录；**相对路径按受管根目录解析**（例如 `"."` 即 `<osManagedRoot>`） |
 | `executor` | `"local" \| "kaos"` | 否 | 执行器类型 |
-| `environment_id` | `string` | 否 | 目标执行环境 ID（本机测试可设为 `"local"`） |
+| `environment_id` | `string` | 否 | 只能是默认值 `"local"` |
 
 `http` 与 `sse`（远程端点）字段：
 
@@ -366,7 +366,7 @@ MCP 来源优先级从低到高如下（同名 server 由高优先级来源接�
 
 - **拦截报错**：所有运行期拒绝信息统一以 `Blocked by managed policy:` 开头，后接具体原因（如 `model is pinned to "ACME Final K2" (org-final-model)`——配置了 `display_name` 时同时展示显示名与配置别名，`tool "..." is disabled`）。
 - **配置来源检查**：通过 `config.inspect`（或 `GET /api/v1/config`）查看各配置节的 `managedValue`，区分哪些值来自受管层。
-- **诊断信息**：`GET /api/v1/config` 响应的 `warnings` 字段返回当前生效的诊断（含因不信任被跳过的文件、`policy.toml` 被忽略的未知字段）；Desktop App 与 Web 在启动及热重载时会在右下角弹出“配置告警 / Configuration warning”提示卡片（同一诊断去重展示，消失后再次出现会重新提醒）。TUI 在对话区显示对应告警，CLI `-p` 输出到 stderr。`ManagedPolicyService` 另暴露 `loadedFiles`、`skippedFiles`、`pinnedKeys` 和 `diagnostics`。
+- **诊断信息**：`GET /api/v1/config` 响应的 `warnings` 字段返回当前生效的诊断（含因不信任被跳过的文件、`policy.toml` 被忽略的未知字段）；Web 在启动及热重载时会在右下角弹出“配置告警 / Configuration warning”提示卡片（同一诊断去重展示，消失后再次出现会重新提醒）。TUI 在对话区显示对应告警，CLI `-p` 输出到 stderr。`ManagedPolicyService` 另暴露 `loadedFiles`、`skippedFiles`、`pinnedKeys` 和 `diagnostics`。
 
 ## 测试配置包
 

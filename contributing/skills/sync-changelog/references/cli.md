@@ -18,7 +18,7 @@ Sync every upstream version above the latest one on the English page, newest fir
 
 Run `node scripts/read-changelog-entries.mjs apps/kimi-code/CHANGELOG.md <version>` for each version. It returns one array item per entry, without PR links, commit hashes and credits.
 
-Drop the parts of an entry that CLI and web users cannot notice: how the SDK exposes a capability, provider and wire-format mechanics, fields of hook payloads. Keep the effect and any limit users must follow. For example, keep that a new `SessionEnd` hook exists and how to configure it, and drop what its payload reports when a session is archived.
+Drop the parts of an entry that CLI users cannot notice: how the SDK exposes a capability, provider and wire-format mechanics, fields of hook payloads. Keep the effect and any limit users must follow. For example, keep that a new `SessionEnd` hook exists and how to configure it, and drop what its payload reports when a session is archived.
 
 Do not copy real internal endpoints, key names, account names or service names. Use placeholders such as `example.com` or `YOUR_API_KEY`.
 
@@ -44,8 +44,6 @@ Fold everything else into one last bullet that matches what was folded:
 End that bullet with ``See the [changelog on GitHub](https://github.com/MoonshotAI/kimi-code/blob/main/apps/kimi-code/CHANGELOG.md) for more technical entries.`` (``更详细的变更记录见 [GitHub](https://github.com/MoonshotAI/kimi-code/blob/main/apps/kimi-code/CHANGELOG.md)。``). Do not call the upstream list complete, because changes without a changeset are not in it.
 
 Merge small changes to the same surface, and three or more fixes of the same kind. For example, three fixes for the Bash and Edit tool cards become "Fix several TUI tool cards jumping, flickering, or collapsing in height when results stream in." Leave a broad or clearly different fix on its own.
-
-When one entry adds a web feature and another adds the server endpoints it needs, keep only the web entry. Keep the endpoint entry when users can call it on their own.
 
 ## 4. Classify and order
 

@@ -61,7 +61,7 @@ export class ApiKeyInputDialogComponent extends SingleFieldCardDialog {
     platformName: string,
     subtitleLines: readonly string[],
     onDone: (result: ApiKeyInputResult) => void,
-    private readonly options?: { title?: string; mask?: boolean; emptyHint?: string; trimValue?: boolean },
+    options?: { title?: string; mask?: boolean; emptyHint?: string },
   ) {
     super();
     this.onDone = onDone;
@@ -123,14 +123,13 @@ export class ApiKeyInputDialogComponent extends SingleFieldCardDialog {
   }
 
   protected override submit(): void {
-    const { value } = this.field;
-    const trimmed = value.trim();
+    const trimmed = this.field.value.trim();
     if (trimmed.length === 0) {
       this.emptyHinted = true;
       return;
     }
     this.done = true;
-    this.onDone({ kind: 'ok', value: this.options?.trimValue === false ? value : trimmed });
+    this.onDone({ kind: 'ok', value: trimmed });
   }
 
   protected override cancel(): void {

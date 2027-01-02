@@ -8,7 +8,7 @@ To connect an MCP server, choose a connection method and add it to `mcp.json`, o
 
 Choose a connection method based on how the server runs; prefer HTTP or stdio for new setups:
 
-- **stdio**: The CLI starts the server as a child process and communicates over standard input/output, suitable for local command-line tools. It runs locally by default; set [`environment_id`](#running-stdio-servers-in-a-remote-environment) to start it in a [remote environment](../guides/remote-environment.md).
+- **stdio**: The CLI starts the server as a child process and communicates over standard input/output, suitable for local command-line tools.
 - **HTTP**: The CLI connects to a running HTTP endpoint, suitable for remote services or persistent processes.
 - **SSE**: Connects to a legacy HTTP+SSE endpoint (Server-Sent Events). Set `transport: "sse"` explicitly only when a service still exposes SSE alone.
 
@@ -52,7 +52,6 @@ Optional fields:
 | Field | Type | Applies to | Description |
 | --- | --- | --- | --- |
 | `env` | `Record<string, string>` | stdio | Environment variables injected into the child process |
-| `environment_id` | `string` | stdio | Id of the [remote environment](../guides/remote-environment.md) that starts the server; defaults to `local` |
 | `cwd` | `string` | stdio | Working directory for the child process |
 | `headers` | `Record<string, string>` | HTTP, SSE | Static request headers appended to every request |
 | `bearerTokenEnvVar` | `string` | HTTP, SSE | Name of an environment variable containing a bearer token |
@@ -79,8 +78,6 @@ Only a full user or organization-managed server entry can enable this setting. A
 ### Authentication and OAuth
 
 Pass static credentials with `headers` or `bearerTokenEnvVar`. For OAuth, run `/mcp-config login <server-name>` to authorize in the browser.
-
-After you approve an MCP authentication tool call in chat, you still need to confirm access on the provider's website: the desktop app opens your system browser, and the web UI shows an **Open authorization page** button in the chat card. If the browser does not open or you close the tab, click the same button to continue without resending the message.
 
 ## Workspace trust
 
@@ -113,51 +110,6 @@ Timeout precedence is: server field > environment variable > `config.toml` > bui
 If an MCP server returns a tool result that fails format validation, Kimi Code CLI reports the failure and does not automatically retry the call. The tool may already have written the data. Check the destination before repeating the operation.
 
 If the connection is already closed before a call, Kimi Code CLI tries to reconnect and send the request. If the connection drops or the call times out before a result arrives, the CLI does not automatically resend the request. It tells the model that the outcome is unknown, the tool may already have run, and retrying could duplicate its effects. The model can still choose to call the tool again.
-
-## Running stdio servers in a remote environment
-
-stdio servers run locally by default, even when the session is bound to a remote environment. Setting `environment_id` on a server entry starts it inside the named [remote environment](../guides/remote-environment.md), so its process, working directory, and file access all live on the target machine.
-
-First declare the environment in `config.toml`:
-
-```toml
-[environments.dev-box]
-type = "ssh"
-host = "dev-box"
-defaultCwd = "/srv/work"
-```
-
-Then reference its id in `mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "remote-fs": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/srv/data"],
-      "environment_id": "dev-box"
-    }
-  }
-}
-```
-
-`environment_id` defaults to `local` and does not follow the session's environment binding; servers without this field still run locally. A cold environment connects on demand when the server starts. See [Declare Docker and custom-command environments](../guides/remote-environment.md#declare-docker-and-custom-command-environments).
-
-### Environment variables for remote stdio servers
-
-A remote server inherits `PATH`, `HOME`, and other base variables from the target environment, so local paths never leak into the remote process. The CLI sends only the literal key-value pairs in `env`, and the target resolves everything else:
-
-```json
-{
-  "mcpServers": {
-    "remote-db": {
-      "command": "db-mcp-server",
-      "environment_id": "dev-box",
-      "env": { "LOG_LEVEL": "debug" }
-    }
-  }
-}
-```
 
 ## Loading tools on demand
 

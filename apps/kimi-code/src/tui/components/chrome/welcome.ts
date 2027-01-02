@@ -16,7 +16,6 @@ import { danceWelcomeColors, isRainbowDancing, renderDanceWelcomeHeader } from '
 import { t, type LocalizedText } from '#/tui/i18n';
 import type { AppState } from '#/tui/types';
 import { currentTheme } from '#/tui/theme';
-import { sessionWorkDir, sessionWorktree } from '#/tui/utils/session-work-dir';
 import { padEndToWidth } from '#/tui/utils/text-width';
 import { abbreviateHome } from '#/utils/paths';
 
@@ -59,8 +58,8 @@ function welcomeView(state: AppState): WelcomeView {
   const model = loggedOut
     ? t({ en: 'not set, run /login or /provider', zh: '未设置，运行 /login 或 /provider' })
     : (effectiveActiveModel?.displayName ?? effectiveActiveModel?.model ?? state.model);
-  const worktree = sessionWorktree(state);
-  const info: InfoRow[] = [{ field: 'directory', value: sessionWorkDir(state), warning: false }];
+  const worktree = state.worktree;
+  const info: InfoRow[] = [{ field: 'directory', value: state.workDir, warning: false }];
   if (worktree !== undefined) {
     info.push({
       field: 'worktree',

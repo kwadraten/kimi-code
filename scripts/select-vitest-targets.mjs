@@ -43,19 +43,6 @@ export const UNDECLARED_READS = [
     from: /^scripts\/e2e-nightly-notify\.mjs$/,
     tests: `packages/agent-core-v2/test/integration/conversation/randomSequences/${name}.test.ts`,
   })),
-  { from: /^tests\/scenarios\/support\/perf-stats\.ts$/, tests: 'apps/desktop/tests/perf/interaction/compare.test.ts' },
-  { from: /^(?:packages\/|apps\/desktop\/src\/)/, tests: 'apps/desktop/tests/renderer/core/shortcutKeySources.test.ts' },
-  { from: /^(?:packages\/|apps\/kimi-code\/src\/)/, tests: 'apps/desktop/tests/renderer/app/' },
-  { from: /^tests\/scenarios\/recordings\//, tests: 'apps/desktop/tests/renderer/core/replay/' },
-  { from: /^tests\/scenarios\/capabilities\//, tests: 'packages/acp-server/test/kap-parity.test.ts' },
-  { from: /^packages\/agent-core-v2\/docs\//, tests: 'apps/vis/web/test/renderers.test.ts' },
-  { from: /^packages\/kap-server\/src\//, tests: 'packages/agent-core-v2/test/environment/architectureBoundaries.test.ts' },
-  { from: /^packages\/kap-server\/src\/services\/plugins\/pluginBridgeRuntime\.ts$/, tests: 'apps/desktop/tests/renderer/client/uiPluginHost.test.ts' },
-  { from: /^packages\/kap-server\/src\/services\/plugins\/pluginBridgeRuntime\.ts$/, tests: 'apps/desktop/tests/renderer/client/uiPluginLifecycle.test.ts' },
-  { from: /^packages\/kap-server\/src\/services\/plugins\/pluginBridgeRuntime\.ts$/, tests: 'apps/desktop/tests/renderer/client/uiPluginRequests.test.ts' },
-  { from: /^packages\/kap-server\/src\/services\/plugins\/pluginBridgeRuntime\.ts$/, tests: 'apps/desktop/tests/renderer/client/uiPluginSessions.test.ts' },
-  { from: /^packages\/kap-server\/src\/services\/plugins\/pluginBridgeRuntime\.ts$/, tests: 'apps/desktop/tests/renderer/features/pluginDynamicProviderSelector.test.ts' },
-  { from: /^packages\/kap-server\/schema\/asyncapi\.json$/, tests: 'apps/desktop/tests/renderer/core/api.test.ts' },
 ];
 
 const SCENARIO_TOOLS = /^(?:packages\/testkit\/src\/|tests\/scenarios\/(?!.*\.(?:test\.ts|md)$))/;
@@ -65,16 +52,11 @@ const SESSION_LOCK = /^packages\/agent-core-v2\/src\/persistence\/(?:backends\/n
 export const AFTER_MERGE = [
   { test: 'tests/scenarios/process-cleanup.test.ts', unless: [SCENARIO_TOOLS, /^packages\/agent-core-v2\/src\/(?:features\/(?:mcp|task)|mcpCore|os)\//] },
   { test: 'tests/scenarios/prompt-cache.test.ts', unless: [SCENARIO_TOOLS, /^packages\/agent-core-v2\/src\/(?:agent\/(?:contextMemory|prompt)|features\/(?:compaction|reminder))\//] },
-  { test: 'tests/scenarios/two-clients.test.ts', unless: [SCENARIO_TOOLS, /^packages\/kap-server\/src\/(?:routes|transport)\//, SESSION_LOCK, /^packages\/agent-core-v2\/src\/app\/sessionTakeover\//] },
+  { test: 'tests/scenarios/compaction.test.ts', unless: [SCENARIO_TOOLS, /^packages\/agent-core-v2\/src\/features\/compaction\//] },
   { test: 'tests/scenarios/providers.test.ts', unless: [SCENARIO_TOOLS, /^packages\/(?:core\/src\/llm|agent-core-v2\/src\/features\/providerCatalog)\//] },
-  { test: 'tests/scenarios/session-lifecycle.test.ts', unless: [SCENARIO_TOOLS, /^packages\/agent-core-v2\/src\/features\/compaction\//] },
-  { test: 'tests/scenarios/compaction-cache-recovery.test.ts', unless: [SCENARIO_TOOLS, /^packages\/agent-core-v2\/src\/features\/compaction\//] },
-  { test: 'tests/scenarios/concurrent-file-writes.test.ts', unless: [SCENARIO_TOOLS, /^packages\/kap-server\/src\/(?:routes\/|services\/writableHostFiles\.ts$)/] },
-  { test: 'tests/scenarios/swarm-mode.test.ts', unless: [SCENARIO_TOOLS, /^packages\/agent-core-v2\/src\/features\/swarm\//] },
   { test: 'apps/kimi-code/test/cli/print-mcp-start.test.ts', unless: [CLI_OUTSIDE_TUI, /^packages\/agent-core-v2\/src\/(?:features\/mcp|mcpCore)\//] },
   { test: 'apps/kimi-code/test/cli/print-background-config.test.ts', unless: [CLI_OUTSIDE_TUI, /^packages\/agent-core-v2\/src\/features\/task\//] },
   { test: 'apps/kimi-code/test/cli/print-sessions.test.ts', unless: [CLI_OUTSIDE_TUI, SESSION_LOCK, /^packages\/agent-core-v2\/src\/app\/session/] },
-  { test: 'apps/kimi-code/test/cli/web/foreground-shutdown.test.ts', unless: [CLI_OUTSIDE_TUI, /^packages\/kap-server\/src\/(?:start|instanceRegistry)\.ts$/] },
 ];
 
 export const SECOND_TUI_RUN = {

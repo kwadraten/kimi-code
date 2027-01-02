@@ -1,84 +1,47 @@
-import { kimiCliCommand, kimiCliEnv, kimiServiceStubs, RICH_CONTINUE_ANSWER, RICH_CONTINUE_PROMPT, TestProcess } from '@moonshot-ai/testkit/fixtures';
-import { KapProcess, type KapTurn } from '@moonshot-ai/testkit/kap';
+import { isAbsolute } from 'node:path';
+
+import { RICH_CONTINUE_ANSWER, RICH_CONTINUE_PROMPT } from '@moonshot-ai/testkit/fixtures';
 import { say } from '@moonshot-ai/testkit/model';
 import { homeFixtures, modelFixtures, type HomeFixtures, type ModelFixtures } from '@moonshot-ai/testkit/vitest';
-import { expect, onTestFinished, test as base } from 'vitest';
+import { expect, test as base } from 'vitest';
 
+import { EngineHost, startKimi } from '../support/engine';
 import { expectContinuedContext } from '../support/released-checks';
-import { writerEnv } from '../support/released-writer';
-import { prepareUpgradeSession, sessionsForWorkspace, untilUpgradeTurnEndedOnDisk, UPGRADE_ENV, upgradeWriter, type SessionList } from '../support/upgrade-in-place';
+import { comparableRecorded, comparableShown, contextOf } from '../support/released-corpus';
+import { firstSentForms, writeRichSession, writerTurns } from '../support/released-writer';
 
+const SAME_READ_MODEL_AS_USERS = { KIMI_CODE_PERSISTENCE_MINIDB_READMODEL: undefined };
 const test = base.extend<HomeFixtures & ModelFixtures>({ ...homeFixtures(), ...modelFixtures({ checkPromptCache: false }) });
-const writer = upgradeWriter();
-const RENAMED = '升级前改过名的会话';
 
-test(`the current build continues, through KAP, the session ${writer.spec} wrote in the same home, and recovers it after a crash`, async ({ testHome, model }) => {
-  const { session, context } = await prepareUpgradeSession(writer, testHome, model);
-  const previous = await KapProcess.start({ home: testHome, command: { entry: writer.entry }, env: { ...writerEnv(testHome), ...UPGRADE_ENV } });
-  let recorded: readonly KapTurn[];
-  let listed: SessionList;
+function requiredEnv(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value.trim() === '') throw new Error(`${name} is required for the nightly upgrade-in-place tests`);
+  return value;
+}
+
+const entry = requiredEnv('RELEASED_WRITER_ENTRY');
+const spec = requiredEnv('RELEASED_WRITER_SPEC');
+if (!isAbsolute(entry)) throw new Error(`RELEASED_WRITER_ENTRY must be an absolute path, got ${JSON.stringify(entry)}`);
+
+test(`the current build lists, shows and continues the session ${spec} wrote in the same home`, async ({ testHome, model }) => {
+  const { session: { id }, workspace } = await writeRichSession({ spec, entry, work: testHome, model, env: SAME_READ_MODEL_AS_USERS });
+  const requests = model.requests('main');
+  const context = { writer: spec, firstSent: firstSentForms(requests), lastSent: contextOf(requests.at(-1)!.view.messages), model, requestsBefore: requests.length };
+  const recorded = comparableRecorded(await writerTurns(spec, entry, testHome, { id }, SAME_READ_MODEL_AS_USERS));
+  const engine = new EngineHost(testHome, model, { env: SAME_READ_MODEL_AS_USERS });
   try {
-    await previous.rest.post(`/api/v1/sessions/${session.id}/profile`, { title: RENAMED });
-    recorded = await previous.turns(session.id);
-    listed = await sessionsForWorkspace(previous, session.workspaceKey);
-    expect(listed.items.map(({ id, title }) => ({ id, title }))).toEqual([{ id: session.id, title: RENAMED }]);
-  } finally {
-    await previous.close();
-  }
+    expect((await engine.sdk.listSessions({ workDir: workspace })).map((session) => session.id)).toEqual([id]);
+    expect(comparableShown(await engine.shown(id)), `turns ${spec} showed`).toEqual(recorded);
+    await engine.close();
 
-  // The home of the release does not turn it off, so after the upgrade the current build predicts the next prompt, as it does for users.
-  const predictions = model.route('prediction', ({ body }) => JSON.stringify(body).includes('"next_prompt_prediction"'));
-  model.script(say(RICH_CONTINUE_ANSWER));
-  predictions.script(say(JSON.stringify({ show: 'no', message: '' })));
-  const server = await KapProcess.start({ home: testHome, env: UPGRADE_ENV });
-  let turns: readonly KapTurn[];
-  try {
-    expect(await sessionsForWorkspace(server, session.workspaceKey), `sessions ${writer.spec} listed`).toEqual(listed);
-    expect(await server.turns(session.id), `turns ${writer.spec} showed`).toMatchObject(recorded);
-    await server.prompt(session.id, RICH_CONTINUE_PROMPT);
-    expect((await server.waitIdle(session.id)).last_turn_outcome).toBe('completed');
-    turns = await server.turns(session.id);
-    expect(turns, `turns continuing ${writer.spec}`).toMatchObject([...recorded, { status: 'ended', outcome: 'completed', items: [
-      { type: 'user_message', text: RICH_CONTINUE_PROMPT },
-      { type: 'assistant_message', text: RICH_CONTINUE_ANSWER },
-    ] }]);
-    await untilUpgradeTurnEndedOnDisk(testHome, session, writer.spec, turns.at(-1)?.['turn_number']);
-    await predictions.waitForRequest(0);
+    model.script(say(RICH_CONTINUE_ANSWER));
+    const cli = startKimi(testHome, ['-S', id, '-p', RICH_CONTINUE_PROMPT, '--output-format', 'stream-json'], workspace, SAME_READ_MODEL_AS_USERS);
+    expect(await cli.closed, cli.describe()).toEqual({ code: 0, signal: null });
+    expect(await cli.networkViolations()).toEqual([]);
+    expect(cli.stdoutTail()).toContain(JSON.stringify(RICH_CONTINUE_ANSWER));
+    expectContinuedContext(context);
+    expect(comparableShown(await engine.shown(id)), `turns continuing ${spec}`).toEqual([...recorded, { prompt: RICH_CONTINUE_PROMPT, answers: [RICH_CONTINUE_ANSWER], tools: [] }]);
   } finally {
-    await server.crash();
+    await engine.close();
   }
-
-  const recovered = await KapProcess.start({ home: testHome, env: UPGRADE_ENV });
-  try {
-    expect(recovered.pid).not.toBe(server.pid);
-    const socket = await recovered.connect();
-    await socket.subscribe(session.id);
-    expect(socket.turns(session.id), `turns continuing ${writer.spec} after a crash`).toEqual(turns);
-    expect(await recovered.turns(session.id)).toEqual(turns);
-  } finally {
-    await recovered.close();
-  }
-  expectContinuedContext(context);
-});
-
-test(`the current build continues, through kimi -p, the session ${writer.spec} wrote in the same home`, async ({ testHome, model }) => {
-  const { session, workspace, context } = await prepareUpgradeSession(writer, testHome, model);
-  model.script(say(RICH_CONTINUE_ANSWER));
-  const cli = TestProcess.start({
-    label: `kimi -p continuing ${writer.spec}`,
-    command: kimiCliCommand(),
-    args: ['-S', session.id, '-p', RICH_CONTINUE_PROMPT, '--output-format', 'stream-json'],
-    cwd: workspace,
-    env: kimiCliEnv(testHome, UPGRADE_ENV),
-    logDir: testHome.root,
-    fetchStubs: kimiServiceStubs(),
-  });
-  onTestFinished(async () => {
-    await cli.forceKill();
-  });
-  const exit = await cli.closed;
-  expect(await cli.networkViolations()).toEqual([]);
-  expect(exit.code, cli.stderrTail()).toBe(0);
-  expect(cli.stdoutTail()).toContain(JSON.stringify(RICH_CONTINUE_ANSWER));
-  expectContinuedContext(context);
 });

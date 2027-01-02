@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'shows the permission mode, plan mode and Swarm mode the session is in on the status line again after the user restarts the terminal UI',
-  { onlyOn: ['tui'], reason: 'Only the terminal UI lists the modes on one status line; Desktop and the web UI show them in the composer, and an editor draws its own mode picker.' },
+  {},
   async ({ product, model }) => {
     model.script(say('I would start with the parser.'), say('The parser needs two agents.'), say('Both agents are ready.'));
     await product.expectModes([]);

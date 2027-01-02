@@ -2,9 +2,6 @@ import { say } from '@moonshot-ai/testkit/model';
 
 import { expect, selfTest, selfTestCase } from '../support/scenario';
 
-const NO_CANCEL_BEFORE_THE_BROWSER_ON_WEB = 'The browser that shows kimi web opens the verification page itself and the fake account approves it on load, so the user cannot close the dialog before the browser step.';
-const NO_SIGN_IN_WITH_A_MODEL_OVER_ACP = 'An ACP editor signs in only after kimi acp answers session/new with authRequired, and with a model configured it never does.';
-
 selfTest('signIn', {
   positive: {
     'signs a new install in, and the product chats with the model the account offers': {
@@ -21,7 +18,6 @@ selfTest('signIn', {
     },
     'signs in while another model is configured, and the conversation goes on': {
       kimiAccount: true,
-      except: { acp: NO_SIGN_IN_WITH_A_MODEL_OVER_ACP },
       run: async ({ product, model, kimi }) => {
         model.script(say('Before signing in.'), say('After signing in.'));
         await product.send('Say something first.');
@@ -52,7 +48,7 @@ selfTest('signIn', {
       },
     },
     'cancels a sign-in in the product before the browser step, and signs in on the next try': selfTestCase(
-      { kimiAccount: true, except: { acp: NO_SIGN_IN_WITH_A_MODEL_OVER_ACP, web: NO_CANCEL_BEFORE_THE_BROWSER_ON_WEB } },
+      { kimiAccount: true },
       async ({ product, kimi }) => {
         await product.signIn('cancelled');
         expect(kimi.signIns().map((signIn) => signIn.state)).toEqual(['pending']);
@@ -63,9 +59,6 @@ selfTest('signIn', {
     ),
     'signs in again after the user signed out, and the conversation goes on': {
       kimiAccount: 'only',
-      except: {
-        acp: 'Product gap: after logout and a sign-in from the terminal, kimi acp keeps answering the session the editor already had with "Model … is not configured in config.toml"; only a new session picks up the account again.',
-      },
       run: async ({ product, model, kimi }) => {
         model.script(say('Back again.'));
         await product.signIn();
@@ -104,7 +97,6 @@ selfTest('signIn', {
     },
     'fails when the scenario expects a declined sign-in but the user approved it': {
       kimiAccount: true,
-      except: { acp: NO_SIGN_IN_WITH_A_MODEL_OVER_ACP },
       run: async ({ product, model, kimi }) => {
         model.script(say('The user approved the sign-in.'));
         await expect(product.signIn('declined')).rejects.toThrow('expected the sign-in to be declined');
@@ -112,20 +104,6 @@ selfTest('signIn', {
         await product.send('Hello after approving.');
         await product.waitIdle();
         await product.expectReply('The user approved the sign-in.');
-      },
-    },
-    'fails when the scenario expects a declined terminal sign-in but the user approved it': {
-      kimiAccount: 'only',
-      onlyOn: ['acp'],
-      reason: 'An ACP editor offers terminal sign-in only when no model is configured and session/new requires authentication.',
-      run: async ({ product, model, kimi }) => {
-        model.script(say('The user approved the terminal sign-in.'));
-        await expect(product.signIn('declined')).rejects.toThrow('expected the sign-in to be declined');
-        expect(kimi.signIns().map((signIn) => signIn.state)).toEqual(['signed-in']);
-        await product.newSession();
-        await product.send('Hello after approving in the terminal.');
-        await product.waitIdle();
-        await product.expectReply('The user approved the terminal sign-in.');
       },
     },
     'fails when someone is signed in already': {

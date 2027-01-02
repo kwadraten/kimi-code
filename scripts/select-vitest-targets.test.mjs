@@ -14,11 +14,10 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const manifests = {
   'packages/engine': { name: '@x/engine' },
   'packages/server': { name: '@x/server', dependencies: { '@x/engine': 'workspace:^' } },
-  'packages/kap-server': { name: '@x/kap-server' },
   'packages/agent-core-v2': { name: '@x/agent-core-v2' },
   'packages/ui': { name: '@x/ui' },
   'apps/cli': { name: 'cli', devDependencies: { '@x/server': 'workspace:^', react: '^19' } },
-  'apps/desktop': { name: 'desktop', peerDependencies: { '@x/ui': 'workspace:*' } },
+  'apps/viewer': { name: 'viewer', peerDependencies: { '@x/ui': 'workspace:*' } },
   'tests/scenarios': { name: '@x/scenarios', devDependencies: { '@x/server': 'workspace:^' } },
   docs: { name: 'docs' },
 };
@@ -26,8 +25,8 @@ const dependents = dependentsOf(manifests);
 const select = changed => selectTargets({ changed, dependents });
 
 await test('reads the package patterns of pnpm-workspace.yaml and stops at the next key', () => {
-  const yaml = ['packages:', '  # comment', '  - packages/*', "  - 'apps/vis/server'", '  - "!packages/skip"', '', 'catalog:', '  - not-a-package'].join('\n');
-  assert.deepEqual(workspacePatterns(yaml), ['packages/*', 'apps/vis/server', '!packages/skip']);
+  const yaml = ['packages:', '  # comment', '  - packages/*', "  - 'apps/tools/cli'", '  - "!packages/skip"', '', 'catalog:', '  - not-a-package'].join('\n');
+  assert.deepEqual(workspacePatterns(yaml), ['packages/*', 'apps/tools/cli', '!packages/skip']);
 });
 
 await test('reads every workspace pattern of this repository', () => {
@@ -39,10 +38,10 @@ await test('reads every workspace pattern of this repository', () => {
 await test('runs a changed package and every package that depends on it, through all dependency fields', () => {
   assert.deepEqual(select(['packages/engine/src/a.ts']), {
     mode: 'some',
-    targets: ['apps/cli/', 'apps/desktop/tests/renderer/app/', 'apps/desktop/tests/renderer/core/shortcutKeySources.test.ts', 'packages/engine/', 'packages/server/', 'tests/scenarios/'],
+    targets: ['apps/cli/', 'packages/engine/', 'packages/server/', 'tests/scenarios/'],
     reason: '1 changed file(s)',
   });
-  assert.deepEqual(select(['packages/ui/src/a.ts']).targets, ['apps/desktop/', 'packages/ui/']);
+  assert.deepEqual(select(['packages/ui/src/a.ts']).targets, ['apps/viewer/', 'packages/ui/']);
 });
 
 await test('runs only the leaf package when nothing depends on it', () => {
@@ -63,7 +62,7 @@ await test('runs every test for a file outside the packages that is not known to
 });
 
 await test('runs nothing for files that no vitest test reads', () => {
-  const selection = select(['.changeset/a.md', '.github/workflows/e2e.yml', 'scripts/release.mjs', 'scripts/icon-tools/brand/Original Logo.svg', 'AGENTS.md', 'tests/protected.yaml', 'skills/use-kimi-code/SKILL.md', 'contributing/skills/write-tui/DESIGN.md', 'release-notes/2.0.0/en.md']);
+  const selection = select(['.changeset/a.md', '.github/workflows/e2e.yml', 'scripts/release.mjs', 'scripts/release notes.txt', 'AGENTS.md', 'tests/protected.yaml', 'skills/use-kimi-code/SKILL.md', 'contributing/skills/write-tui/DESIGN.md', 'release-notes/2.0.0/en.md']);
   assert.deepEqual(selection, { mode: 'none', targets: [], reason: '9 changed file(s)' });
 });
 
@@ -72,15 +71,13 @@ await test('runs nothing for a package without dependents and without tests', ()
 });
 
 await test('adds the tests that read files of another package without depending on it', () => {
-  assert.deepEqual(select(['tests/scenarios/recordings/first-turn/trace.json']).targets, ['apps/desktop/tests/renderer/core/replay/', 'tests/scenarios/']);
-  assert.deepEqual(select(['tests/scenarios/capabilities/conversation.json']).targets, ['packages/acp-server/test/kap-parity.test.ts', 'tests/scenarios/']);
-  assert.ok(select(['packages/agent-core-v2/docs/wire-manifest.d.ts']).targets.includes('apps/vis/web/test/renderers.test.ts'));
-  assert.ok(select(['packages/kap-server/src/a.ts']).targets.includes('packages/agent-core-v2/test/environment/architectureBoundaries.test.ts'));
-  assert.ok(select(['packages/kap-server/src/a.ts']).targets.includes('apps/desktop/tests/renderer/core/shortcutKeySources.test.ts'));
+  assert.deepEqual(select(['tests/e2e/feature-map/features/engine.json', 'docs/index.md']).mode, 'all');
+  const { from, tests } = { from: 'scripts/e2e-nightly-notify.mjs', tests: 'packages/agent-core-v2/test/integration/conversation/randomSequences/recovery.test.ts' };
+  assert.ok(select([from]).targets.includes(tests));
 });
 
 await test('drops a test file already covered by its selected package', () => {
-  assert.deepEqual(select(['apps/desktop/src/renderer/a.vue']).targets, ['apps/desktop/']);
+  assert.deepEqual(select(['scripts/e2e-nightly-notify.mjs', 'packages/agent-core-v2/src/a.ts']).targets, ['packages/agent-core-v2/']);
 });
 
 await test('points every undeclared read at a test path that exists', () => {
@@ -138,16 +135,15 @@ const slow = AFTER_MERGE.map(({ test: file }) => file);
 await test('leaves the slow process tests to main unless the pull request changes them or what they guard', () => {
   assert.deepEqual(leftForMain(['packages/agent-core-v2/src/agent/undo/undo.ts']), { tests: slow, tuiOnce: true });
   const kept = (...changed) => slow.filter(file => !leftForMain(changed).tests.includes(file)).map(file => file.split('/').at(-1).replace('.test.ts', ''));
-  assert.deepEqual(kept('tests/scenarios/two-clients.test.ts'), ['two-clients']);
-  for (const path of ['persistence/backends/node-fs/sessionLockService.ts', 'persistence/interface/sessionLock.ts', 'app/sessionTakeover/sessionTakeoverService.ts']) {
-    assert.deepEqual(kept(`packages/agent-core-v2/src/${path}`), ['two-clients', 'print-sessions'], path);
+  assert.deepEqual(kept('tests/scenarios/compaction.test.ts'), ['compaction']);
+  for (const path of ['persistence/backends/node-fs/sessionLockService.ts', 'persistence/interface/sessionLock.ts']) {
+    assert.deepEqual(kept(`packages/agent-core-v2/src/${path}`), ['print-sessions'], path);
   }
-  assert.deepEqual(kept('packages/agent-core-v2/src/features/swarm/swarm.ts'), ['swarm-mode']);
   assert.deepEqual(kept('packages/core/src/llm/index.ts'), ['providers']);
   assert.deepEqual(kept('tests/scenarios/AGENTS.md', 'apps/kimi-code/README.md', 'apps/kimi-code/src/tui/kimi-tui.ts'), []);
-  assert.deepEqual(kept('apps/kimi-code/src/cli/run-prompt.ts'), ['print-mcp-start', 'print-background-config', 'print-sessions', 'foreground-shutdown']);
-  assert.equal(kept('tests/scenarios/support/setup.ts').length, 8);
-  assert.equal(kept('packages/testkit/src/kap/index.ts').length, slow.length);
+  assert.deepEqual(kept('apps/kimi-code/src/cli/run-prompt.ts'), ['print-mcp-start', 'print-background-config', 'print-sessions']);
+  assert.equal(kept('tests/scenarios/support/setup.ts').length, 4);
+  assert.equal(kept('packages/testkit/src/model/index.ts').length, slow.length);
 });
 
 await test('runs the TUI tests on the second renderer only for changes to the TUI', () => {
@@ -174,7 +170,7 @@ await test('points every test left out, and every path that brings one back, at 
 });
 
 await test('keeps the tests that guard a published contract on pull requests', () => {
-  for (const name of ['released-sessions', 'session-compat', 'cold-recovery', 'v1-compatibility', 'v1-launcher', 'approval-and-recovery', 'conversation', 'request-cost']) {
+  for (const name of ['released-sessions', 'session-compat', 'session-recovery', 'tower', 'request-cost']) {
     const file = `tests/scenarios/${name}.test.ts`;
     assert.ok(existsSync(join(root, file)), file);
     assert.ok(!slow.includes(file), file);
@@ -218,7 +214,7 @@ await test('gives Vitest every test a pull request reaches except the ones it na
     assert.ok(!selected(file), file);
     assert.ok(stdout.includes(`after merge: ${file}`), file);
   }
-  for (const dir of ['tests/scenarios', 'apps/kimi-code/test/cli', 'apps/kimi-code/test/cli/web', 'apps/kimi-code/test/tui']) {
+  for (const dir of ['tests/scenarios', 'apps/kimi-code/test/cli', 'apps/kimi-code/test/tui']) {
     for (const name of readdirSync(join(root, dir)).filter(entry => entry.endsWith('.test.ts'))) {
       if (!slow.includes(`${dir}/${name}`)) assert.ok(selected(`${dir}/${name}`), `${dir}/${name}`);
     }

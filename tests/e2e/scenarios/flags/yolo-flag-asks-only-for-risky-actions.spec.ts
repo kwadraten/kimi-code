@@ -5,8 +5,6 @@ import { scenario } from '../../support/scenario';
 scenario(
   'starts in Ask When Needed mode when the user passes --yolo',
   {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI is started from a shell with command-line arguments.',
     args: ['--yolo'],
     workspace: { 'keep/k.txt': 'kept\n' },
   },

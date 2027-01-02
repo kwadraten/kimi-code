@@ -13,7 +13,7 @@ await test('isCheckedFile covers the app and pi-tui sources except the definitio
   assert.equal(isCheckedFile('packages/pi-tui/src/dom/ansi-style.ts'), false);
   assert.equal(isCheckedFile('apps/kimi-code/test/tui/example.test.ts'), false);
   assert.equal(isCheckedFile('packages/pi-tui/test/dom-ansi-style.test.ts'), false);
-  assert.equal(isCheckedFile('apps/desktop/src/renderer/view.ts'), false);
+  assert.equal(isCheckedFile('packages/core/src/view.ts'), false);
   assert.equal(isCheckedFile('apps/kimi-code/src/node_modules/pkg/index.ts'), false);
 });
 

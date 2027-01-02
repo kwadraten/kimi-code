@@ -1,57 +1,44 @@
 # 与其他 Agent 协作
 
-Kimi Code CLI 与桌面端内置了 **Kimi Agent Protocol (KAP)** 本地服务，让你可以在 Claude Code、Codex、Cursor 等其他 AI Agent 中直接与本机 Kimi Code 交互——在两个 Agent 之间双向交接会话、整理本机各工作区的历史会话，或组装 Agent Team 进行多轮方案讨论。
-
-## 选择接入方式
-
-| 你想做什么                | 协议和使用方式                              | 特点                                                                                                                          |
-| -------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| 执行一次性任务，如 benchmark 测试，仅需结果的任务派发等             | `kimi -p`，详见 [print 模式](../reference/kimi-command.md#print-模式) | 执行一次性无交互任务，跑完即退出。                                                                                 |
-| 在其他客户端中集成 Kimi Code，如 IDE、自己开发的客户端等  | ACP 协议，命令为 `kimi acp`，详见 [Kimi Code ACP](../reference/kimi-acp.md) | 接入 Zed、JetBrains 等支持 ACP 的编辑器，与当前窗口绑定并由编辑器执行文件与终端操作。                                                                        |
-| 在其他 Agent 中协同开发或管理会话 | Kimi Agent 协议（本页教程）                  | 连接本机 Kimi Code 进行更复杂的会话交互，如双向交接任务、整理本机历史会话、进行 Agent-to-Agent 讨论等。|
+Claude Code、Codex、Cursor 等其他 AI Agent 可以通过 [print 模式](../reference/kimi-command.md#print-模式)把任务交给本机的 Kimi Code。`kimi -p` 执行一条提示词，中途不提问，输出结果后退出。它创建的会话会留在本机，之后任何一方都能接着用。
 
 ## 前置准备
 
-- **版本要求**：Kimi Code CLI >= v2.7.0；Kimi Code Desktop >= v1.4.0；
-- **已完成登录或模型配置**：首次使用前请先完成登录（`kimi login`）或配置模型供应商，见[开始使用](../guides/getting-started.md)。
+先用 `kimi login` 登录，或配置模型供应商，见[开始使用](../guides/getting-started.md)。
 
-## 使用场景
+## 安装 Skill
 
-直接用自然语言告诉你的 Agent 想做什么即可。
+`use-kimi-code` Skill 告诉 Agent 怎么调用 Kimi Code。把本仓库的 `skills/use-kimi-code/SKILL.md` 复制到你的 Agent 的 skills 目录，或者让它自己保存：
 
-可安装 `use-kimi-code` Skill：
+> 把 Kimi Code 仓库里的 `skills/use-kimi-code/SKILL.md` 保存为本地 `use-kimi-code` skill。
 
-使用命令行安装：
+官方网站上的那一份还介绍了本地服务，这个版本不包含它，所以请用本仓库里的。
+
+之后直接用自然语言告诉你的 Agent 想做什么。
+
+## 把任务交给 Kimi Code
+
+> 把我们当前的目标、已改文件和下一步计划整理成一份交接文档，交给本机 Kimi Code 继续推进，并告诉我会话 ID。
+
+Agent 会在项目目录里运行这样的命令：
 
 ```sh
-npx skills add https://code.kimi.com/kimi-code/skills/use-kimi-code.md -g
+kimi -p "$(cat handoff.md)" --output-format stream-json
 ```
 
-使用 Agent 安装：
+输出里有会话 ID。在终端里用 `kimi -r <会话 ID>` 打开这个会话，就能查看进度或接手。
 
-> 请阅读 `https://code.kimi.com/kimi-code/skills/use-kimi-code.md` ，保存为本地 `use-kimi-code` skill。
+## 分几轮讨论方案
 
-### 示例场景一：对话交接 / HandOff
+> 用 `use-kimi-code` skill 和 Kimi 讨论这个方案，最多 5 轮，然后告诉我结论。
 
-交接给 Kimi Code：
+每一轮都续接同一个会话，Kimi Code 会保留上下文：
 
-> 整理我们当前的目标、已改文件和下一步计划成一份 HandOff 文档，交接到本机 Kimi Code 新建会话继续推进，并且给我对应的 Session ID。
-
-从 Kimi Code 接手：
-
-> 读取本机 Kimi Code 中关于 `[某个主题或会话 ID]` 的会话，读取进度与卡点，理解后听我后续安排。
-
-### 示例场景二：整理本机历史会话
-
-> 帮我整理本机 Kimi Code 各工作区的历史会话，总结一份我最近做的事情，还有哪些没做完或者忘记了，并汇总还在进行中的工作。
-
-### 示例场景三：协调 Agent Team 使用
-
-以下只是简易示例，实际使用时可根据需求灵活组装。
-
-> 把当前任务的后续三个方向创建成三个 session，我分别去跟进，或者我来跟你讨论后你分别安排他们工作。
+```sh
+kimi -p "关于你说的第二点，我的回答是：……" -S <会话 ID>
+```
 
 ## 相关文档
 
-- [print 模式](../reference/kimi-command.md#print-模式) — 单次执行、结构化输出与退出码
-- [在 IDE 中使用](./ides.md) — 通过 `kimi acp` 接入 Zed 与 JetBrains IDE
+- [print 模式](../reference/kimi-command.md#print-模式)：单次执行、结构化输出与退出码
+- [会话与上下文](../guides/sessions.md)：查找、恢复和导出会话

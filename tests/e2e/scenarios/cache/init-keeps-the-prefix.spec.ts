@@ -6,10 +6,7 @@ const INSTRUCTIONS = '# Copper Finch\n\nRun the tests with make check.\n';
 
 scenario(
   'keeps the system prompt, the tool list and the prompt cache prefix after the user generates AGENTS.md with /init and goes on',
-  {
-    onlyOn: ['tui'],
-    reason: 'Only the terminal UI offers /init; the Desktop and Web slash menus and kimi acp have no command that generates AGENTS.md.',
-  },
+  {},
   async ({ product, model, workspace }) => {
     model.script(
       say('Hello there.'),

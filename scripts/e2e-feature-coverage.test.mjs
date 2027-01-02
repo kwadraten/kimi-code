@@ -7,7 +7,7 @@ import { scorecard } from './nightly-scorecard.mjs';
 const GOLDEN = 'conversation/first-reply.spec.ts';
 
 function catalogEntry(file, title = 'replies', platforms = {}) {
-  return { file: `scenarios/${file}`, title, kind: 'scenario', platforms, projects: ['tui', 'web', 'web-insecure'].map(project => ({ project, runs: true })) };
+  return { file: `scenarios/${file}`, title, kind: 'scenario', platforms, projects: ['tui', 'tui-kitty'].map(project => ({ project, runs: true })) };
 }
 
 const CATALOG = { commit: 'abc', cases: [catalogEntry(GOLDEN)] };
@@ -31,7 +31,7 @@ function map({ golden = [GOLDEN] } = {}) {
         id: 'J1',
         name: '拿到第一条回复',
         risk: 'P0',
-        surfaces: ['tui', 'web'],
+        surfaces: ['tui'],
         golden,
         features: ['T01'],
         dimensions: [
@@ -52,14 +52,11 @@ const NIGHTS = [
   night([
     ['linux', 'tui', 'passed'],
     ['win32', 'tui', 'passed'],
-    ['linux', 'web', 'passed'],
-    ['win32', 'web', 'skipped'],
   ]),
   { missing: true, run: { id: 2 } },
   night([
     ['linux', 'tui', 'passed'],
-    ['linux', 'web', 'failed'],
-    ['win32', 'web', 'skipped'],
+    ['darwin', 'tui', 'failed'],
   ]),
 ];
 
@@ -73,13 +70,10 @@ await test('marks each journey cell from the golden scenario results of the reco
   assert.deepEqual(states(coverage), {
     'tui linux': 'covered',
     'tui win32': 'partial',
-    'tui darwin': 'not_run',
-    'web linux': 'failing',
-    'web win32': 'not_run',
-    'web darwin': 'not_run',
+    'tui darwin': 'failing',
   });
   const ratio = coverage.metrics.find((entry) => entry.name === 'e2e.journeys.coverage' && entry.labels.risk === 'P0');
-  assert.equal(ratio.value, 1 / 6);
+  assert.equal(ratio.value, 1 / 3);
 });
 
 await test('keeps golden scenarios that never appear in the results in the coverage denominator', () => {
@@ -114,7 +108,7 @@ await test('drops the cells of a journey to gaps when its golden scenario leaves
   const coverage = featureCoverage({ catalog: CATALOG, map: map({ golden: [] }), nights: NIGHTS });
   assert.deepEqual(new Set(Object.values(states(coverage))), new Set(['gap']));
   assert.equal(coverage.metrics.find((entry) => entry.name === 'e2e.journeys.coverage' && entry.labels.risk === 'P0').value, 0);
-  assert.equal(coverage.gaps.cells.length, 6);
+  assert.equal(coverage.gaps.cells.length, 3);
 });
 
 await test('counts features by the layer that tests them and leaves flagged features out', () => {
@@ -160,27 +154,26 @@ await test('looks at no more than seven recorded nights', () => {
 
 await test('writes the journey table with the Linux, Windows and macOS symbols of each surface', () => {
   const markdown = featureCoverageMarkdown(featureCoverage({ catalog: CATALOG, map: map(), nights: NIGHTS }));
-  assert.match(markdown, /\| 旅程 \| 档 \| TUI \| Desktop \| Web \| ACP \|\n\|---\|---\|---\|---\|---\|---\|\n\| J1 拿到第一条回复 \| P0 \| ✅🟡· \| {2}\| ❌·· \| {2}\|/);
-  assert.match(markdown, /- J1 Web · Linux：有一晚没过/);
+  assert.match(markdown, /\| 旅程 \| 档 \| TUI \|\n\|---\|---\|---\|\n\| J1 拿到第一条回复 \| P0 \| ✅🟡❌ \|/);
+  assert.match(markdown, /- J1 TUI · macOS：有一晚没过/);
   assert.match(markdown, /- T03 功能 T03/);
   assert.match(markdown, /- J1 `two-clients`：还没有两个客户端的场景/);
 });
 
 await test('reads a surface from the Playwright project the journey names for it and prints the journey note', () => {
-  const lan = map();
-  lan.journeys[0].surfaces = ['web'];
-  lan.journeys[0].projects = { web: 'web-insecure' };
-  lan.journeys[0].note = '从别的设备经局域网地址打开 Web';
+  const kitty = map();
+  kitty.journeys[0].projects = { tui: 'tui-kitty' };
+  kitty.journeys[0].note = '在支持 kitty 键盘协议的终端里打开';
   const nights = [
     night([
-      ['linux', 'web', 'failed'],
-      ['linux', 'web-insecure', 'passed'],
+      ['linux', 'tui', 'failed'],
+      ['linux', 'tui-kitty', 'passed'],
     ]),
   ];
-  const coverage = featureCoverage({ catalog: CATALOG, map: lan, nights });
-  assert.equal(states(coverage)['web linux'], 'covered');
-  assert.equal(states(featureCoverage({ catalog: CATALOG, map: map(), nights }))['web linux'], 'failing');
-  assert.match(featureCoverageMarkdown(coverage), /\| J1 拿到第一条回复 \| P0 \| {2}\| {2}\| ✅·· \| {2}\|\n\n- J1：从别的设备经局域网地址打开 Web\n/);
+  const coverage = featureCoverage({ catalog: CATALOG, map: kitty, nights });
+  assert.equal(states(coverage)['tui linux'], 'covered');
+  assert.equal(states(featureCoverage({ catalog: CATALOG, map: map(), nights }))['tui linux'], 'failing');
+  assert.match(featureCoverageMarkdown(coverage), /\| J1 拿到第一条回复 \| P0 \| ✅·· \|\n\n- J1：在支持 kitty 键盘协议的终端里打开\n/);
 });
 
 await test('scores journeys with the regular E2E results only, not the repeat runs', () => {

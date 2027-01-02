@@ -4,15 +4,6 @@ import * as win32Path from 'node:path/win32';
 import type { HostEnvironmentInfo, PathClass } from '#/os/interface/hostEnvironment';
 
 import type { EnvironmentPath, EnvironmentWorkspaceMapper } from './environment';
-import { EnvironmentError } from './environmentRegistry';
-
-export function normalizeRemoteCwd(cwd: string): string {
-  const path = /^[A-Za-z]:[\\/]/.test(cwd) ? win32Path : posixPath;
-  if (cwd.includes('\0') || !path.isAbsolute(cwd)) {
-    throw new EnvironmentError('environment.invalid_cwd', 'remote cwd must be an absolute POSIX or Windows path; relative paths and ~ are not expanded');
-  }
-  return path.resolve(cwd);
-}
 
 export const DEFAULT_ENVIRONMENT_HOST: HostEnvironmentInfo = {
   osKind: 'unknown',

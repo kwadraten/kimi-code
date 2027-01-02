@@ -7,52 +7,32 @@ description: Use when generating changesets in the kimi-code repository — deci
 
 ## Products And Libraries
 
-Three user-facing products live under `apps/`. Workspace packages under `packages/` are dependency libraries. The desktop UI layers (`core`, `client`, `features`, `editor`, `markdown`, `ui`, `i18n`) are plain directories under `apps/desktop/src/renderer`, part of the desktop app rather than libraries.
+There is one user-facing product, the CLI with its terminal UI. Workspace packages under `packages/` are dependency libraries.
 
 | Product | Package | Path | Ships via |
 |---|---|---|---|
 | CLI | `@moonshot-ai/kimi-code` | `apps/kimi-code` | npm + GitHub Release |
-| Desktop | `kimi-code-app` | `apps/desktop` | GitHub Release + CDN |
-| VS Code extension | `kimi-code` | `apps/vscode` | VS Marketplace + Open VSX |
 
-`kimi web` is not a separate package: it serves the browser UI built from `apps/desktop/src/renderer`, bundled inside `@moonshot-ai/kimi-code`. Web-facing entries therefore go on `@moonshot-ai/kimi-code`.
-
-Product changesets are user-facing changelog entries (they feed release notes, update dialogs, and marketplace changelogs). Library changesets are technical entries for the library's own changelog.
+Product changesets are user-facing changelog entries (they feed release notes and update prompts). Library changesets are technical entries for the library's own changelog.
 
 ## 1. Whether To Write
 
-- **Changed a product's code and users can perceive it** → write for that product (see section 2 for desktop vs. `kimi web`). If users cannot perceive it, do not write a product entry.
-- **Changed a library's source code** → a library entry is optional, because it only feeds the library's own changelog. Public KAP behavior, below, is the exception. The UI layers under `apps/desktop/src/renderer` are not libraries and never get a library changeset.
-- **Changed public KAP (HTTP API) behavior that external callers can perceive** → write for the owning package (for example `@moonshot-ai/kap-server`); hidden first-party endpoints (`hide: true`) are exempt.
+- **Changed a product's code and users can perceive it** → write for that product (see section 2). If users cannot perceive it, do not write a product entry.
+- **Changed a library's source code** → a library entry is optional, because it only feeds the library's own changelog.
 - **A library change flows into a product and is user-perceivable there** → write for the product, in its own file with a user-facing sentence.
-  - Changed `kap-server`'s session-list behavior, desktop embeds kap-server and users feel the change → a `kimi-code-app` entry.
+  - Changed how `agent-core-v2` resumes a session and users feel the change → a `@moonshot-ai/kimi-code` entry.
   - `agent-core-v2` internal refactor (wire / journal / lifecycle plumbing) → no product entry.
-- **Never write changesets for packages ignored in `.changeset/config.json`.** User-perceivable changes in the UI layers under `apps/desktop/src/renderer` are written as `kimi-code-app` product entries by default.
+- **Never write changesets for packages ignored in `.changeset/config.json`.**
 - When unsure whether users can perceive a change, name where they would see it. If you cannot, do not write a product entry.
 
 ## 2. Which Package
 
 - `apps/kimi-code/**` → `@moonshot-ai/kimi-code`
-- `apps/desktop/**` (including the UI layers under `apps/desktop/src/renderer`) → `kimi-code-app`, subject to the desktop/web rule below
-- `apps/vscode/**` → `kimi-code`
-- `packages/<lib>/**` (other libraries) → one entry per product where users can perceive the change, plus an optional `<lib>` entry.
+- `packages/<lib>/**` (other libraries) → a `@moonshot-ai/kimi-code` entry when users can perceive the change, plus an optional `<lib>` entry.
 
-### Desktop vs. `kimi web`
+To judge whether a library change reaches the CLI, check its consumers (`pnpm why <pkg>`).
 
-Desktop and `kimi web` share `apps/desktop/src/renderer`, **but a desktop change does not automatically get a `kimi web` entry**. Do not mirror desktop entries onto `@moonshot-ai/kimi-code`:
-
-- **Desktop-only** (`apps/desktop/src/main/**`, `apps/desktop/src/shared/**`, or `isDesktop` branches such as the updater, tray, native menus, window chrome, and screenshots) → `kimi-code-app` only. These never run in `kimi web`.
-- **Shared UI and session behavior** (`apps/desktop/src/renderer/**`, shared `kap-server` behavior) → `kimi-code-app` only by default, even though `kimi web` ships the same code.
-
-Add a `@moonshot-ai/kimi-code` entry **only when the change specifically targets `kimi web`**, and name `kimi web` in the sentence:
-
-- `kimi web` CLI flags, daemon lifecycle, token/host handling, or serving `web-dist`.
-- Browser-only behavior: `!isDesktop` branches, web-only routes, browser APIs, CSP, or insecure/non-loopback browser contexts.
-- If the change fixes both a web-specific path and desktop, write both entries; otherwise write only `@moonshot-ai/kimi-code`.
-
-To judge whether a library change reaches a product, check its consumers (`pnpm why <pkg>`). Common flows: `kap-server` → CLI (`kimi web`) and desktop (embedded server); `pi-tui` → CLI; `account` → all three products. When a flow reaches both desktop and `kimi web`, apply the desktop/web rule above instead of writing both product entries.
-
-One PR may carry several changesets — a library plus affected products, or several products changed at once.
+One PR may carry several changesets — a library plus the CLI, or several separate changes to the CLI.
 
 ## 3. Bump Level
 

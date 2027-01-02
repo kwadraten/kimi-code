@@ -11,7 +11,6 @@ scenario(
   {
     outsideGit: 'The write has to ask once the deny rule is gone.',
     config: { extra: { permission: { rules: [{ decision: 'deny', pattern: 'Write', reason }] } } },
-    except: { acp: 'An ACP editor cannot reload the session with /reload or see the configuration warning.' },
   },
   async ({ product, model, workspace, configure }) => {
     model.script(

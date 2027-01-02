@@ -12,7 +12,6 @@ import { createKimiCodeHostIdentity } from '#/cli/host-identity';
 import { registerExportCommand } from '#/cli/sub/export';
 import { registerForkCommand } from '#/cli/sub/fork';
 import { registerSessionCommand } from '#/cli/sub/session';
-import { registerImportSessionsCommand } from '#/session-import/command';
 
 const test = base.extend<HomeFixtures>(homeFixtures());
 
@@ -58,7 +57,6 @@ async function run(args: readonly string[], answer?: string) {
   registerSessionCommand(program);
   registerForkCommand(program);
   registerExportCommand(program);
-  registerImportSessionsCommand(program);
   const error = await program.parseAsync(['node', 'kimi', ...args]).then(() => undefined, (reason: unknown) => (reason instanceof Error ? reason.message : reason));
   stdin.destroy();
   return { ...text, error };
@@ -99,13 +97,4 @@ test('kimi export asks about the latest session here and writes the archive only
 
   expect(await run(['export', '-o', archive], 'YES')).toMatchObject({ error: undefined, stdout: `${slashPathOf(archive)}\n` });
   expect((await stat(archive)).size).toBeGreaterThan(0);
-});
-
-test('kimi import-sessions refuses to run without a terminal', async () => {
-  expect(await run(['import-sessions'])).toMatchObject({
-    error: undefined,
-    stdout: '',
-    stderr: 'kimi import-sessions needs an interactive terminal.\n',
-  });
-  expect(process.exitCode).toBe(1);
 });

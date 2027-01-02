@@ -15,34 +15,30 @@ const goal = 'apps/kimi-code/src/tui/commands/goal.ts';
 const config = 'apps/kimi-code/src/tui/commands/config.ts';
 const menu = 'apps/kimi-code/src/tui/components/editor/completion-menu.ts';
 const editor = 'apps/kimi-code/src/tui/components/editor/custom-editor.ts';
-const picker = 'apps/desktop/src/renderer/features/settings/ModelPoolMenu.vue';
-const settings = 'apps/desktop/src/renderer/features/settings/SecondaryModelSettings.vue';
 const workflow = parse(readFileSync(new URL('../../.github/workflows/e2e.yml', import.meta.url), 'utf8'));
 
 await test('a product diff selects distinct project/file pairs without selecting infrastructure jobs', () => {
   assert.deepEqual(targetCases(['docs/goal.md', goal + '.bak']), []);
-  const files = [goal, config, editor, menu, picker, settings, editor];
+  const files = [goal, config, editor, menu, editor];
   assert.equal(select(files), null);
   const targets = targetCases(files);
   assert.deepEqual(targets.map(({ project, file }) => [project, file]), [
     ['tui-regular', 'scenarios/goal/goal-runs-until-the-agent-completes-it.spec.ts'],
     ['tui-dom', 'scenarios/files/mentioned-file-reaches-the-model.spec.ts'],
     ['tui-regular', 'scenarios/model/subagents-use-the-model-picked-for-them.spec.ts'],
-    ['web', 'scenarios/model/subagents-use-the-model-picked-for-them.spec.ts'],
   ]);
   assert.deepEqual(targets[1].reasons, [menu, editor]);
-  assert.deepEqual(targetCases([settings, picker]), [targets[3]]);
   assert.deepEqual(targetCases([config]), [targets[2]]);
 });
 
 await test('a missing Linux job, excluded scenario or ambiguous file cannot silently change the preview', () => {
-  const targets = targetCases([goal, config, menu, settings]);
+  const targets = targetCases([goal, config, menu]);
   const reports = [{ platform: 'linux', projects: targets.map(t => t.project) }];
   const cases = [...new Set(targets.map(t => t.file))].map(file => ({
     file, platforms: {}, projects: targets.filter(t => t.file === file).map(t => ({ project: t.project, runs: true })),
   }));
   assert.deepEqual(targetProblems({ reports, cases }), []);
-  assert.equal(targetProblems({ reports: [], cases }).length, 4);
+  assert.equal(targetProblems({ reports: [], cases }).length, 3);
   assert.equal(targetProblems({ reports, cases: [...cases, cases[0]] }).length, 1);
   cases[0].platforms.linux = 'unavailable';
   cases[1].projects[0].runs = false;

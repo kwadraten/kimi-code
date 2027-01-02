@@ -1,4 +1,4 @@
-import { type Dirent, existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { type Dirent, utimesSync } from 'node:fs';
 import { lstat, open, readFile, readdir, rename, rm, rmdir, unlink, utimes, writeFile } from 'node:fs/promises';
 import { hostname as osHostname } from 'node:os';
 import { join } from 'node:path';
@@ -243,40 +243,4 @@ export function markCacheUsed(unit: string): void {
     const now = new Date();
     utimesSync(unit, now, now);
   } catch {}
-}
-
-const leasesReleasedOnExit = new Set<string>();
-
-function leasePath(hashDir: string): string {
-  return join(hashDir, LEASE_DIR, String(process.pid));
-}
-
-export function holdsCacheLease(hashDir: string): boolean {
-  return existsSync(leasePath(hashDir));
-}
-
-export function holdCacheLease(hashDir: string): void {
-  const lease = leasePath(hashDir);
-  if (existsSync(lease)) return;
-  const leaseDir = join(hashDir, LEASE_DIR);
-  const host = osHostname();
-  try {
-    mkdirSync(leaseDir, { recursive: true });
-    for (const other of readdirSync(leaseDir)) {
-      const pid = Number(other);
-      if (!Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid || isProcessAlive(pid)) continue;
-      const path = join(leaseDir, other);
-      if (readFileSync(path, 'utf-8').trim() === host) unlinkSync(path);
-    }
-    writeFileSync(lease, `${host}\n`);
-  } catch {
-    return;
-  }
-  if (leasesReleasedOnExit.has(lease)) return;
-  leasesReleasedOnExit.add(lease);
-  process.once('exit', () => {
-    try {
-      unlinkSync(lease);
-    } catch {}
-  });
 }

@@ -528,16 +528,6 @@ export const BUILTIN_SLASH_COMMANDS = [
     priority: 40,
   },
   {
-    name: 'import-sessions',
-    aliases: [],
-    description: {
-      en: 'Import recent Claude Code and Codex sessions',
-      zh: '导入最近的 Claude Code 和 Codex 会话',
-    },
-    priority: 40,
-    availability: 'idle-only',
-  },
-  {
     name: 'copy',
     aliases: [],
     description: {
@@ -545,36 +535,6 @@ export const BUILTIN_SLASH_COMMANDS = [
       zh: '将最后一条 AI 回复复制到剪贴板',
     },
     priority: 40,
-  },
-  {
-    name: 'web',
-    aliases: [],
-    description: {
-      en: 'Open the current session in the Web UI by starting a new server',
-      zh: '启动新的服务器，在 Web UI 中打开当前会话',
-    },
-    priority: 40,
-    availability: 'always',
-  },
-  {
-    name: 'desktop',
-    aliases: ['install-desktop'],
-    description: {
-      en: 'Open the Kimi Code desktop app page in your browser',
-      zh: '在浏览器中打开 Kimi Code 桌面端页面',
-    },
-    priority: 40,
-    availability: 'always',
-  },
-  {
-    name: 'remote-control',
-    aliases: ['rc'],
-    description: {
-      en: 'Open the current session through Kimi Remote Control',
-      zh: '通过 Kimi 远程控制打开当前会话',
-    },
-    priority: 40,
-    availability: 'always',
   },
   {
     name: 'exit',

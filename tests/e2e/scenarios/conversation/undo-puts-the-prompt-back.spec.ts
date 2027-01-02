@@ -5,7 +5,6 @@ import { approveRepositoryEdit, expect, scenario } from '../../support/scenario'
 scenario(
   'puts an undone prompt back in the input, keeps its file change, and leaves the undone turn out of the next request',
   {
-    except: { acp: 'ACP has no request to withdraw a message, and an editor keeps its own input.' },
     workspace: { 'notes.txt': 'draft\n' },
   },
   async ({ product, model, workspace }) => {

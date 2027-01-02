@@ -140,23 +140,6 @@ describe('approval reverse-rpc', () => {
     });
   });
 
-  it('shows the panel without a badge when the environment lookup fails', async () => {
-    const controller = new ApprovalController();
-    const show = vi.spyOn(controller, 'show').mockResolvedValue({ decision: 'approved' });
-    const handler = createApprovalRequestHandler(
-      controller,
-      undefined,
-      vi.fn(() => {
-        throw new Error('environment gone');
-      }),
-    );
-
-    await expect(handler(approvalEvent())).resolves.toEqual({ decision: 'approved' });
-    expect(show).toHaveBeenCalledWith(
-      expect.not.objectContaining({ environment: expect.anything() }),
-    );
-  });
-
   it.each([
     { name: 'its description', agentId: 'agent-1', resolve: () => 'Audit files', shown: 'Audit files' },
     { name: 'one clean line of its description', agentId: 'agent-1', resolve: () => ' Audit\n\u001B[31mfiles ', shown: 'Audit files' },
@@ -166,7 +149,7 @@ describe('approval reverse-rpc', () => {
   ])('names the sub agent that asks by $name', async ({ agentId, resolve, shown }) => {
     const controller = new ApprovalController();
     const show = vi.spyOn(controller, 'show').mockResolvedValue({ decision: 'approved' });
-    const handler = createApprovalRequestHandler(controller, undefined, undefined, undefined, undefined, resolve);
+    const handler = createApprovalRequestHandler(controller, undefined, undefined, undefined, resolve);
 
     await expect(handler(approvalEvent({ agentId }))).resolves.toEqual({ decision: 'approved' });
     expect(show).toHaveBeenCalledWith(expect.objectContaining({ subagent: shown }));
@@ -175,7 +158,7 @@ describe('approval reverse-rpc', () => {
   it.each([{ agentId: 'main' }, {}])('does not mark an approval of the main agent %o', async (from) => {
     const controller = new ApprovalController();
     const show = vi.spyOn(controller, 'show').mockResolvedValue({ decision: 'approved' });
-    const handler = createApprovalRequestHandler(controller, undefined, undefined, undefined, undefined, () => 'Audit files');
+    const handler = createApprovalRequestHandler(controller, undefined, undefined, undefined, () => 'Audit files');
 
     await expect(handler(approvalEvent(from))).resolves.toEqual({ decision: 'approved' });
     expect(show).toHaveBeenCalledWith(expect.not.objectContaining({ subagent: expect.anything() }));
@@ -189,7 +172,7 @@ describe('approval reverse-rpc', () => {
       startInteraction: vi.fn(() => token),
       endInteraction: vi.fn(),
     };
-    const handler = createApprovalRequestHandler(controller, undefined, undefined, tracker);
+    const handler = createApprovalRequestHandler(controller, undefined, tracker);
 
     await expect(handler(approvalEvent({ agentId: 'agent-1' }))).resolves.toEqual({
       decision: 'approved',
@@ -213,7 +196,7 @@ describe('approval reverse-rpc', () => {
     vi.spyOn(controller, 'show').mockResolvedValue({ decision: 'approved' });
     let now = 0;
     const timeline = new TurnTimeline(() => instant(now));
-    const handler = createApprovalRequestHandler(controller, undefined, undefined, undefined, timeline);
+    const handler = createApprovalRequestHandler(controller, undefined, undefined, timeline);
     const facts = (id: string) => timeline.call(callId(id));
     timeline.turnStarted();
     now = 100;

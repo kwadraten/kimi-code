@@ -3,8 +3,6 @@ import type {
   ExportSessionManifest,
   ShellEnvironment,
 } from '@moonshot-ai/agent-core-v2/features/sessionExport/sessionExport';
-import type { EnvironmentStatus as SessionEnvironmentStatus } from '@moonshot-ai/agent-core-v2/environment/environment';
-import type { RemoteEnvironmentEntry } from '@moonshot-ai/agent-core-v2/remote/declaration/remoteEnvironmentDeclaration';
 import type { KimiHostIdentity, OAuthRefreshOutcome } from '@moonshot-ai/kimi-code-account';
 
 import type { ResumeSessionResult } from '#/replay';
@@ -32,29 +30,7 @@ export interface AgentEnvironmentBinding {
   readonly cwd?: string;
 }
 
-export type { EnvironmentStatus as SessionEnvironmentStatus } from '@moonshot-ai/agent-core-v2/environment/environment';
 export type { ClientKind, VisibilityClientKind } from '@moonshot-ai/agent-core-v2';
-
-export type SessionEnvironmentType = 'local' | 'ssh' | 'docker' | 'command';
-
-export interface SessionEnvironmentInfo {
-  readonly environmentId: string;
-  readonly type: SessionEnvironmentType;
-  readonly status: SessionEnvironmentStatus;
-  readonly connectError?: string;
-}
-
-export interface SessionEnvironmentState extends AgentEnvironmentBinding {
-  readonly type: SessionEnvironmentType;
-  readonly status: SessionEnvironmentStatus;
-  readonly connectError?: string;
-}
-
-export interface SessionEnvironmentsInfo {
-  readonly environments: readonly SessionEnvironmentInfo[];
-}
-
-export type { RemoteEnvironmentEntry };
 
 export type { CapabilityInstallOptions, CapabilityStatus } from '@moonshot-ai/agent-core-v2/app/capability/types';
 
@@ -88,7 +64,6 @@ export type {
   AutoReviewConfig,
   BackgroundConfig,
   ConfigDiagnostics,
-  EnvironmentsConfig,
   KimiConfig,
   KimiConfigPatch,
   LoopControl,
@@ -359,18 +334,7 @@ export interface KimiHarnessOptions {
   readonly clientKind?: ClientKind;
   readonly telemetry?: TelemetryClient | undefined;
   readonly onOAuthRefresh?: ((outcome: OAuthRefreshOutcome) => void) | undefined;
-  /**
-   * Opt into the interactive SSH password retry. `askpassCommand` must
-   * re-enter a process whose entry runs `runSshAskpass` from the
-   * `./ssh-askpass` subpath when `isSshAskpassEnvironment()` holds.
-   */
-  readonly sshPassword?: KimiSshPasswordOptions;
   readonly sessionStartedProperties?: TelemetryProperties;
-}
-
-export interface KimiSshPasswordOptions {
-  readonly prompt: (environmentId: string) => Promise<string | undefined>;
-  readonly askpassCommand: readonly [string, ...string[]];
 }
 
 export interface CreateSessionOptions {
@@ -397,17 +361,12 @@ export interface CreateSessionOptions {
    */
   readonly drainAgentTasksOnStop?: boolean;
   /**
-   * Initial environment binding for the main agent. An id declared in
-   * `[environments]`, or one already registered in this process (a temporary
-   * `connect` environment). Omit to start on the local environment, or the
-   * configured default when one is set. A registered environment that is not
-   * declared requires `environmentCwd`.
+   * Initial environment binding for the main agent. This version runs sessions
+   * only on this machine, so `local` is the only id it accepts.
    */
   readonly environmentId?: string;
   /**
-   * Working directory on the target environment for the initial binding.
-   * For a declared environment, defaults to that entry's `defaultCwd`.
-   * Required when the id is registered in this process but not declared.
+   * Working directory for the initial binding, when it differs from `workDir`.
    */
   readonly environmentCwd?: string;
 }

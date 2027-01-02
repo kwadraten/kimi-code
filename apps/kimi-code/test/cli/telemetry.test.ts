@@ -1,119 +1,67 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PromptHarness } from '#/cli/prompt-session';
 import { resetKimiRegionCache } from '#/utils/region';
 
-const mocks = vi.hoisted(() => ({
-  initializeTelemetry: vi.fn(),
-  createKimiDeviceId: vi.fn(() => 'device-123'),
-  resolveKimiHome: vi.fn(() => '/home/.kimi-code'),
-  resolveConfigPath: vi.fn(() => '/home/.kimi-code/config.toml'),
-  loadRuntimeConfigSafe: vi.fn(
-    (): {
-      config: { defaultModel?: string; telemetry?: boolean };
-      fileError: Error | undefined;
-    } => ({
-      config: { defaultModel: 'kimi-k2', telemetry: true },
-      fileError: undefined,
-    }),
-  ),
-  getCachedAccessToken: vi.fn(async () => 'tok'),
-}));
+const mocks = vi.hoisted(() => ({ initializeTelemetry: vi.fn() }));
 
-vi.mock('@moonshot-ai/kimi-telemetry', () => ({
-  initializeTelemetry: mocks.initializeTelemetry,
-  flushTelemetry: vi.fn(async () => {}),
-  setTelemetryContext: vi.fn(),
-  setTelemetryIdentity: vi.fn(),
-  track: vi.fn(),
-  withTelemetryContext: vi.fn(),
-}));
+vi.mock('@moonshot-ai/kimi-telemetry', () => ({ initializeTelemetry: mocks.initializeTelemetry }));
 
-vi.mock('@moonshot-ai/kimi-code-account', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@moonshot-ai/kimi-code-account')>();
-  return {
-    ...actual,
-    createKimiDeviceId: mocks.createKimiDeviceId,
-    KIMI_CODE_PROVIDER_NAME: 'managed:kimi-code',
-  };
-});
-
-vi.mock('@moonshot-ai/kimi-code-sdk/lite', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@moonshot-ai/kimi-code-sdk/lite')>();
-  return {
-    ...actual,
-    resolveKimiHome: mocks.resolveKimiHome,
-    resolveConfigPath: mocks.resolveConfigPath,
-    loadRuntimeConfigSafe: mocks.loadRuntimeConfigSafe,
-    KimiAuthFacade: vi.fn(function () {
-      return {
-        getCachedAccessToken: mocks.getCachedAccessToken,
-        resolveIdentity: vi.fn(async () => null),
-      };
-    }),
-  };
-});
-
-describe('initializeServerTelemetry', () => {
+describe('initializeCliTelemetry', () => {
   beforeEach(() => {
     vi.stubEnv('KIMI_CODE_OAUTH_HOST', 'https://auth.kimi.com');
     resetKimiRegionCache();
     mocks.initializeTelemetry.mockClear();
-    mocks.loadRuntimeConfigSafe.mockClear();
-    mocks.loadRuntimeConfigSafe.mockReturnValue({
-      config: { defaultModel: 'kimi-k2', telemetry: true },
-      fileError: undefined,
-    });
   });
 
   afterEach(() => {
     resetKimiRegionCache();
   });
 
-  it('configures the sink with ui_mode="web" and the CLI product identity', async () => {
-    const { initializeServerTelemetry } = await import('#/cli/telemetry');
-    const client = initializeServerTelemetry({ version: '1.2.3' });
+  async function start(
+    config: { defaultModel?: string; telemetry?: boolean },
+    firstLaunch = false,
+  ): Promise<ReturnType<typeof vi.fn>> {
+    const { initializeCliTelemetry } = await import('#/cli/telemetry');
+    const track = vi.fn();
+    initializeCliTelemetry({
+      harness: { homeDir: '/home/.kimi-code', track } as unknown as PromptHarness,
+      bootstrap: { homeDir: '/home/.kimi-code', deviceId: 'device-123', firstLaunch },
+      config,
+      version: '1.2.3',
+      uiMode: 'shell',
+    });
+    return track;
+  }
+
+  it('reports the terminal UI under the CLI product identity', async () => {
+    const track = await start({ defaultModel: 'kimi-k2', telemetry: true }, true);
+
     expect(mocks.initializeTelemetry).toHaveBeenCalledWith(
       expect.objectContaining({
         appName: 'kimi-code-cli',
         version: '1.2.3',
-        uiMode: 'web',
+        uiMode: 'shell',
         model: 'kimi-k2',
         enabled: true,
         deviceId: 'device-123',
         homeDir: '/home/.kimi-code',
       }),
     );
-    expect(client).toEqual(
-      expect.objectContaining({
-        track: expect.any(Function),
-        withContext: expect.any(Function),
-        setContext: expect.any(Function),
-      }),
-    );
+    expect(track).toHaveBeenCalledWith('first_launch');
   }, 20000);
 
   it('disables telemetry when config.toml sets telemetry = false', async () => {
-    mocks.loadRuntimeConfigSafe.mockReturnValue({
-      config: { defaultModel: 'kimi-k2', telemetry: false },
-      fileError: undefined,
-    });
-    const { initializeServerTelemetry } = await import('#/cli/telemetry');
-    initializeServerTelemetry({ version: '1.2.3' });
+    await start({ defaultModel: 'kimi-k2', telemetry: false });
 
-    expect(mocks.initializeTelemetry).toHaveBeenCalledWith(
-      expect.objectContaining({ enabled: false }),
-    );
+    expect(mocks.initializeTelemetry).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
   });
 
-  it('degrades to enabled with no model when config is unreadable', async () => {
-    mocks.loadRuntimeConfigSafe.mockReturnValue({
-      config: {},
-      fileError: new Error('bad toml'),
-    });
-    const { initializeServerTelemetry } = await import('#/cli/telemetry');
-    initializeServerTelemetry({ version: '1.2.3' });
+  it('keeps telemetry on with no model when the config names neither', async () => {
+    const track = await start({});
 
     expect(mocks.initializeTelemetry).toHaveBeenCalledWith(
       expect.objectContaining({ enabled: true, model: undefined }),
     );
+    expect(track).not.toHaveBeenCalled();
   });
 });

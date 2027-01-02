@@ -1418,6 +1418,7 @@ export class SessionLifecycleService extends Disposable implements ISessionLifec
         sourceHandle !== undefined
           ? await sourceHandle.accessor.get(ISessionMetadata).read()
           : await this.readMetaFromDisk(sourceId);
+      if (sourceMeta?.environmentId !== undefined) this.environments.inspect({ environmentId: sourceMeta.environmentId });
 
       targetId = opts.newSessionId ?? createSessionId();
       if (this.sessions.has(targetId) || (await this.index.get(targetId)) !== undefined) {

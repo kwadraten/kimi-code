@@ -53,56 +53,34 @@
         };
 
       workspacePaths = [
-        ./packages/acp-server
         ./packages/account
         ./packages/agent-core-v2
         ./packages/core
-        ./packages/kap-server
         ./packages/klient
-        ./packages/migration-legacy
         ./packages/node-sdk
         ./packages/pi-tui
         ./packages/product
-        ./packages/remote-control
-        ./packages/session-import
         ./packages/telemetry
         ./packages/testkit
         ./packages/tree-sitter-bash
-        ./packages/vite-preset
-        ./apps/desktop
         ./apps/kimi-code
-        ./apps/vscode
-        ./apps/vis
-        ./apps/vis/server
-        ./apps/vis/web
         ./docs
         ./tests/scenarios
         ./tests/e2e
       ];
 
       workspaceNames = [
-        "@moonshot-ai/acp-server"
         "@moonshot-ai/agent-core-v2"
         "@moonshot-ai/core"
-        "@moonshot-ai/kap-server"
-        "@moonshot-ai/migration-legacy"
         "@moonshot-ai/kimi-code-account"
         "@moonshot-ai/kimi-code-sdk"
         "@moonshot-ai/klient"
         "@moonshot-ai/pi-tui"
         "@moonshot-ai/kimi-code-product"
-        "@moonshot-ai/remote-control"
-        "@moonshot-ai/session-import"
         "@moonshot-ai/kimi-telemetry"
         "@moonshot-ai/testkit"
         "@moonshot-ai/tree-sitter-bash"
-        "@moonshot-ai/vite-preset"
-        "kimi-code-app"
         "@moonshot-ai/kimi-code"
-        "kimi-code"
-        "@moonshot-ai/vis"
-        "@moonshot-ai/vis-server"
-        "@moonshot-ai/vis-web"
         "kimi-code-docs"
         "@moonshot-ai/scenarios"
         "@moonshot-ai/e2e"
@@ -157,7 +135,7 @@
               inherit (finalAttrs) pname version src pnpmWorkspaces;
               inherit pnpm;
               fetcherVersion = 5;
-              hash = "sha256-AAqUPsHoRGPrSDs3YlOybuYVVRfCSipOxC0ht8wEMfo=";
+              hash = "sha256-CmtoFm7VJ95v6+IxVN4pKsVjP77DfYFfx5Yvwhjv/kg=";
             };
 
             nativeBuildInputs = [
@@ -194,13 +172,6 @@
                     "await runVerifyStep({ requireGatekeeper: false });" \
                     "// runVerifyStep skipped in nix sandbox (sigtool lacks -dv)"
               ''}
-              # The SEA blob step (scripts/native/02-sea-blob.mjs) embeds the
-              # Kimi web assets from apps/kimi-code/web-dist. The bundle is not
-              # committed — build it from the desktop renderer's web variant,
-              # then verify it is in place before producing the native
-              # executable.
-              node apps/kimi-code/scripts/sync-web-dist.mjs
-              node apps/kimi-code/scripts/check-web-assets.mjs
               pnpm --filter=@moonshot-ai/kimi-code run build:native:sea
               runHook postBuild
             '';

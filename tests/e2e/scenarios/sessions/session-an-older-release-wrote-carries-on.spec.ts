@@ -2,11 +2,9 @@ import { say } from '@moonshot-ai/testkit/model';
 
 import { expect, scenario } from '../../support/scenario';
 
-const PRINT_SESSION_ONLY_IN_THE_CLI = 'The released session was written by kimi -p, so it has no title and no last prompt: the Desktop and Web session lists leave it out, and ACP lists it without a title, which openSession() cannot pick. See the README.';
-
 scenario(
   'opens a session the last released version wrote, shows where it ended, and carries on with its history in the request',
-  { releasedSession: true, except: { desktop: PRINT_SESSION_ONLY_IN_THE_CLI, web: PRINT_SESSION_ONLY_IN_THE_CLI, acp: PRINT_SESSION_ONLY_IN_THE_CLI } },
+  { releasedSession: true },
   async ({ product, model, releasedSession }) => {
     model.script(say(releasedSession.continueAnswer));
 

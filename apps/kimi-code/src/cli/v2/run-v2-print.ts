@@ -271,17 +271,15 @@ export async function runV2Print(
     }
 
     const sessionWorkDir = worktree?.cwd ?? workDir;
-    const sessionOpts =
-      worktree === undefined ? opts : { ...opts, environment: 'local', environmentCwd: undefined };
     try {
-      const gated = await listTrustGatedMcpServers(client, sessionOpts, sessionWorkDir);
+      const gated = await listTrustGatedMcpServers(client, opts, sessionWorkDir);
       if (gated.length > 0) stderr.write(formatTrustGatedMcpWarning(gated));
     } catch {}
 
     let resolved = await resolveNativeSession(
       services,
       {
-        ...sessionOpts,
+        ...opts,
         agentFiles: launchPaths.agentFiles,
         addDirs:
           worktree === undefined ? opts.addDirs : resolveAdditionalDirs(opts.addDirs, workDir),
@@ -555,8 +553,6 @@ async function resolveNativeSession(
       profile: agentProfileName ?? 'agent',
       model,
     },
-    environmentId: opts.environment,
-    environmentCwd: opts.environmentCwd,
   });
   const agentContext = await ensureMainAgent(session);
   const agent = session.accessor.get(IAgentLifecycleService).handleOf(agentContext.agentId)!;
@@ -581,7 +577,7 @@ export interface TrustGatedMcpServer {
 
 async function listTrustGatedMcpServers(
   client: SDKRpcClientV2,
-  opts: Pick<CLIOptions, 'session' | 'environment' | 'environmentCwd'>,
+  opts: Pick<CLIOptions, 'session'>,
   workDir: string,
 ): Promise<readonly TrustGatedMcpServer[]> {
   const target = opts.session === undefined ? undefined : await client.engineAccessor.get(ISessionIndex).get(opts.session);
@@ -592,8 +588,6 @@ async function listTrustGatedMcpServers(
       (await canResumeAcrossDirs(client.engineAccessor, workDir, target.projectId)));
   const { gatedMcpServers } = await client.getWorkspaceTrustInfo(workDir, {
     sessionId: canResume ? target.id : undefined,
-    environmentId: opts.environment,
-    environmentCwd: opts.environmentCwd,
   });
   return gatedMcpServers.map((server) => ({ name: server.name, target: describeMcpTarget(server) }));
 }

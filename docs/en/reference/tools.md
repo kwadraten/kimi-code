@@ -63,8 +63,6 @@ Foreground mode blocks the current turn until the command completes or times out
 
 **`FetchURL`** accepts a single `url` parameter and returns the page content. For HTML pages, the host extracts the body text rather than returning the full HTML; plain text or Markdown pages are passed through directly. Also requires a host-provided implementation. Each call has a 30-second total timeout, covering redirects, response body reading, and fallback fetches.
 
-Both web tools always run from the machine running Kimi Code, even when the session is bound to a [remote environment](../guides/remote-environment.md) — requests never egress from the target environment.
-
 ## Plan Mode
 
 | Tool | Default Approval | Description |
@@ -138,15 +136,13 @@ While swarm mode is on, `AgentSwarm` is auto-approved. Permission rules match it
 
 Set `KIMI_CODE_AGENT_SWARM_MAX_CONCURRENCY` to a positive integer to cap how many subagents run at the same time, or leave it unset for no cap. A value that is not a positive integer makes the `AgentSwarm` call fail immediately.
 
-**`AskUserQuestion`** asks the user a structured multiple-choice question — useful for disambiguation or option selection. The `questions` parameter accepts 1–4 questions; each question requires `question` (ending with `?`), `options` (2–4 choices, each with a `label` and `description`), and optional `header` (max 12 characters) and `multi_select` (defaults to false). An "Other" option is appended automatically. In Kimi Code for VS Code, multi-question prompts provide Back navigation and preserve previously selected or custom answers while moving between questions. Setting `background` to true starts a background question task and returns a task ID immediately; the question stays open after the turn ends, and the answer is delivered to the Agent as a notification once the user responds. When the host does not support interactive questioning, a failure message is returned and the Agent should ask the user directly in a text reply instead.
+**`AskUserQuestion`** asks the user a structured multiple-choice question — useful for disambiguation or option selection. The `questions` parameter accepts 1–4 questions; each question requires `question` (ending with `?`), `options` (2–4 choices, each with a `label` and `description`), and optional `header` (max 12 characters) and `multi_select` (defaults to false). An "Other" option is appended automatically. Setting `background` to true starts a background question task and returns a task ID immediately; the question stays open after the turn ends, and the answer is delivered to the Agent as a notification once the user responds. When the host does not support interactive questioning, a failure message is returned and the Agent should ask the user directly in a text reply instead.
 
 **`NotifyUser`** lets the main agent and subagents post progress updates without ending the turn. Each update has an optional `title` — one short line that is shown on its own wherever space is tight — and a `message` with the details in light Markdown. An update appears only after a successful tool result confirms it was displayed; failed, interrupted, or suppressed calls are not shown, and the transcript keeps whether each call displayed an update. Important findings still belong in the final reply or the subagent's handoff.
 
 In the TUI, updates appear in the `Updates` panel above the input box, grouped by agent. Press `Ctrl+N` (or click the panel in fullscreen mode) to browse them. The panel folds when the turn ends and resets for the next main-agent turn.
 
-In the desktop app and the web UI (`kimi web`), each update appears in the conversation as a progress row showing its title; click it to read the message.
-
-The feature is experimental and off by default across surfaces, with separate profile buckets so CLI (`kimi` and `kimi web`) and Desktop toggles do not overwrite each other: in the TUI or `kimi web`, enable **NotifyUser tool** / **Progress updates** in `/lab` or Settings > Lab, set `[experimental.cli] notify_user = true` in `config.toml`, or set `KIMI_CODE_EXPERIMENTAL_NOTIFY_USER=1`; in the desktop app, enable **Progress updates** in Settings > Lab or set `[experimental.desktop] notify_user = true` in `config.toml`. Changes apply to sessions created afterwards; sessions created while it is disabled have neither the tool nor its prompt guidance.
+The feature is experimental and off by default: in the TUI, enable **NotifyUser tool** in `/lab`, set `[experimental.cli] notify_user = true` in `config.toml`, or set `KIMI_CODE_EXPERIMENTAL_NOTIFY_USER=1`. Changes apply to sessions created afterwards; sessions created while it is disabled have neither the tool nor its prompt guidance.
 
 Existing sessions keep their notification tool availability and prompt unchanged, including after reopening. Turning the feature off hides the progress UI; any existing `NotifyUser` calls finish normally and report that the update was not displayed. Turning it back on restores display for sessions that already have the tool. If a session was created with the feature disabled, start a new session to use updates.
 
@@ -199,4 +195,3 @@ To prevent all users from firing at the same time on the hour, the scheduler app
 - [Agent & Sub-Agents](../customization/agents.md) — Scheduling mechanics and context isolation for the `Agent` tool
 - [Hooks](../customization/hooks.md) — Trigger local scripts before and after tool calls
 - [Slash Commands](./slash-commands.md) — Quick reference for TUI built-in control commands
-- [Remote environments](../guides/remote-environment.md) — Creation-time environment binding and declared environments

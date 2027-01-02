@@ -8,13 +8,11 @@ import { join } from 'pathe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  detectRemoteTarget,
   detectTarget,
   ensureRgPath,
   extractRgFromTarGz,
   extractRgFromZip,
   findExistingRg,
-  markRemoteRgExecutable,
   rgUnavailableMessage,
   verifyArchiveChecksum,
   type RgProbe,
@@ -24,7 +22,6 @@ import {
   selfSignOhosElf,
 } from '#/os/backends/node-local/tools/ohosElfCodeSign';
 import { FakeEnvironment } from '#/environment/fakeEnvironment';
-import type { Environment } from '#/environment/environment';
 import * as binaryInstall from '#/os/backends/node-local/tools/binaryInstall';
 import { stubRgProbe } from '../../../stubs';
 
@@ -101,115 +98,6 @@ describe('findExistingRg', () => {
   });
 });
 
-describe('ensureRgPath remote environment branch', () => {
-  let savedFetch: typeof globalThis.fetch | undefined;
-  beforeEach(() => {
-    savedFetch = globalThis.fetch;
-  });
-  afterEach(() => {
-    if (savedFetch === undefined) {
-      delete (globalThis as unknown as { fetch?: typeof fetch }).fetch;
-    } else {
-      globalThis.fetch = savedFetch;
-    }
-    vi.restoreAllMocks();
-  });
-
-  function remoteEnvironment(
-    environmentId: string,
-    options: {
-      readonly generation?: string;
-      readonly osKind?: string;
-      readonly osArch?: string;
-      readonly pathClass?: 'posix' | 'win32';
-      readonly withFs?: boolean;
-    } = {},
-  ): Environment {
-    const environment = new FakeEnvironment(
-      { environmentId, generation: options.generation ?? `${environmentId}-g1` },
-      {
-        capabilities: ['fs', 'process'],
-        pathClass: options.pathClass,
-        host: {
-          osKind: options.osKind ?? 'Linux',
-          osArch: options.osArch ?? 'x64',
-          homeDir: options.pathClass === 'win32' ? 'C:\\Users\\remote' : '/home/remote',
-        },
-      },
-    );
-    if (options.withFs !== false) {
-      Object.assign(environment, {
-        fs: {
-          mkdir: vi.fn(async () => {}),
-          writeBytes: vi.fn(async () => {}),
-          rename: vi.fn(async () => {}),
-          remove: vi.fn(async () => {}),
-        },
-        process: {},
-      });
-    }
-    return environment;
-  }
-
-  it('requires allowCachedFallback before touching the share bin or the network', async () => {
-    const probe = noRgProbe();
-    const environment = remoteEnvironment('remote-no-fallback');
-    const fetchMock = vi.fn();
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-
-    await expect(ensureRgPath(probe, { environment })).rejects.toThrow(/on PATH/);
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(environment.fs!.mkdir as ReturnType<typeof vi.fn>).not.toHaveBeenCalled();
-  });
-
-  it('uses rg.exe and target-native paths for a Windows cache hit', async () => {
-    const probe = probeWith((args) => (args[0] === 'rg' ? -1 : 0));
-    const environment = remoteEnvironment('remote-windows', { osKind: 'Windows', pathClass: 'win32' });
-
-    const resolution = await ensureRgPath(probe, { environment, allowCachedFallback: true });
-
-    expect(resolution).toEqual({
-      path: 'C:\\Users\\remote\\.kimi-code\\bin\\rg.exe',
-      source: 'share-bin-cached',
-    });
-    expect(probe.exec).toHaveBeenCalledTimes(2);
-    expect(probe.exec).toHaveBeenCalledWith(['C:\\Users\\remote\\.kimi-code\\bin\\rg.exe', '--version']);
-    expect(environment.fs!.mkdir).not.toHaveBeenCalled();
-  });
-
-  it.each(['x64', 'arm64'])('downloads the target Windows ZIP on a cache miss (%s)', async (osArch) => {
-    const probe = noRgProbe();
-    const environment = remoteEnvironment(`remote-windows-download-${osArch}`, { osKind: 'Windows', pathClass: 'win32', osArch });
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, body: bodyFromBuffer(Buffer.from('invalid checksum')) });
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-
-    await expect(ensureRgPath(probe, { environment, allowCachedFallback: true })).rejects.toThrow(/checksum mismatch/);
-
-    const arch = osArch === 'x64' ? 'x86_64' : 'aarch64';
-    expect(fetchMock.mock.calls[0]?.[0]).toMatch(new RegExp(`ripgrep-15\\.0\\.0-${arch}-pc-windows-msvc\\.zip$`));
-    expect(probe.exec).toHaveBeenCalledWith([String.raw`C:\Users\remote\.kimi-code\bin\rg.exe`, '--version']);
-    expect(environment.fs!.writeBytes).not.toHaveBeenCalled();
-  });
-
-  it('keeps the local flow for the local environment', async () => {
-    const probe = noRgProbe();
-    const environment = new FakeEnvironment(
-      { environmentId: 'local', generation: 'local-g1' },
-      { capabilities: ['fs', 'process'] },
-    );
-    const fakeShare = join(tmpdir(), `kimi-rg-local-${String(Date.now())}-${String(Math.random()).slice(2)}`);
-    mkdirSync(join(fakeShare, 'bin'), { recursive: true });
-    vi.stubEnv('PATH', '');
-    try {
-      writeFileSync(join(fakeShare, 'bin', process.platform === 'win32' ? 'rg.exe' : 'rg'), 'fake rg');
-      const resolution = await ensureRgPath(probe, { environment, shareDir: fakeShare, allowCachedFallback: true });
-      expect(resolution.source).toBe('share-bin-cached');
-    } finally {
-      rmSync(fakeShare, { recursive: true, force: true });
-    }
-  });
-});
-
 describe('detectTarget', () => {
   let savedArch: string;
   let savedPlatform: string;
@@ -247,10 +135,6 @@ describe('detectTarget', () => {
     setPlatform('x64', 'win32');
     expect(detectTarget()).toBe('x86_64-pc-windows-msvc');
   });
-  it('win32 remote targets use Windows archives', () => {
-    expect(detectRemoteTarget('Windows', 'x64')).toBe('x86_64-pc-windows-msvc');
-    expect(detectRemoteTarget('Windows', 'arm64')).toBe('aarch64-pc-windows-msvc');
-  });
   it('openharmony arm64 -> aarch64-unknown-linux-ohos', () => {
     setPlatform('arm64', 'openharmony');
     expect(detectTarget()).toBe('aarch64-unknown-linux-ohos');
@@ -259,58 +143,9 @@ describe('detectTarget', () => {
     setPlatform('x64', 'openharmony');
     expect(detectTarget()).toBeUndefined();
   });
-  it('openharmony remote targets use OpenHarmony archives', () => {
-    expect(detectRemoteTarget('openharmony', 'arm64')).toBe('aarch64-unknown-linux-ohos');
-    expect(detectRemoteTarget('openharmony', 'x64')).toBeUndefined();
-  });
   it('unsupported arch -> undefined', () => {
     setPlatform('mips', 'linux');
     expect(detectTarget()).toBeUndefined();
-  });
-});
-
-describe('markRemoteRgExecutable', () => {
-  const binPath = '/home/remote/.kimi-code/bin/rg';
-
-  it('stops after bare chmod succeeds', async () => {
-    const probe = probeWith(() => 0);
-    await markRemoteRgExecutable(probe, binPath, 'openharmony');
-    expect(probe.exec).toHaveBeenCalledTimes(1);
-    expect(probe.exec).toHaveBeenCalledWith(['chmod', '755', binPath]);
-  });
-
-  it('falls back to /system/bin/chmod on OpenHarmony when bare chmod exits non-zero', async () => {
-    const probe = probeWith((args) => (args[0] === '/system/bin/chmod' ? 0 : 127));
-    await markRemoteRgExecutable(probe, binPath, 'openharmony');
-    expect(probe.exec).toHaveBeenNthCalledWith(1, ['chmod', '755', binPath]);
-    expect(probe.exec).toHaveBeenNthCalledWith(2, ['/system/bin/chmod', '755', binPath]);
-  });
-
-  it('falls back to /system/bin/chmod on OpenHarmony when bare chmod fails to spawn', async () => {
-    const probe = {
-      exec: vi.fn(async (args: readonly string[]) => {
-        if (args[0] === 'chmod') throw Object.assign(new Error('spawn chmod EACCES'), { code: 'EACCES' });
-        return { exitCode: 0 };
-      }),
-    };
-    await markRemoteRgExecutable(probe, binPath, 'openharmony');
-    expect(probe.exec).toHaveBeenNthCalledWith(2, ['/system/bin/chmod', '755', binPath]);
-  });
-
-  it('throws when both chmod paths fail on OpenHarmony', async () => {
-    const probe = probeWith(() => -1);
-    await expect(markRemoteRgExecutable(probe, binPath, 'openharmony')).rejects.toThrow(
-      /failed to mark .* executable on the target/,
-    );
-    expect(probe.exec).toHaveBeenCalledTimes(2);
-  });
-
-  it('does not try /system/bin/chmod on non-OpenHarmony targets', async () => {
-    const probe = probeWith(() => 1);
-    await expect(markRemoteRgExecutable(probe, binPath, 'Linux')).rejects.toThrow(
-      /failed to mark .* executable on the target/,
-    );
-    expect(probe.exec).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -349,10 +184,6 @@ describe('rgUnavailableMessage', () => {
       const withoutHost = rgUnavailableMessage(new Error('offline'), localWithoutHost);
       expect(withoutHost).toContain('OpenHarmony: install the HNP package');
       expect(withoutHost).toContain('unsigned binaries are self-signed automatically');
-
-      const remoteWithoutHost = new FakeEnvironment({ environmentId: 'ssh-remote', generation: 'g1' });
-      Object.defineProperty(remoteWithoutHost, 'host', { value: undefined });
-      expect(rgUnavailableMessage(new Error('offline'), remoteWithoutHost)).toContain('brew install ripgrep');
     } finally {
       Object.defineProperty(process, 'platform', { value: savedPlatform });
     }
@@ -961,52 +792,6 @@ describe('ensureRgPath OpenHarmony branch', () => {
     expect(resolution).toEqual({ path: cached, source: 'share-bin-cached' });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(readFileSync(cached)).toEqual(alreadySigned);
-  });
-
-  it('uses the OpenHarmony archive and cache path for a remote OpenHarmony environment', async () => {
-    const environment = new FakeEnvironment(
-      { environmentId: 'remote-ohos', generation: 'g1' },
-      {
-        capabilities: ['fs', 'process'],
-        host: { osKind: 'openharmony', osArch: 'arm64', homeDir: '/home/remote' },
-      },
-    );
-    const writeBytes = vi.fn(async () => {});
-    Object.assign(environment, {
-      fs: {
-        mkdir: vi.fn(async () => {}),
-        writeBytes,
-        rename: vi.fn(async () => {}),
-        remove: vi.fn(async () => {}),
-      },
-      process: {},
-    });
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      statusText: 'OK',
-      body: bodyFromBuffer(Buffer.from('tampered remote archive')),
-    });
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-    const probe = noRgProbe();
-
-    await expect(
-      ensureRgPath(probe, { environment, allowCachedFallback: true }),
-    ).rejects.toThrow(/checksum mismatch for ripgrep-15\.1\.0-aarch64-unknown-linux-ohos\.tar\.gz/);
-
-    const [url] = fetchMock.mock.calls[0] as [string];
-    expect(url).toMatch(
-      /^https:\/\/code\.kimi\.(?:com|ai)\/kimi-code\/rg\/ripgrep-15\.1\.0-aarch64-unknown-linux-ohos\.tar\.gz$/,
-    );
-    expect(probe.exec).toHaveBeenCalledWith(['/home/remote/.kimi-code/bin/rg', '--version']);
-    expect(writeBytes).not.toHaveBeenCalled();
-
-    const cachedProbe = probeWith((args) => (args[0] === 'rg' ? -1 : 0));
-    const cached = await ensureRgPath(cachedProbe, { environment, allowCachedFallback: true });
-    expect(cached).toEqual({
-      path: '/home/remote/.kimi-code/bin/rg',
-      source: 'share-bin-cached',
-    });
   });
 
   it.skipIf(hostPathsCarryDriveColons)('reuses the signed share-bin cache on subsequent calls when PATH rg stays unsigned', async () => {

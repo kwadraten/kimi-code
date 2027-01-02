@@ -32,7 +32,7 @@ kimi <subcommand> [options]
 | `--worktree [name]` | `-w` | 在新建的 [Git worktree](../guides/worktrees.md) 中启动会话。省略名称时自动生成 |
 | `--worktree-base <ref>` | | 指定新工作树的起始提交、分支或标签。须与 `--worktree` 一起使用 |
 
-`-r` / `--resume` 是 `--session` 的隐藏别名；`--yes` 和 `--auto-approve` 是 `--yolo` 的隐藏别名，在帮助信息中不显示。隐藏标志 `--environment <id>` 让新会话绑定到已配置的远程环境，`--environment-cwd <path>` 覆盖该环境的工作目录（详见 [远程环境](../guides/remote-environment.md#kimi-environment-与-environment-cwd)）。
+`-r` / `--resume` 是 `--session` 的隐藏别名；`--yes` 和 `--auto-approve` 是 `--yolo` 的隐藏别名，在帮助信息中不显示。
 
 ::: warning 注意
 `--yolo` 会跳过普通工具调用的人工确认，包括文件写入和 Shell 命令执行，请只在受信任的工作目录下使用。计划模式的退出审批不会被 `--yolo` 跳过；计划模式下的 `Bash` 按普通放行规则处理。
@@ -48,9 +48,7 @@ kimi <subcommand> [options]
 - `--output-format` 只能与 `--prompt` 一起使用
 - `--stdin` 和 `--file` 只能与 `--prompt` 一起使用
 - 行内 prompt 文本、`--stdin`、`--file` 三者互斥——每次只能指定一种 prompt 来源
-- `--environment` 不能与 `--session`/`--continue` 组合——环境在会话创建时绑定，恢复会话时会自动还原已绑定的环境
-- `--environment-cwd` 必须与 `--environment` 一起使用；两者都只在创建会话时生效，不能与 `--session`/`--continue` 组合
-- `--worktree` 不能与 `--session`、`--continue` 或 `--environment` 组合
+- `--worktree` 不能与 `--session` 或 `--continue` 组合
 - `--worktree-base` 必须与 `--worktree` 一起使用
 
 非交互模式下没人能审阅计划，所以新会话不应用 `default_plan_mode`。恢复已经处于计划模式的会话时照常运行，会话仍在计划模式中，但计划无法在非交互模式下批准，会等你下次用 `kimi -r` 打开会话时审阅。
@@ -198,7 +196,7 @@ kimi -S "$SID" -p "运行单测，如果有失败请一并修掉"
 
 ## 子命令
 
-`kimi` 提供以下子命令：`login`（非交互式登录）、`acp`（ACP IDE 模式）、`web`（前台运行本地 REST/WebSocket/web 服务并打开 web UI）、`doctor`（校验配置文件）、`export`（导出会话）、`migrate`（迁移旧版数据）、`import-sessions`（导入 Claude Code 和 Codex 会话）、`upgrade`（检查更新）、`provider`（管理供应商）。
+`kimi` 提供以下子命令：`login`（非交互式登录）、`doctor`（校验配置文件）、`export`（导出会话）、`upgrade`（检查更新）、`provider`（管理供应商）。
 
 ### `kimi login`
 
@@ -209,76 +207,6 @@ kimi login
 ```
 
 该子命令没有任何 flag。在轮询期间随时按 `Ctrl+C` 可取消登录；取消或失败时退出码为 `1`，成功为 `0`。
-
-### `kimi acp`
-
-把 Kimi Code CLI 切换到 ACP（Agent Client Protocol）模式，在标准输入/输出上以 JSON-RPC 形式与 IDE 对话，让编辑器直接驱动 kimi 的会话和工具调用。通常不需要手动运行——IDE 会把它作为子进程入口启动。配置方式见[在 IDE 中使用](../customization/ides.md)，技术细节见 [kimi acp 参考](./kimi-acp.md)。
-
-```sh
-kimi acp
-```
-
-### `kimi web`
-
-在当前终端前台运行本地 Kimi 服务 —— 同一个进程同时挂载 REST + WebSocket API 与 web UI —— 并在服务就绪后用默认浏览器打开 web UI。命令收到 `SIGINT`、`SIGTERM` 或 `SIGHUP`（例如按 `Ctrl+C` 或关闭终端）时开始关闭。成功关闭时退出码为 `0`。清理失败时，即使关闭了服务日志，命令也会将错误写入 `stderr` 并以退出码 `1` 退出。关闭过程中再收到信号会立即退出，退出码为 `128` 加信号编号，例如再按一次 `Ctrl+C` 时为 `130`；两种情况下服务拉起的后台进程都会被结束。
-
-服务运行时，`GET /api/v1/kap.md` 会返回当前版本的 KAP 接口说明，`GET /openapi.json` 会返回 REST OpenAPI 文档，`GET /asyncapi.json` 会返回本地 WebSocket 协议的 AsyncAPI 文档。在其他 Agent 中交互与交接会话见[与其他 Agent 协作](../customization/other-agents.md)。
-
-```sh
-kimi web                 # 前台运行服务并打开浏览器
-kimi web --no-open       # 不打开浏览器
-kimi web --port 58628    # 指定绑定端口
-```
-
-同一 home 目录下可以同时运行多个实例：每个实例注册到 `~/.kimi-code/server/instances/`，端口被占用时自动 +1 重试（58628、58629……）。
-
-| 选项 | 说明 |
-| --- | --- |
-| `--port <port>` | 绑定端口；默认 `58627`；被占用时自动 +1 重试 |
-| `--host [host]` | 绑定地址；缺省 `127.0.0.1`（仅本机），裸 `--host` 绑 `0.0.0.0`（所有网卡） |
-| `--allowed-host <host...>` | DNS 重绑定检查额外允许的 Host 头，可重复或逗号分隔 |
-| `--log-level <level>` | 按所选级别开启服务日志；默认不输出 |
-| `--dangerous-bypass-auth` | 关闭所有 REST 与 WebSocket 路由的 bearer token 鉴权，使 web UI 无需 token 即可连接；仅用于可信网络或自有鉴权代理之后 |
-| `--web-title <title>` | 自定义 web UI 的浏览器标签页标题；默认为工作区目录名 |
-| `--no-open` | 就绪后不自动打开浏览器 |
-| `--json` | 以机器可读模式启动：不自动打开浏览器，为当前进程生成一次性内存 token，就绪后向 `stdout` 输出单行 JSON，其中包含 `origin`、`ws_url`、`token`、`kimi_agent_protocol_version`；日志输出到 `stderr` |
-
-`kimi web` 默认只绑定本机 loopback 地址，并在启动横幅中打印 bearer token；web UI 通过 URL 的 `#token=` 片段自动完成鉴权。
-
-::: danger 警告
-`--dangerous-bypass-auth` 会彻底关闭鉴权。任何能访问该端口的人都能完全控制你的会话、文件系统和 shell。请仅在可信网络或自有鉴权反向代理之后使用，用完后按 `Ctrl+C` 停止服务。
-:::
-
-#### `kimi server kill`
-
-已废弃——仅用于停止 0.28.0 之前的 Kimi Code 版本启动的服务。那些版本可能在后台遗留服务进程，记录在 legacy 单实例锁文件 `~/.kimi-code/server/lock` 中；该命令先请求 `POST /api/v1/shutdown` 优雅退出，再对锁中记录的 pid 发 SIGTERM、必要时升级为 SIGKILL，并在确认进程退出后删除锁文件。`kimi web` 启动的服务在前台运行，直接用 `Ctrl+C` 停止即可。
-
-#### `kimi web rotate-token`
-
-生成新的持久化 bearer token（写入 `~/.kimi-code/server.token`），旧 token 立即失效。token 是整个 home 目录共享的，所有运行中的实例会在下一次鉴权校验时自动换用新 token，无需重启。
-
-### `kimi app`
-
-打开 Kimi Code 桌面端，在当前目录或指定目录中开始新会话：
-
-```sh
-kimi app
-kimi app ~/project
-```
-
-需要先安装支持从 CLI 打开工作区的桌面端版本。相对路径以当前目录为基准解析。目标工作区已存在时，会打开新草稿，不恢复之前的会话。
-
-如果系统报告无法打开应用，命令会提示运行 `kimi install-desktop` 打开下载页面，不会自动下载或安装桌面端。
-
-### `kimi install-desktop`
-
-打印 Kimi Code 桌面端页面地址并在默认浏览器中打开，无需离开终端即可下载并安装桌面端应用。页面地址随当前区域而定：国内区域为 `https://www.kimi.com/code`，全球区域为 `https://www.kimi.ai/code`。
-
-```sh
-kimi install-desktop
-```
-
-该子命令没有任何选项。旧名称 `kimi install-app` 仍可作为隐藏别名使用。在 TUI 中也可以通过斜杠命令 `/desktop`（别名 `/install-desktop`）打开同一页面。
 
 ### `kimi doctor`
 
@@ -341,28 +269,6 @@ kimi export 01HZ...XYZ -o ./bug-report.zip
 kimi export 01HZ...XYZ -o ./bug-report.zip --no-include-global-log
 ```
 
-### `kimi migrate`
-
-将旧版 kimi-cli 的本地数据迁移到 kimi-code，包括历史会话和配置文件。默认会提示你选择迁移内容。如果要再次导入会话，请先查看[如何保护导入后新增的消息](../guides/migration.md#如何迁移)。
-
-```sh
-kimi migrate
-```
-
-### `kimi import-sessions`
-
-把最近的 Claude Code 和 Codex 会话导入为普通的 Kimi Code 会话。命令会打开一个交互式页面：选择最近 15 天（默认）或最近 30 天，然后查看进度和汇总。在 TUI 中用 `/import-sessions` 打开的是同一个页面。
-
-```sh
-kimi import-sessions
-```
-
-- 每次最多导入最新的 100 个会话；已导入过的会话会被跳过。
-- 没有提问的会话、子代理会话，以及 `codex exec` 等非交互运行不会列出。原项目目录已不存在的会话、仍在写入的会话，以及经过 fork 或从之前消息重新开始的 Codex 会话会被跳过，并在汇总中说明。
-- 默认从 `~/.claude` 和 `~/.codex` 读取会话；设置 `CLAUDE_CONFIG_DIR` 或 `CODEX_HOME` 可改为其他位置。原始会话文件不会被修改。
-
-导入后的会话包含哪些内容，见[从 Claude Code 和 Codex 导入会话](../guides/sessions.md#从-claude-code-和-codex-导入会话)。
-
 ### `kimi upgrade`
 
 立即检查最新版本并展示更新提示，选择操作后退出。也可以使用别名 `kimi update`。
@@ -372,32 +278,6 @@ kimi upgrade [-y]
 ```
 
 对全局 npm、pnpm、yarn、bun 安装，`kimi upgrade` 会展示更新选项；选择 `Install update now` 后运行对应的前台安装命令。对 native 安装（含 Windows），会在前台下载并校验新二进制，并在下次启动时替换生效。当前安装方式无法自动升级时，改为打印手动更新命令。传入 `-y, --yes` 可跳过确认提示，直接安装更新。
-
-### `kimi vis`
-
-在浏览器中启动会话可视化工具，直观查看一次会话的全过程。命令会启动一个指向本地会话的进程内服务器，打印访问地址并打开浏览器，持续运行直到你按下 `Ctrl+C`。
-
-```sh
-kimi vis [sessionId] [options]
-```
-
-| 参数 / 选项 | 说明 |
-| --- | --- |
-| `sessionId` | 直接打开指定会话的可视化页面。省略时打开列出所有会话的首页 |
-| `--port <number>` | 绑定的端口。默认自动挑选一个空闲端口 |
-| `--host <host>` | 绑定的主机。默认 `127.0.0.1` |
-| `--no-open` | 不自动打开浏览器，仅打印访问地址 |
-
-```sh
-# 启动可视化工具并在浏览器中打开首页
-kimi vis
-
-# 直接打开指定会话
-kimi vis 01HZ...XYZ
-
-# 绑定固定主机和端口且不打开浏览器（例如在远程主机上）
-kimi vis --host 0.0.0.0 --port 8123 --no-open
-```
 
 ### `kimi provider`
 

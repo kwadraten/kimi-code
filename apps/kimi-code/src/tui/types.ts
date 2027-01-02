@@ -5,8 +5,6 @@ import type {
   PermissionMode,
   ProviderConfig,
   PromptPart,
-  SessionEnvironmentStatus,
-  SessionEnvironmentType,
   ThinkingEffort,
   TokenUsage,
   ToolInputDisplay,
@@ -23,14 +21,6 @@ import type { ColorToken, ThemeName } from './theme';
 import type { MediaAttachment, VideoAttachment } from './utils/image-attachment-store';
 
 export type BannerState = ClientBanner;
-
-export interface EnvironmentSlotState {
-  readonly environmentId: string;
-  readonly type: SessionEnvironmentType;
-  readonly status: SessionEnvironmentStatus;
-  readonly cwd?: string;
-  readonly connectError?: string;
-}
 
 export interface ManagedWorkspaceSummary {
   readonly hasBusinessWorkspace: boolean;
@@ -89,7 +79,6 @@ export interface AppState {
   goal?: GoalSnapshot | null;
   mcpServersSummary: string | null;
   banner?: BannerState | null;
-  environment?: EnvironmentSlotState;
   managedWorkspace?: ManagedWorkspaceSummary | null;
 }
 
@@ -345,8 +334,6 @@ export interface TUIStartupOptions {
   readonly model?: string;
   readonly additionalDirs?: readonly string[];
   readonly agentProfile?: string;
-  readonly environment?: string;
-  readonly environmentCwd?: string;
   readonly worktree?: { readonly name: string; readonly base?: string };
   readonly startupNotice?: string;
 }

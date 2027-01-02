@@ -125,12 +125,9 @@ export interface FeedbackSessionPreview {
 
 export function promptFeedbackAttachment(
   host: SlashCommandHost,
-  excludeCodebase = false,
   session?: FeedbackSessionPreview,
 ): Promise<FeedbackAttachmentLevel | undefined> {
-  const options = excludeCodebase
-    ? feedbackAttachmentOptions().filter((option) => option.value !== 'logs+codebase')
-    : feedbackAttachmentOptions();
+  const options = feedbackAttachmentOptions();
   let scroll = 0;
   const maxScroll = session === undefined ? 0 : Math.max(0, session.files.length - 5);
   return new Promise((resolve) => {
@@ -307,36 +304,6 @@ export function promptApiKey(
       (result: ApiKeyInputResult) => {
         host.restoreEditor();
         resolve(result.kind === 'ok' ? result.value : undefined);
-      },
-    );
-    host.mountEditorReplacement(dialog, undefined, () => {
-      resolve(undefined);
-    });
-  }).finally(releaseAuthBlock);
-}
-
-export function promptSshPassword(host: SlashCommandHost, environmentId: string): Promise<string | undefined> {
-  const releaseAuthBlock = host.beginAuthBlock();
-  return new Promise<string | undefined>((resolve) => {
-    const dialog = new ApiKeyInputDialogComponent(
-      environmentId,
-      [
-        t({
-          en: 'The password is used only in this process and is never saved.',
-          zh: '密码只在本次运行中使用，不会保存。',
-        }),
-      ],
-      (result: ApiKeyInputResult) => {
-        host.restoreEditor();
-        resolve(result.kind === 'ok' ? result.value : undefined);
-      },
-      {
-        title: t({
-          en: `Enter SSH password for ${environmentId}`,
-          zh: `输入 ${environmentId} 的 SSH 密码`,
-        }),
-        emptyHint: t({ en: 'SSH password cannot be empty.', zh: 'SSH 密码不能为空。' }),
-        trimValue: false,
       },
     );
     host.mountEditorReplacement(dialog, undefined, () => {

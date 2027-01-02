@@ -4,8 +4,7 @@
  * The v2 engine's per-agent `IEventBus` publishes `DomainEvent`s. This module
  * projects their payloads into the v1 protocol shape and restores the
  * `sessionId` / `agentId` stamping: the bus is per-agent, so the engine-side
- * consumer knows both (kap-server's broadcaster stamps them the same way).
- * It also reconciles the two streams' type
+ * consumer knows both. It also reconciles the two streams' type
  * sets: v2-only types are dropped (the v1 `Event` union is closed), the task
  * lifecycle pair is renamed back to the legacy spelling, and the one
  * v1-visible fact the v2 engine publishes on the process-global
@@ -50,8 +49,8 @@ const DROPPED_DOMAIN_EVENT_TYPES: ReadonlySet<string> = new Set([
 /**
  * Type renames needed to reproduce the v1 stream: the v1 core emits task
  * lifecycle facts under the legacy `background.task.*` spelling where v2 uses
- * `task.*`. The payloads are field-identical ports (kap-server fans out both
- * spellings; the v1 SDK client only ever saw the legacy one).
+ * `task.*`. The payloads are field-identical ports, and the v1 SDK
+ * client only ever saw the legacy spelling.
  */
 const RENAMED_DOMAIN_EVENT_TYPES: Readonly<Record<string, string>> = {
   'task.started': 'background.task.started',

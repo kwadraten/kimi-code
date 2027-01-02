@@ -20,7 +20,6 @@ function subagentName(agentId: string, describe: ((agentId: string) => string | 
 export function createApprovalRequestHandler(
   controller: ApprovalController,
   onResponse?: (request: ApprovalRequest, response: ApprovalResponse) => void,
-  resolveEnvironment?: () => string | undefined,
   interactionTracker?: ProgramStatusInteractionTracker,
   timeline?: Pick<TurnTimeline, 'approvalRequested'>,
   describeSubagent?: (agentId: string) => string | undefined,
@@ -36,15 +35,8 @@ export function createApprovalRequestHandler(
     });
     try {
       const data = adaptApprovalRequest(event);
-      let environment: string | undefined;
-      try {
-        environment = resolveEnvironment?.();
-      } catch {
-        environment = undefined;
-      }
       const response = await controller.show({
         ...data,
-        ...(environment === undefined ? {} : { environment }),
         ...(agentId === MAIN_AGENT_ID ? {} : { subagent: subagentName(agentId, describeSubagent) }),
       });
       onResponse?.(event, response);

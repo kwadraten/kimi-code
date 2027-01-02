@@ -1,4 +1,3 @@
-import { homedir } from 'node:os';
 
 import {
   createKimiHarness,
@@ -20,7 +19,6 @@ import {
 
 import { CLI_CLIENT_KIND, CLI_SHUTDOWN_TIMEOUT_MS, CLI_UI_MODE, TUI_HOST_UI_CAPABILITIES } from '#/constant/app';
 import { getEarlyInput } from '#/early-input/slot';
-import { detectPendingMigration, resolveLegacySourceHome, sameLegacyPath } from '#/migration/index';
 import type { TuiConfig } from '#/tui/config';
 import { loadTuiConfig, resolveAnimationFrameRate, resolveTuiMode, TuiConfigParseError } from '#/tui/config';
 import { CHROME_GUTTER } from '#/tui/constant/rendering';
@@ -31,7 +29,6 @@ import { experimentalFeatureMap } from '#/utils/experimental-features';
 import { startupTrace } from '#/utils/startup-trace';
 import { currentTheme, getColorPalette } from '#/tui/theme';
 import { combineStartupNotice } from '#/tui/utils/startup';
-import { toTerminalHyperlink } from '#/utils/terminal-hyperlink';
 import { disableFlowControl } from '#/utils/flow-control';
 import { restoreTerminalModes } from '#/utils/terminal-restore';
 
@@ -40,13 +37,12 @@ import { resolveAgentProfileSelection } from './agent-selection';
 import { finalizeHeadlessRun } from './headless-exit';
 import { resolveAdditionalDirs, resolveLaunchPaths } from './launch-paths';
 import { createCliTelemetryBootstrap, initializeCliTelemetry } from './telemetry';
-import { detectNativeInstall } from './update/source';
 import { createKimiCodeHostIdentity } from './host-identity';
 
 export async function runShell(
   opts: CLIOptions,
   version: string,
-  runOptions: { readonly migrateOnly?: boolean; readonly programResumeToken?: string } = {},
+  runOptions: { readonly programResumeToken?: string } = {},
 ): Promise<void> {
   const startedAt = Date.now();
   const configStartedAt = startedAt;
@@ -78,7 +74,6 @@ export async function runShell(
     setIdentity: setTelemetryIdentity,
     flush: () => flushTelemetry(),
   };
-  let tui!: KimiTUI;
   const harnessOptions: KimiHarnessOptions = {
     homeDir: telemetryBootstrap.homeDir,
     identity: createKimiCodeHostIdentity(version),
@@ -97,12 +92,6 @@ export async function runShell(
         reason: outcome.reason,
       });
     },
-    sshPassword: {
-      prompt: (environmentId) => tui.promptSshPassword(environmentId),
-      askpassCommand: detectNativeInstall()
-        ? [process.execPath]
-        : [process.execPath, ...process.execArgv, process.argv[1]!],
-    },
     sessionStartedProperties: { yolo: opts.yolo, auto: opts.auto, plan: opts.plan, afk: false },
   };
   const harness = createKimiHarness(harnessOptions);
@@ -116,28 +105,6 @@ export async function runShell(
   });
 
   await harness.ensureConfigFile();
-  const legacySource = resolveLegacySourceHome(process.env, homedir(), process.cwd());
-  const sourceIsTarget = sameLegacyPath(legacySource.sourceHome, harness.homeDir);
-  if (sourceIsTarget) {
-    process.stderr.write(
-      `  KIMI_SHARE_DIR (${legacySource.sourceHome}) points at the Kimi Code home; legacy migration is disabled. Unset it or point it at the kimi-cli data directory to migrate.\n`,
-    );
-  }
-  const migrationPlan = sourceIsTarget
-    ? null
-    : await detectPendingMigration({
-        sourceHome: legacySource.sourceHome,
-        skillsSourceHome: legacySource.skillsSourceHome,
-        targetHome: harness.homeDir,
-        ignoreMarker: runOptions.migrateOnly,
-      });
-  if (runOptions.migrateOnly === true && migrationPlan === null) {
-    if (!sourceIsTarget) {
-      process.stdout.write(`  Nothing to migrate from ${legacySource.sourceHome}.\n`);
-    }
-    await harness.close();
-    return;
-  }
   const config = await harness.getConfig();
   startupTrace('config:loaded');
   const workLocation = await harness.resolveWorkLocation(workDir);
@@ -146,7 +113,7 @@ export async function runShell(
   const tuiModeResolution = resolveTuiMode(tuiConfig.tuiMode);
   const animationFrameRateResolution = resolveAnimationFrameRate();
   const tuiDom = experimentalFeatureMap(await harness.getExperimentalFeatures())['tui_dom'] === true;
-  tui = new KimiTUI(harness, {
+  const tui = new KimiTUI(harness, {
     cliOptions: opts,
     agentProfile,
     additionalDirs:
@@ -165,8 +132,6 @@ export async function runShell(
     isGitRepo: workLocation.isGitRepo,
     worktree: workLocation.worktree,
     startupNotice: combineStartupNotice(configWarning, animationFrameRateResolution.warning),
-    migrationPlan,
-    migrateOnly: runOptions.migrateOnly,
     telemetryDisabled: config.telemetry === false,
     ...(runOptions.programResumeToken === undefined
       ? {}
@@ -260,19 +225,11 @@ export async function runShell(
       });
       hints.push(`${gutter}${resume}`);
     }
-    if (tui.exitOpenUrl !== undefined) {
-      const link = toTerminalHyperlink(tui.exitOpenUrl, tui.exitOpenUrl);
-      hints.push(`${gutter}${t({ en: `open ${link}`, zh: `打开 ${link}` })}`);
-    }
     if (hints.length > 0) {
       process.stderr.write(`\n${hints.join('\n')}\n`);
     }
     removeCrashHandlers();
     restoreFlowControl?.();
-    if (tui.exitForegroundTask !== undefined) {
-      await tui.exitForegroundTask(exitCode);
-      return;
-    }
     if (process.platform === 'win32' && exitCode === 0) {
       process.exitCode = exitCode;
       await finalizeHeadlessRun(process, [process.stdout, process.stderr], () => exitCode, {

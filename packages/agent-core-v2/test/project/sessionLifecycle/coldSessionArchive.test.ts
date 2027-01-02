@@ -6,15 +6,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ServiceIdentifier, ServicesAccessor } from '#/_base/di/instantiation';
 import type { ISessionScopeHandle } from '#/_base/di/scope';
 import { Emitter, Event } from '#/_base/event';
-import type { ILogService } from '#/_base/log/log';
 import { IBootstrapService } from '#/app/bootstrap/bootstrap';
 import { IProjectService } from '#/app/project/project';
-import type { IConfigService } from '#/app/config/config';
 import { IEventService } from '#/app/event/event';
 import { ISessionManager, type UnguardedSessionLifecycle } from '#/app/sessionManager/sessionManager';
 import { SessionManager } from '#/app/sessionManager/sessionManagerService';
 import { noopTelemetryService } from '#/app/telemetry/telemetry';
-import { EnvironmentDeclarationService } from '#/app/environmentDeclaration/environmentDeclarationService';
 import {
   ISessionIndex,
   ISessionIndexMirror,
@@ -325,10 +322,6 @@ function sessionManagerResuming(sessionId: string): SessionManager {
       get: () => workspace,
     } as unknown as IProjectInstanceManager,
     { get: async () => summary } as unknown as ISessionIndex,
-    new EnvironmentDeclarationService(
-      { _serviceBrand: undefined, ready: Promise.resolve(), assertValid: () => {}, get: () => undefined } as unknown as IConfigService,
-      { _serviceBrand: undefined, warn: () => {}, info: () => {}, error: () => {} } as unknown as ILogService,
-    ),
     environments,
     {
       _serviceBrand: undefined,

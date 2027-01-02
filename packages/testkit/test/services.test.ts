@@ -3,7 +3,6 @@ import { createServer as createHttpServer, request as httpRequest } from 'node:h
 import type { AddressInfo } from 'node:net';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WebSocket } from 'ws';
 
 import { TestkitError } from '#/errors';
 import { createFakeModel } from '#/model/fake-model';
@@ -11,19 +10,16 @@ import { say } from '#/model/steps';
 import {
   createKimiServices,
   createModelCatalog,
-  registrationRejected,
   serviceError,
   startHttpProxy,
   startKimiServices,
   startModelCatalog,
-  startRemoteControlRelay,
   type HttpProxy,
   type KimiServices,
   type ModelCatalog,
-  type RemoteControlRelay,
 } from '#/services/index';
 
-const opened: Array<KimiServices | RemoteControlRelay> = [];
+const opened: KimiServices[] = [];
 
 afterEach(async () => {
   await Promise.all(opened.splice(0).map((services) => services.close()));
@@ -724,118 +720,6 @@ describe('fake Kimi services: client and resource configs', () => {
 
     expect(await response.json()).toEqual({ name: 'survey_popup', config: { enable: true } });
     expect(() => services.verify()).not.toThrow();
-  });
-});
-
-function relayTrack(relay: RemoteControlRelay): RemoteControlRelay {
-  opened.push(relay);
-  return relay;
-}
-
-function relaySocket(relay: RemoteControlRelay, path: string, token = 'refresh'): Promise<{ socket: WebSocket; messages: unknown[] }> {
-  const socket = new WebSocket(`${relay.origin.replace('http', 'ws')}${path}`, [`kimi-code.bearer.${token}`]);
-  const messages: unknown[] = [];
-  socket.on('message', (data: Buffer) => messages.push(JSON.parse(data.toString('utf8'))));
-  return new Promise((resolve, reject) => {
-    socket.once('open', () => resolve({ socket, messages }));
-    socket.once('error', reject);
-  });
-}
-
-function nextMessage(socket: WebSocket): Promise<unknown> {
-  return new Promise((resolve) => socket.once('message', (data: Buffer) => resolve(JSON.parse(data.toString('utf8')))));
-}
-
-function register(socket: WebSocket, deviceId: string): Promise<unknown> {
-  const reply = nextMessage(socket);
-  socket.send(JSON.stringify({ type: 'register', payload: { device_id: deviceId, client_version: 'kimi-code/test' } }));
-  return reply;
-}
-
-describe('fake Remote Control relay', () => {
-  it('answers registrations from the script in order and acknowledges by default', async () => {
-    const relay = relayTrack(await startRemoteControlRelay());
-    relay.register(registrationRejected('DEVICE_LIMIT_REACHED', 'too many devices'));
-    const { socket } = await relaySocket(relay, '/v1/remote/create');
-
-    expect(await register(socket, 'device-1')).toEqual({ type: 'register_nak', payload: { error_code: 'DEVICE_LIMIT_REACHED', error_message: 'too many devices' } });
-    expect(await register(socket, 'device-1')).toEqual({ type: 'register_ack', payload: { success: true } });
-    expect(relay.registrations().map((registration) => [registration.deviceId, registration.token, registration.reply])).toEqual([
-      ['device-1', 'refresh', registrationRejected('DEVICE_LIMIT_REACHED', 'too many devices')],
-      ['device-1', 'refresh', 'ack'],
-    ]);
-    socket.close();
-    expect(() => relay.verify()).not.toThrow();
-  });
-
-  it('fails verify for scripts nobody used and a hold never reached', async () => {
-    const relay = relayTrack(await startRemoteControlRelay());
-    relay.register('ack');
-    relay.exchange(serviceError(401, 'expired'));
-    relay.holdNextRegistration();
-
-    expect(() => relay.verify()).toThrow(/3 problem\(s\)/);
-    expect(() => relay.verify()).toThrow(/1 scripted registration reply was never used/);
-    expect(() => relay.verify()).toThrow(/1 scripted session exchange reply was never requested/);
-    expect(() => relay.verify()).toThrow(/a hold on the next registration was never reached/);
-  });
-
-  it('fails verify for a hold reached and never released while the client stays connected', async () => {
-    const relay = relayTrack(await startRemoteControlRelay());
-    const hold = relay.holdNextRegistration();
-    const { socket } = await relaySocket(relay, '/v1/remote/create');
-    socket.send(JSON.stringify({ type: 'register', payload: { device_id: 'device-1', client_version: 'kimi-code/test' } }));
-
-    await hold.reached();
-
-    expect(() => relay.verify()).toThrow(/a hold on registration #0 was reached but never released/);
-    socket.close();
-  });
-
-  it('abandons a held registration whose client disconnects, without answering it or using the script', async () => {
-    const relay = relayTrack(await startRemoteControlRelay());
-    relay.register(registrationRejected('DEVICE_LIMIT_REACHED', 'too many devices'));
-    const hold = relay.holdNextRegistration();
-    const { socket } = await relaySocket(relay, '/v1/remote/create');
-    socket.send(JSON.stringify({ type: 'register', payload: { device_id: 'device-1', client_version: 'kimi-code/test' } }));
-    await hold.reached();
-
-    socket.close();
-
-    await expect(hold.settled()).resolves.toBe('abandoned');
-    expect(relay.registrations()).toEqual([expect.not.objectContaining({ reply: expect.anything() })]);
-    expect(() => relay.verify()).toThrow(/1 scripted registration reply was never used/);
-    expect(relay.problems()).toEqual([]);
-  });
-
-  it('refuses unknown paths, wrong tokens and tunnels without a registration', async () => {
-    const relay = relayTrack(await startRemoteControlRelay({ refreshToken: 'refresh' }));
-
-    await expect(relaySocket(relay, '/v1/remote/create', 'stale')).rejects.toThrow(/401/);
-    await expect(relaySocket(relay, '/v1/remote/http?device_id=ghost')).rejects.toThrow(/409/);
-    await expect(relaySocket(relay, '/v1/remote/stream/1')).rejects.toThrow(/404/);
-    const unknown = await fetch(`${relay.origin}/v1/remote/sessions`);
-
-    expect(unknown.status).toBe(404);
-    expect(relay.problems()).toEqual([
-      expect.stringMatching(/WebSocket upgrade to \/v1\/remote\/create used the wrong bearer token/),
-      expect.stringMatching(/HTTP tunnel for device "ghost" opened without a registered management connection/),
-      expect.stringMatching(/unexpected WebSocket upgrade to \/v1\/remote\/stream\/1/),
-      expect.stringMatching(/unexpected request GET \/v1\/remote\/sessions/),
-    ]);
-  });
-
-  it('answers device calls only with a session cookie from an exchange', async () => {
-    const relay = relayTrack(await startRemoteControlRelay());
-    const anonymous = await fetch(`${relay.origin}/v1/remote/devices`);
-    const exchange = await fetch(`${relay.origin}/auth/exchange`, { method: 'POST', body: JSON.stringify({ access_token: 'a', refresh_token: 'r' }) });
-    const cookie = exchange.headers.getSetCookie()[0]?.split(';')[0] ?? '';
-    const listed = await fetch(`${relay.origin}/v1/remote/devices`, { headers: { cookie } });
-
-    expect(anonymous.status).toBe(401);
-    expect(cookie).toBe('rc_session=session-1');
-    expect(await listed.json()).toEqual({ devices: [] });
-    expect(() => relay.verify()).not.toThrow();
   });
 });
 

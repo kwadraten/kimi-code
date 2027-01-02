@@ -1,6 +1,6 @@
 # Hooks
 
-Hooks（钩子）是一种自动触发机制：你预先告诉 Kimi Code CLI“每当发生 X，运行这个脚本”。脚本在你的本机执行，你可以在里面写任何逻辑。即使会话绑定了 [远程环境](../guides/remote-environment.md) 也是如此：钩子始终在运行 Kimi Code 的机器上执行，因此在远程会话中它们读到的是本机的文件和进程，而非目标环境的。典型的使用场景：
+Hooks（钩子）是一种自动触发机制：你预先告诉 Kimi Code CLI“每当发生 X，运行这个脚本”。脚本在你的本机执行，你可以在里面写任何逻辑。典型的使用场景：
 
 - **安全拦截**：Agent 要执行 Shell 命令前，检查是否包含危险操作（如 `rm -rf`），包含则阻断执行
 - **桌面通知**：后台任务完成时，弹出系统通知提醒你回来查看结果
@@ -52,11 +52,11 @@ command = "terminal-notifier -title Kimi -message 'Task done'"
 
 **同一事件匹配多条规则时**，所有命中的 hook 并行运行；`command` 完全相同的多条规则只运行一次。
 
-Hook 规则只存在于用户级 `config.toml` 和本地插件中，没有项目级 hook 文件，因此远程目标上检出的内容永远无法向你的会话注入 hook 定义。
+Hook 规则只存在于用户级 `config.toml` 和本地插件中，没有项目级 hook 文件，因此检出到项目里的内容永远无法向你的会话注入 hook 定义。
 
 开启文件监听（默认开启）时，修改 `config.toml` 的 `[[hooks]]` 保存后即对运行中的会话生效，无需运行 `/reload` 或 `/plugins reload`。如果通过 `[watch] enabled = false` 或 `KIMI_CODE_WATCH=false` 关闭了文件监听，外部修改 `config.toml` 后需运行 `/reload` 重新加载。
 
-Hook 命令始终在运行 Kimi Code 的机器上执行，工作目录是当前会话的**本地**项目目录。会话绑定 [远程环境](../guides/remote-environment.md) 时，引用项目路径的 hook 操作的是这个本地目录（绑定的载体），而不是目标环境；暂不支持在目标环境上运行 hook，这仍是未来才可能设计的能力。
+Hook 命令的工作目录是当前会话的项目目录。
 
 <details>
 <summary>进程组与超时处理</summary>
@@ -140,8 +140,8 @@ Hook 命令始终在运行 Kimi Code 的机器上执行，工作目录是当前�
 | `PermissionRequest` | 工具名 | — | 即将等待用户审批前触发 |
 | `PermissionResult` | 工具名 | — | 审批结束后触发 |
 | `SessionStart` | `startup` 或 `resume` | — | 新会话启动或历史会话恢复后触发；payload 含 `source`、`model`、`profile`；返回 `additionalContext` 可向模型注入会话背景（对用户不显示） |
-| `SessionEnd` | `exit` 或 `archive` | — | 会话关闭后触发；`archive` 表示会话被归档而非退出；`kimi web` 将空闲会话从内存卸载时不触发，之后归档或删除这个已卸载的会话也不触发；透明恢复不触发 `SessionStart` |
-| `SessionHeartbeat` | 空字符串 | — | 会话存活期间每 60 秒触发一次，仅配置本事件时计时器才运行；payload 含 `uptime_ms`；`kimi web` 卸载会话期间暂停，恢复后 `uptime_ms` 重新计时 |
+| `SessionEnd` | `exit` 或 `archive` | — | 会话关闭后触发；`archive` 表示会话被归档而非退出 |
+| `SessionHeartbeat` | 空字符串 | — | 会话存活期间每 60 秒触发一次，仅配置本事件时计时器才运行；payload 含 `uptime_ms` |
 | `SubagentStart` | subagent 名称 | — | subagent 开始运行前触发 |
 | `SubagentStop` | subagent 名称 | — | subagent 成功完成后触发 |
 | `TaskStarted` | 任务类型（`agent`、`process` 或 `question`） | — | 后台任务启动时触发；payload 含 `task_id`、`description`、`detached` |

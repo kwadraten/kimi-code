@@ -194,7 +194,6 @@ export class GlobTool implements IGlobTool {
       const resolution = await ensureRgPath(createRgProbe(processService, rgSearchCwd(workspace.workspaceDir, env.pathClass)), {
         signal,
         allowCachedFallback: true,
-        environment,
         resolveRegion: () => this.auth?.getRegion(),
       });
       rgPath = resolution.path;

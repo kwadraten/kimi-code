@@ -4,11 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'keeps a reply the user stopped, and its stopped mark, after the user restarts the product',
-  {
-    except: {
-      acp: 'An editor learns that a turn stopped only from the cancelled stop reason of its prompt; a session/load replay carries no trace of the stop to check after the restart.',
-    },
-  },
+  {},
   async ({ product, model }) => {
     const prompt = 'Estimate the downtime.';
     const partial = 'Downtime is about five';

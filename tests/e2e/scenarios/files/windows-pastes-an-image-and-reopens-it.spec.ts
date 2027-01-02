@@ -5,8 +5,6 @@ import { expect, scenario, solidPng } from '../../support/scenario';
 scenario(
   'sends an image pasted with Alt+V on Windows and keeps it in the conversation after reopening',
   {
-    onlyOn: ['tui'],
-    reason: 'Only the Windows terminal UI uses Alt+V for the native image clipboard.',
     exceptPlatforms: { linux: 'Linux uses a different clipboard and shortcut.', darwin: 'macOS uses a different clipboard and shortcut.' },
     workspace: { 'sample.png': solidPng(23, 17, [200, 30, 45, 255]) },
     windowsClipboard: 'sample.png',

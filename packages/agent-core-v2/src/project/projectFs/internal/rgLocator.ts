@@ -1,8 +1,7 @@
 import { throwIfAborted } from '#/_base/utils/abort';
 import { ErrorCodes, Error2 } from '#/errors';
-import type { Environment } from '#/environment/environment';
 import { installedProgram } from '#/environment/programPath';
-import { isRemoteEnvironment, shareBinRgPath } from '#/environment/shareBinRg';
+import { getShareBinRgPath } from '#/environment/shareBinRg';
 
 export { getShareBinRgPath } from '#/environment/shareBinRg';
 
@@ -20,7 +19,6 @@ export interface RgProbe {
 export interface EnsureRgPathOptions {
   readonly signal?: AbortSignal;
   readonly allowCachedFallback?: boolean;
-  readonly environment?: Environment;
 }
 
 export async function ensureRgPath(
@@ -29,7 +27,7 @@ export async function ensureRgPath(
 ): Promise<RgResolution> {
   throwIfAborted(options.signal);
 
-  const system = isRemoteEnvironment(options.environment) ? 'rg' : installedProgram('rg');
+  const system = installedProgram('rg');
   if (system !== undefined) {
     const systemRun = await probe.exec([system, '--version']).catch(() => ({ exitCode: -1 }));
     if (systemRun.exitCode === 0) {
@@ -39,7 +37,7 @@ export async function ensureRgPath(
 
   if (options.allowCachedFallback === true) {
     throwIfAborted(options.signal);
-    const cached = shareBinRgPath(options.environment);
+    const cached = getShareBinRgPath();
     const cachedRun = await probe.exec([cached, '--version']).catch(() => ({ exitCode: -1 }));
     if (cachedRun.exitCode === 0) {
       return { path: cached, source: 'share-bin-cached' };

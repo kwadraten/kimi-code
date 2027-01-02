@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DisposableStore } from '#/_base/di/lifecycle';
 import {
   createShellPathBridge,
-  REMOTE_SHELL_PATH_BRIDGE,
   type ShellPathBridge,
 } from '#/_base/execEnv/shellPathBridge';
 import { createServices, type TestInstantiationService } from '#/_base/di/test';
@@ -2147,8 +2146,13 @@ describe('AgentPermissionPolicyService with Windows Git Bash paths', () => {
     })).resolves.toMatchObject({ policyName: 'fallback-ask', result: { kind: 'ask' } });
   });
 
-  it('fails closed when the remote Windows shell path bridge throws', async () => {
-    shellPathBridge = REMOTE_SHELL_PATH_BRIDGE;
+  it('fails closed when the shell path bridge throws', async () => {
+    shellPathBridge = {
+      toShellPath: (path) => path,
+      fromShellPath: () => {
+        throw new Error('path cannot be resolved');
+      },
+    };
 
     await expect(evaluate({
       toolName: 'Bash',

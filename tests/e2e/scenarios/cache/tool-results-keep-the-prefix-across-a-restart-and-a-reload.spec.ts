@@ -62,7 +62,6 @@ scenario(
 scenario(
   'keeps the prompt cache prefix when the user reloads the session after the model wrote and edited files',
   {
-    except: { acp: 'ACP has no request to reload a session, and kimi acp does not offer /reload to the editor.' },
     workspace: { 'notes.txt': 'alpha\n' },
   },
   async ({ product, model, workspace }) => {
@@ -82,28 +81,6 @@ scenario(
     await product.expectReply('Still here after the reload.');
 
     expect(model.requests('main').at(-1)?.texts('tool').join('\n'), '重新加载后，模型仍收到 out.txt 写入成功的结果').toContain('Wrote 8 bytes to out.txt');
-    lastTwoMainRequestsShareTheirPrefix(model.promptCache());
-  },
-);
-
-scenario(
-  'keeps the prompt cache prefix when the session restarts after the user stopped a turn whose command waited for approval',
-  { except: { tui: 'The terminal UI cannot stop a turn while an approval is pending: Esc, Ctrl+C and Ctrl+D answer the approval panel.' } },
-  async ({ product, model, workspace }) => {
-    model.script(bash('touch never.txt'));
-    await product.send('Create never.txt.');
-    await product.expectApproval({ name: 'Bash', target: 'touch never.txt' });
-    await product.stop();
-    await product.waitIdle();
-    await workspace.expectMissing('never.txt');
-
-    await product.restart();
-    model.script(say('Still here after the restart.'));
-    await product.send('Continue after the restart.');
-    await product.waitIdle();
-    await product.expectReply('Still here after the restart.');
-
-    expect(model.requests('main').at(-1)?.texts('user'), '审批时停止再重启，模型仍收到原来的建文件请求').toContain('Create never.txt.');
     lastTwoMainRequestsShareTheirPrefix(model.promptCache());
   },
 );

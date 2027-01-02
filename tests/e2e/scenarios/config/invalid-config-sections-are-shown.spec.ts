@@ -9,7 +9,6 @@ scenario(
   'shows which config sections are invalid at startup, after an edit and after a restart',
   {
     config: { extra: { permission: { rules: 'deny everything' } } },
-    except: { acp: 'The ACP server sends no config warnings to the editor; its notices only carry model retry progress.' },
   },
   async ({ product, model, configure }) => {
     model.script(say('The parser reads tokens.'), say('The emitter writes files.'));

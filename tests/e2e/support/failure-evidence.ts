@@ -3,7 +3,7 @@ import type { RecordStep, RunRecord } from './run-record';
 import { VERB_NAMES } from './verbs';
 
 const verbs = new Set<string>(VERB_NAMES);
-const actionName = (action: string) => action.replace(/^(?:secondTerminal|secondClient)\./, '');
+const actionName = (action: string) => action.replace(/^secondTerminal\./, '');
 const otherActions = new Set(['expect', 'launch', 'closing', 'workspace.write', 'workspace.expectFile', 'workspace.git', 'workspace.expectMissing', 'workspace.worktrees']);
 
 type Phase = 'launch' | 'closing' | 'cleanup' | 'action' | 'assertion' | 'target' | 'unseen' | 'related' | 'other' | 'overlap' | 'model-wait' | 'unknown';
@@ -43,7 +43,6 @@ function binding(record: RunRecord): RecordStep | undefined {
 const checks: Record<CheckSource, string> = {
   model: '模型对账', service: '服务替身对账', network: '网络守卫', image: '粘贴图片核对',
   workspace: '工作区变化', cache: '缓存对账', process: '进程退出检查',
-  'web-page': 'Web 页面检查失败，服务退出码 0',
 };
 
 function callSignal(record: RunRecord, step: RecordStep): string | undefined {
@@ -59,14 +58,11 @@ function callSignal(record: RunRecord, step: RecordStep): string | undefined {
   if (!Object.hasOwn(progress, call.phase)) return undefined;
   const facts = [progress[call.phase]];
   if (call.input === 'queue-key') facts.push('已发送排队快捷键');
-  if (call.input === 'interrupt-click') facts.push('已点击停止');
   if (call.input === 'escape') facts.push('已发送 Esc');
-  if (call.input === 'cancel-notification') facts.push('已发送取消通知');
   if (call.observed === 'queued') facts.push('队列已显示');
   if (call.observed === 'stopped') facts.push('已观察到停止');
   if (call.observed === 'reply-found') facts.push('回复匹配');
   if (call.observed === 'reply-missing') facts.push('未找到目标回复');
-  if (call.observed === 'reply-hidden') facts.push('目标回复在页面里但看不见');
   if (call.observed === 'reply-repeated') facts.push('目标回复重复');
   if (call.outcome === 'returned') facts.push('调用已返回');
   if (call.outcome === 'threw') facts.push('调用抛错');
@@ -97,7 +93,6 @@ function signalsOf(record: RunRecord): string[] {
   if (!record.calls) legacyChecks(record, signals);
   if (record.cleanupError === 'home') signals.add('临时目录删除报错');
   if (record.cleanupError === 'services') signals.add('服务关闭报错');
-  if (record.desktopCleanup?.home === 'failed' || record.desktopCleanup?.pending.length) signals.add('桌面退出清理');
   for (const step of record.steps) {
     if (actionName(step.action) !== 'stop' || !step.requests?.length) continue;
     for (const index of step.requests) {
@@ -162,10 +157,7 @@ export function failureEvidence(record: RunRecord): FailureEvidence | undefined 
   if (!step) {
     const hold = holdSignals(record);
     if (hold) return { ...evidence, phase: 'model-wait', signals: [...hold, ...evidence.signals] };
-    const cleanup = record.desktopCleanup;
-    const late = cleanup?.home === 'failed' || (cleanup?.home === 'removed' && cleanup.pending.length > 0);
-    const onlyCleanup = late && record.closing?.ran && !record.closing.problems.length && !record.problems.length;
-    return { ...evidence, phase: onlyCleanup ? 'cleanup' : 'unknown' };
+    return { ...evidence, phase: 'unknown' };
   }
   const { action, index } = step;
   const progress = callSignal(record, step);

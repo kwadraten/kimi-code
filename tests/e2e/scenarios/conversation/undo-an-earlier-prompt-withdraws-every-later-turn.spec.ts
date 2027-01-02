@@ -4,7 +4,7 @@ import { expect, reportedContext, scenario } from '../../support/scenario';
 
 scenario(
   'goes back to an earlier prompt the user picks: that prompt returns to the input and every later turn leaves the conversation',
-  { except: { acp: 'ACP has no request to withdraw a message, and an editor keeps its own input.' } },
+  {},
   async ({ product, model }) => {
     const kept = 'Name a river.';
     const picked = 'Name a mountain.';

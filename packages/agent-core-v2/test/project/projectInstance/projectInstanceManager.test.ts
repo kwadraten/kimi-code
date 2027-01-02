@@ -3,8 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Project, IProjectService } from '#/app/project/project';
 import { Error2, ErrorCodes } from '#/errors';
-import { FakeEnvironment } from '#/environment/fakeEnvironment';
-import type { Environment } from '#/environment/environment';
 import { ProjectInstanceManager } from '#/project/projectInstance/projectInstanceManagerService';
 
 function deferred(): { readonly promise: Promise<void>; resolve(): void } {
@@ -17,10 +15,6 @@ function workspace(id: string): Project {
   return { id, root: `/${id}`, name: id, kind: 'implicit', additionalDirs: [], createdAt: 0, lastOpenedAt: 0 };
 }
 
-function environment(_workspaceId: string, environmentId: string, status: Environment['status'] = 'connecting'): FakeEnvironment {
-  return new FakeEnvironment({ environmentId, generation: `${environmentId}-one` }, { status });
-}
-
 const environmentServices: EnvironmentService[] = [];
 
 afterEach(async () => {
@@ -28,7 +22,7 @@ afterEach(async () => {
 });
 
 function environmentService(ready: Promise<void> = Promise.resolve()): EnvironmentService {
-  const service = new EnvironmentService({} as never, { ready, pathClass: 'posix', homeDir: '/home/test' } as never, undefined as never, undefined as never);
+  const service = new EnvironmentService({ ready, pathClass: 'posix', homeDir: '/home/test' } as never, undefined as never, undefined as never);
   environmentServices.push(service);
   return service;
 }
@@ -126,22 +120,6 @@ describe('WorkspaceInstanceManager', () => {
     second.dispose();
     first.dispose();
     await value.dispose();
-  });
-
-  it('rolls back environments registered by a provider that fails to attach', async () => {
-    const environments = environmentService();
-    const remote = environment('unused', 'remote');
-    await expect(environments.addProvider({
-      id: 'broken',
-      attach: async (host) => {
-        host.registerEnvironment(remote);
-        throw new Error('attach failed');
-      },
-    })).rejects.toThrow('attach failed');
-    expect(environments.current('remote')).toBeUndefined();
-    expect(remote.disposed).toBe(true);
-    const registration = await environments.addProvider({ id: 'broken', attach: async () => ({ dispose: () => {} }) });
-    await registration.dispose();
   });
 
   it('materializes the workspace even when project services are unavailable', async () => {

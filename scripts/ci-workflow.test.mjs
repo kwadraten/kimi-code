@@ -13,7 +13,7 @@ const jobsOf = file => parse(readFileSync(new URL(`../.github/workflows/${file}`
 function typecheck(t, broken) {
   const root = mkdtempSync(join(tmpdir(), 'ci-typecheck-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const folder of ['packages/alpha', 'apps/desktop', 'packages/beta', 'apps/kimi-code', 'tests/scenarios', 'tests/e2e']) {
+  for (const folder of ['packages/alpha', 'packages/beta', 'apps/kimi-code', 'tests/scenarios', 'tests/e2e']) {
     mkdirSync(join(root, folder), { recursive: true });
     writeFileSync(join(root, folder, 'tsconfig.json'), '{}');
   }
@@ -30,9 +30,7 @@ await test('typecheck goes through every program and then names each one with ty
   const broken = [programs[0], programs[3]];
   assert.deepEqual(typecheck(t, broken), { status: 1, checked: programs, broken });
   const { steps } = jobsOf('ci.yml').typecheck;
-  const after = steps.slice(steps.findIndex(step => step.name === 'Typecheck') + 1);
-  assert.equal(after.length, 4);
-  for (const step of after) assert.equal(step.if, '${{ !cancelled() }}', step.name);
+  assert.equal(steps.at(-1).name, 'Typecheck');
 });
 
 await test('every job that starts on pull requests or pushes gives its runner back when it hangs', () => {
@@ -209,7 +207,6 @@ function simulateE2E({ eventName, schedule, inputs = {}, gateOutputs, outcomes =
       return Boolean(evalGha(step.if, { github, inputs, needs, failure: extra.failure ?? false, steps: extra.steps ?? { suite: { outcome: 'failure' } } }));
     },
     limitOf: jobId => evalGha(String(jobs[jobId]['timeout-minutes']), { github, inputs, needs: { gate: { outputs: gateOutputs } } }),
-    shardsOf: jobId => evalGha(jobs[jobId].strategy.matrix.shard, { github, inputs, needs: { gate: { outputs: gateOutputs } } }),
     envValue: (jobId, stepName, key) => {
       const step = jobs[jobId].steps.find(s => s.name === stepName || s.id === stepName);
       return evalGha(String(step.env[key]), { github, inputs, needs: { gate: { outputs: gateOutputs } } });
@@ -217,18 +214,17 @@ function simulateE2E({ eventName, schedule, inputs = {}, gateOutputs, outcomes =
   };
 }
 
-const NIGHTLY_GATE = { run: 'true', self_tests: 'true', macos: 'true', nightly: 'true', daytime: 'false', day: '20452', linux: 'tui acp desktop web', windows: '[{"surface":"tui"}]', surface: 'all', cases: '', filter: '', extras: 'true' };
-const DAYTIME_GATE = { run: 'true', self_tests: 'false', macos: 'false', nightly: 'false', daytime: 'true', day: '20452', linux: 'tui acp desktop web', windows: '[]', surface: 'all', cases: '', filter: '', extras: 'false' };
+const NIGHTLY_GATE = { run: 'true', self_tests: 'true', macos: 'true', nightly: 'true', daytime: 'false', day: '20452', linux: 'tui print', windows: '[{"surface":"tui"}]', surface: 'all', cases: '', filter: '', extras: 'true' };
+const DAYTIME_GATE = { run: 'true', self_tests: 'false', macos: 'false', nightly: 'false', daytime: 'true', day: '20452', linux: 'tui print', windows: '[]', surface: 'all', cases: '', filter: '', extras: 'false' };
 
 await test('nightly schedule runs the whole suite and nightly Feishu scorecard, unchanged by daytime schedules', () => {
   const plan = simulateE2E({ eventName: 'schedule', schedule: '7 20 * * *', gateOutputs: NIGHTLY_GATE });
   const expected = [
-    'acp', 'artifacts', 'build', 'code-coverage', 'code-coverage-report', 'desktop', 'engine-random', 'gate', 'interaction', 'macos', 'macos-artifacts', 'macos-unit', 'node-unit', 'notify', 'perf', 'repeat', 'tui', 'unit-coverage', 'web', 'webkit', 'windows-desktop-bash', 'windows-nightly', 'windows-unit',
+    'artifacts', 'build', 'code-coverage', 'code-coverage-report', 'engine-random', 'gate', 'macos', 'macos-artifacts', 'macos-unit', 'node-unit', 'notify', 'perf', 'print', 'repeat', 'tui', 'unit-coverage', 'windows-nightly', 'windows-unit',
   ].toSorted();
   assert.deepEqual(plan.ran, expected);
-  assert.equal(plan.limitOf('acp'), 75);
-  assert.deepEqual(plan.shardsOf('desktop'), [1, 2, 3, 4, 5]);
-  assert.equal(plan.stepRuns('acp', step => step.run?.includes('e2e-rerun-failures.mjs'), { failure: true }), true);
+  assert.equal(plan.limitOf('tui'), 75);
+  assert.equal(plan.stepRuns('tui', step => step.run?.includes('e2e-rerun-failures.mjs'), { failure: true }), true);
   assert.equal(plan.stepRuns('notify', step => step.name === 'Score the night and post the jobs and cases that did not pass to Feishu'), true);
   assert.equal(plan.stepRuns('notify', step => step.name === 'Post daytime E2E failures to Feishu'), false);
   assert.equal(plan.stepRuns('notify', step => step.with?.name === 'nightly-record'), true);
@@ -237,14 +233,12 @@ await test('nightly schedule runs the whole suite and nightly Feishu scorecard, 
 
 await test('daytime schedules run only Linux user scenarios without self-tests, extras or cancellation, and notify only on failure without nightly records', () => {
   const plan = simulateE2E({ eventName: 'schedule', schedule: '35 5 * * *', gateOutputs: DAYTIME_GATE });
-  assert.deepEqual(plan.ran, ['acp', 'build', 'desktop', 'gate', 'notify', 'tui', 'web']);
-  for (const id of ['tui', 'acp', 'desktop', 'web']) {
+  assert.deepEqual(plan.ran, ['build', 'gate', 'notify', 'print', 'tui']);
+  for (const id of ['tui', 'print']) {
     assert.equal(plan.limitOf(id), 60, id);
     assert.equal(plan.stepRuns(id, step => step.run?.includes('e2e-rerun-failures.mjs'), { failure: true }), false, `${id} rerun`);
     assert.equal(plan.stepRuns(id, step => step.with?.name?.startsWith('e2e-results-')), true, `${id} results upload`);
   }
-  assert.deepEqual(plan.shardsOf('desktop'), [1, 2]);
-  assert.deepEqual(plan.shardsOf('web'), [1, 2]);
   assert.equal(plan.envValue('build', 'List every E2E case, where it runs and what it guards', 'E2E_REPEAT_DAY'), '');
 
   assert.equal(plan.notifyJob, true);
@@ -254,7 +248,7 @@ await test('daytime schedules run only Linux user scenarios without self-tests, 
   assert.equal(plan.stepRuns('notify', step => step.with?.name === 'nightly-scorecard'), false);
   assert.equal(plan.stepRuns('notify', step => step.run?.includes('push-budget.mjs')), false);
 
-  const failedLinux = simulateE2E({ eventName: 'schedule', schedule: '35 10 * * *', gateOutputs: DAYTIME_GATE, outcomes: { desktop: 'failure' } });
+  const failedLinux = simulateE2E({ eventName: 'schedule', schedule: '35 10 * * *', gateOutputs: DAYTIME_GATE, outcomes: { tui: 'failure' } });
   assert.equal(failedLinux.notifyJob, true);
   assert.equal(failedLinux.stepRuns('notify', step => step.name === 'Post daytime E2E failures to Feishu'), true);
   assert.ok(!failedLinux.ran.includes('windows-nightly'));
@@ -267,8 +261,8 @@ await test('daytime schedules run only Linux user scenarios without self-tests, 
 await test('pull requests and manual runs keep their existing job selection and cancellation-aware summary behavior', () => {
   const prScenario = { ...DAYTIME_GATE, self_tests: 'false', daytime: 'false' };
   const pr = simulateE2E({ eventName: 'pull_request', action: 'synchronize', gateOutputs: prScenario });
-  assert.deepEqual(pr.ran, ['acp', 'build', 'desktop', 'gate', 'pr-summary', 'tui', 'web']);
-  assert.equal(pr.limitOf('web'), 60);
+  assert.deepEqual(pr.ran, ['build', 'gate', 'pr-summary', 'print', 'tui']);
+  assert.equal(pr.limitOf('tui'), 60);
 
   const prLabel = simulateE2E({ eventName: 'pull_request', action: 'labeled', labelNames: ['e2e-macos'], gateOutputs: { ...NIGHTLY_GATE, nightly: 'false', daytime: 'false', extras: 'false', macos: 'true' } });
   assert.ok(prLabel.ran.includes('macos'));
@@ -278,8 +272,8 @@ await test('pull requests and manual runs keep their existing job selection and 
   const closed = simulateE2E({ eventName: 'pull_request', action: 'closed', gateOutputs: { ...DAYTIME_GATE, run: 'false', linux: '', windows: '[]' } });
   assert.deepEqual(closed.ran, []);
 
-  const manualBranch = simulateE2E({ eventName: 'workflow_dispatch', inputs: { surface: 'web', system: 'linux', cases: '', full: false, notify: false, notify_run_id: '' }, gateOutputs: { ...DAYTIME_GATE, daytime: 'false', linux: 'web', windows: '[]' } });
-  assert.deepEqual(manualBranch.ran, ['build', 'gate', 'web']);
+  const manualBranch = simulateE2E({ eventName: 'workflow_dispatch', inputs: { surface: 'print', system: 'linux', cases: '', full: false, notify: false, notify_run_id: '' }, gateOutputs: { ...DAYTIME_GATE, daytime: 'false', linux: 'print', windows: '[]' } });
+  assert.deepEqual(manualBranch.ran, ['build', 'gate', 'print']);
 
   const rehearsal = simulateE2E({ eventName: 'workflow_dispatch', inputs: { notify_run_id: '12345' }, gateOutputs: { ...DAYTIME_GATE, run: 'false', daytime: 'false', linux: '', windows: '[]' } });
   assert.deepEqual(rehearsal.ran, ['gate', 'notify']);

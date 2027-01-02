@@ -4,7 +4,7 @@ import { expect, scenario } from '../../support/scenario';
 
 scenario(
   'gives the model every option the user ticked in a question that allows several',
-  { exceptVariants: { 'bare-editor': 'An editor without forms gets a permission request, which takes a single option.' } },
+  {},
   async ({ product, model }) => {
     const question = 'Which checks should run before a release?';
     model.script(
