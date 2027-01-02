@@ -35,6 +35,10 @@ RTS worker 的 system prompt 按以下顺序组合：Tower 执行层和协议层
 
 修改提示词时，请在 `prompts/index.ts` 中新增版本，不要直接改已发布的版本，否则以前的运行无法复现。`prompt_version` 可以用旧版本派生 worker，每个已发布版本的文本都由快照测试固定。
 
+默认版本 4 为 architecture 增加论文检索和可证伪的设计实验。可以自行设计 HTN 变体。没有双方对抗搜索时，应按实际机制描述。先检查原生寻路和公开接口，再单独测试局部战术。检索受父会话权限限制，无法读取的来源须标为未核实。
+
+需要多轮研究时，让 Tower 读取 `tower.rts.help()`，按预算依次安排调研、单项改动、反例、独立配对验证和评审。每轮用 `tower.mission` 备注记录证据、否定结果、剩余预算和下一问题。达到目标或预算上限、用户叫停或缺少条件时停止。循环由提示词引导，未新增后台调度，也不绕过发布门禁。
+
 ## 消息
 
 RTS 消息使用 `tower.send`。subject 是事件名，body 是 `{ "schemaVersion": 1, "eventId": "...", "payload": { ... } }`。格式错误或发送者角色无权发送的事件，会在保存和投递之前被拒绝。重复的事件不会再次登记或投递；同一个 `eventId` 携带不同内容时会被拒绝。`tower.rts.help({ event })` 的 `output` 是一个有效示例和 schema 无法表达的规则，`payloadSchema` 是 schema。payload 被拒绝时，会指出出错的字段并给出它们的有效写法。如果脚本没有处理被拒绝的 RTS 消息的返回值，`TowerExec` 也会输出拒绝原因。

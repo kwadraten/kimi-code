@@ -1425,8 +1425,8 @@ describe('TowerSpawnOp', () => {
       const result = await execute({ ...RTS_ARGS, instructions: 'Focus on tank rushes.' });
 
       expect(result.isError).toBeUndefined();
-      expect(result.output).toContain('role: strategy (claude-inspired-v1 v3)');
-      const layers = composeRtsLayers({ role: 'strategy', profile: 'claude-inspired-v1', version: '3' });
+      expect(result.output).toContain('role: strategy (claude-inspired-v1 v4)');
+      const layers = composeRtsLayers({ role: 'strategy', profile: 'claude-inspired-v1', version: '4' });
       const changed = createdLoopUpdate.mock.calls[0]![0];
       expect(changed.systemPrompt).toBe(`intro\n\n${TOWER_WORKER_ROLE}\n\n${layers}\n\noutro`);
       expect(changed.disallowedTools).toEqual(['CronCreate', 'CronDelete', 'CronList']);
@@ -1439,7 +1439,7 @@ describe('TowerSpawnOp', () => {
       expect(order).toEqual(order.toSorted((left, right) => left - right));
 
       expect((await store.load()).roster.agents[0]).toMatchObject({
-        role: 'strategy', promptProfile: 'claude-inspired-v1', promptVersion: '3',
+        role: 'strategy', promptProfile: 'claude-inspired-v1', promptVersion: '4',
       });
       const [run] = (await new RtsRegistry(store).load()).runs;
       expect(run).toMatchObject({

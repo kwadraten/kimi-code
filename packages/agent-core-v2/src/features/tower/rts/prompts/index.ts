@@ -1,3 +1,4 @@
+import ARCHITECTURE_RESEARCH from './architecture-research-v4.md?raw';
 import CLAUDE_INSPIRED_V1 from './claude-inspired-v1.md?raw';
 import CORE_DISCIPLINES_V1 from './core-disciplines.md?raw';
 import CORE_DISCIPLINES_V2 from './core-disciplines-v2.md?raw';
@@ -119,9 +120,9 @@ interface PromptBundle {
   readonly roles: RoleCriteria;
 }
 
-export const RTS_PROMPT_VERSIONS = ['1', '2', '3'] as const;
+export const RTS_PROMPT_VERSIONS = ['1', '2', '3', '4'] as const;
 export type RtsPromptVersion = (typeof RTS_PROMPT_VERSIONS)[number];
-export const CURRENT_RTS_PROMPT_VERSION: RtsPromptVersion = '3';
+export const CURRENT_RTS_PROMPT_VERSION: RtsPromptVersion = '4';
 
 const PROMPT_BUNDLES: Readonly<Record<RtsPromptVersion, PromptBundle>> = {
   '1': {
@@ -141,6 +142,15 @@ const PROMPT_BUNDLES: Readonly<Record<RtsPromptVersion, PromptBundle>> = {
     disciplinesVersion: CORE_DISCIPLINES_VERSION,
     packages: RTS_PROMPT_PACKAGES,
     roles: ROLE_CRITERIA_V3,
+  },
+  '4': {
+    disciplines: CORE_DISCIPLINES_PROMPT,
+    disciplinesVersion: CORE_DISCIPLINES_VERSION,
+    packages: RTS_PROMPT_PACKAGES,
+    roles: {
+      ...ROLE_CRITERIA_V3,
+      architecture: [...ROLE_CRITERIA_V3.architecture, ARCHITECTURE_RESEARCH.trim()],
+    },
   },
 };
 

@@ -67,6 +67,7 @@ describe('RTS prompt composer', () => {
     ['1', '7a9906e95ebeb9dbae98c194fa72cd5c598362a26d1a380d7ff16da089803bb6'],
     ['2', '50fa64d69debb8feb0ba983d37719ed77f385d3aeba7fa90a3d54df07c6db8aa'],
     ['3', '95e7f07e8f656a53d0f61df2f37e256240d414cfebce2dc756c0be557d65d0dc'],
+    ['4', 'e0081c0a931990361a8daa93d631bf547db86f1dbc18a71f0e80f62812482e71'],
   ])('never changes published prompt version %s — add a version instead', (version, expected) => {
     const hashes = Object.fromEntries(
       MATRIX.map(([role, profile]) => [`${role}/${profile}`, promptConfigHash(config(role, profile, version))]),
@@ -93,8 +94,23 @@ describe('RTS prompt composer', () => {
     expect(composeRtsLayers(config(role, profile, '2'))).not.toContain(rule);
   });
 
+  it.each(RTS_PROMPT_PROFILES)('adds research guidance only to v4 architecture with %s', (profile) => {
+    for (const role of RTS_ROLES) {
+      const previous = composeRtsLayers(config(role, profile, '3'));
+      const current = composeRtsLayers(config(role, profile, '4'));
+      if (role !== 'architecture') {
+        expect(current).toBe(previous);
+        continue;
+      }
+      expect(previous).not.toContain('Research before design');
+      for (const term of ['WebSearch', 'FetchURL', 'minimax', 'AHTN-R', 'MovementZone', 'off/on comparison']) {
+        expect(current).toContain(term);
+      }
+    }
+  });
+
   it('defaults to claude-inspired-v1 and refuses profiles and versions it cannot reproduce', () => {
-    expect(config('strategy')).toEqual({ role: 'strategy', profile: 'claude-inspired-v1', version: '3' });
+    expect(config('strategy')).toEqual({ role: 'strategy', profile: 'claude-inspired-v1', version: '4' });
     expect(resolvePromptConfig({ role: 'strategy', profile: 'none' })).toMatchObject({ ok: false });
     expect(resolvePromptConfig({ role: 'strategy', version: '9' })).toMatchObject({ ok: false });
   });

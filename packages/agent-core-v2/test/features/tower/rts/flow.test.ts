@@ -427,6 +427,9 @@ describe('RTS registry', () => {
 
   it('documents every method and every input field in the guide', async () => {
     const { output: guide } = await rts<{ output: string }>('rts.help');
+    expect(guide).toContain('Bounded RTS research loop');
+    expect(guide).toContain('tower.mission({ id, note })');
+    expect(guide).toContain('Never reset the budget on recovery');
     for (const method of RTS_MAIN_METHODS) expect(guide).toContain(`tower.${method}(`);
     for (const field of Object.keys(RTS_METHOD_INPUTS['rts.evolve'].shape)) expect(guide).toContain(field);
   });

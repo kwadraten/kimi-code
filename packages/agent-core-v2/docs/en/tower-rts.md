@@ -35,6 +35,10 @@ The system prompt of an RTS worker is composed in this order: the Tower executio
 
 To change prompt text, add a version in `prompts/index.ts` instead of editing a released one, so that earlier runs stay reproducible. `prompt_version` spawns with an older version, and a snapshot test holds the text of every released version.
 
+Default version 4 asks architecture workers to read primary papers and design falsifiable experiments. They may invent HTN variants. Describe the actual mechanism when there is no adversarial search. Check native routing and public APIs before testing local tactics separately. Parent permissions constrain search. Mark inaccessible sources as unverified.
+
+For iterative research, Tower reads `tower.rts.help()` and coordinates a survey, one change, counterexamples, independent paired validation and review. Mission notes retain evidence, negative outcomes, remaining budget and the next question. Stop at the goal, a limit, a user stop or a missing prerequisite. This is prompt guidance with no background scheduler or release override.
+
 ## Messages
 
 RTS messages use `tower.send`. The subject is the event name, and the body is `{ "schemaVersion": 1, "eventId": "...", "payload": { ... } }`. A malformed event, or one that the sender's role may not send, is refused before anything is stored or delivered. A repeated event is neither registered nor delivered twice; the same `eventId` with other content is refused. In `tower.rts.help({ event })`, `output` is a valid example with the rules that the schema cannot express, and `payloadSchema` is the schema. A refused payload names the failing fields and shows their valid form. When a script ignores the result of a refused RTS message, `TowerExec` prints the refusal anyway.
