@@ -1,3 +1,4 @@
+import { timeReport } from '../../time';
 import { isUserStopReason } from '#/_base/utils/abort';
 import { IAgentToolExecutorService } from '#/agent/toolExecutor/toolExecutor';
 import type { TowerAutoWakeState } from '#/features/tower/tower';
@@ -107,6 +108,8 @@ export interface TowerDeathWarning {
 }
 
 export interface InitializedTowerStatus extends TowerStateView {
+  readonly time?: ReturnType<typeof timeReport>;
+  readonly referencePaths?: readonly string[];
   readonly active: boolean;
   readonly initialized: true;
   readonly caller: string;
@@ -178,6 +181,8 @@ export async function readTowerStatus(input: ReadTowerStatusInput): Promise<Towe
     input.agentId === 'main' ? await pendingRecovery(store, runningTowerAgentIds(input.toolExecutor)) : [];
   return {
     ...towerStateView(state, input.includeClosed),
+    ...(state.time ? { time: timeReport(state.time) } : {}),
+    ...(state.referencePaths ? { referencePaths: state.referencePaths } : {}),
     ...(rtsRecovery.length === 0 ? {} : { rtsRecovery }),
     active: input.active,
     initialized: true,

@@ -6,6 +6,13 @@ import { RTS_ROLES } from '../rts/roles';
 export const TowerInitInputSchema = z
   .object({
     base: z.string().min(1).optional(),
+    workBudgetMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable().optional(),
+    deadline: z.iso.datetime({ offset: true }).refine((s) => Number.isFinite(Date.parse(s))).nullable().optional(),
+    referencePaths: z.array(
+      z.string().trim().min(1).max(1024).refine((path) =>
+        !path.includes('\n') && !path.includes('\r') && !path.includes('\0'),
+      ),
+    ).max(32).optional(),
   })
   .strict();
 export type TowerInitInput = z.infer<typeof TowerInitInputSchema>;

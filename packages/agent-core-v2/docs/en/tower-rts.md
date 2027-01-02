@@ -35,9 +35,28 @@ The system prompt of an RTS worker is composed in this order: the Tower executio
 
 To change prompt text, add a version in `prompts/index.ts` instead of editing a released one, so that earlier runs stay reproducible. `prompt_version` spawns with an older version, and a snapshot test holds the text of every released version.
 
-Default version 4 asks architecture workers to read primary papers and design falsifiable experiments. They may invent HTN variants. Describe the actual mechanism when there is no adversarial search. Check native routing and public APIs before testing local tactics separately. Parent permissions constrain search. Mark inaccessible sources as unverified.
+Version 4 asks architecture workers to read primary papers and design falsifiable experiments. They may invent HTN variants. Describe the actual mechanism when there is no adversarial search. Check native routing and public APIs before testing local tactics separately. Parent permissions constrain search. Mark inaccessible sources as unverified.
 
 For iterative research, Tower reads `tower.rts.help()` and coordinates a survey, one change, counterexamples, independent paired validation and review. Mission notes retain evidence, negative outcomes, remaining budget and the next question. Stop at the goal, a limit, a user stop or a missing prerequisite. This is prompt guidance with no background scheduler or release override.
+
+## Time and competition materials
+
+Tell Tower the available work duration, delivery time with zone, and any supplied file paths. Either limit can stand alone. This example allows two hours up to 18:00 UTC+08:00.
+
+```js
+await tower.init({
+  workBudgetMs: 7_200_000,
+  deadline: '2030-05-01T18:00:00+08:00',
+  referencePaths: ['games/final.rep', 'notes/opening.md'],
+})
+console.log((await tower.status()).time)
+```
+
+Work starts at initialization. Waiting, builds and matches count once across concurrent agents. Exiting Tower pauses work until reentry. A restart without a clean exit includes downtime. The absolute deadline always advances. Repeating init preserves elapsed work and omitted fields. Clear a limit with `null` or paths with `[]`. After complete teardown of closed missions, initialize the next objective afresh.
+
+Tower, workers and reviewers receive reminders at model requests. They refresh on new turns, missing context, changed settings and expiry, or at the next request after roughly 30 seconds of continuous tool use. Check `time.workRemainingMs`, `time.deadlineRemainingMs` and their minimum `time.remainingMs` for exact balances. Reminders never interrupt tools or force a phase change. Tower decides when to integrate using measured review, build and validation costs. Evaluation jobs have their own `tower.rts.budget`.
+
+Default prompt v5 asks agents to consult relevant human videos, replays or notes if supplied. Tower gives every worker and reviewer explicit paths, reading instructions and known timestamps, checking access from private worktrees. Pass up to 32 paths or point to an index. Paths confer no permissions. Cite the file and frame, timestamp or section. Separate observations from inferred motives. Report inaccessible sources and proceed with available evidence when none were supplied.
 
 ## Messages
 

@@ -66,7 +66,7 @@ import { Forked } from '#/session/agentLifecycle/forked';
 import { ISessionUsageService } from '#/features/usage/session/sessionUsage';
 import { IEventDispatcher } from '#/state/eventDispatcher';
 
-
+import { elapsedMs, remainingMs } from '../timeBudget';
 import type { GoalReasonInput, ResumeGoalInput } from './goal';
 import { IGoalDeadlineScheduler } from './goalDeadlineScheduler';
 import {
@@ -527,7 +527,7 @@ async function markComplete(context: GoalOperationContext,
 }
 
 function dispatchCompletion(context: GoalOperationContext, state: GoalState, reason: string | undefined, actor: GoalActor): void {
-  const wallClockMs = settleWallClock(context, state);
+  const wallClockMs = liveWallClockMs(context, state);
   void context.runtime.dispatch(
     new GoalUpdate({ agentId: context.runtime.agent.agentId, status: 'complete', reason, wallClockMs, actor }),
   );
@@ -889,7 +889,7 @@ function normalizeAfterReplay(context: GoalOperationContext): void {
       agentId: context.runtime.agent.agentId,
       status: 'paused',
       reason,
-      wallClockMs: settleWallClock(context, state),
+      wallClockMs: liveWallClockMs(context, state),
       actor: 'runtime',
     }),
   );
@@ -929,7 +929,7 @@ function applyLifecycle(context: GoalOperationContext,
     readonly cancellationReason?: unknown;
   } = {},
 ): GoalSnapshot {
-  const wallClockMs = settleWallClock(context, state);
+  const wallClockMs = liveWallClockMs(context, state);
   const wallClockResumedAt = status === 'active' ? Date.now() : undefined;
   if (status === 'active') {
     context.effects.liveWallClockStartedAt = context.runtime.get(IGoalDeadlineScheduler).now();
@@ -988,21 +988,12 @@ function emitGoalUpdated(context: GoalOperationContext, snapshot: GoalSnapshot |
   );
 }
 
-function settleWallClock(context: GoalOperationContext, state: GoalState): number {
-  if (state.status === 'active' && context.effects.liveWallClockStartedAt !== undefined) {
-    return (
-      state.wallClockMs +
-      Math.max(0, context.runtime.get(IGoalDeadlineScheduler).now() - context.effects.liveWallClockStartedAt)
-    );
-  }
-  return state.wallClockMs;
-}
-
 function liveWallClockMs(context: GoalOperationContext, state: GoalState): number {
   if (state.status === 'active' && context.effects.liveWallClockStartedAt !== undefined) {
-    return (
-      state.wallClockMs +
-      Math.max(0, context.runtime.get(IGoalDeadlineScheduler).now() - context.effects.liveWallClockStartedAt)
+    return elapsedMs(
+      state.wallClockMs,
+      context.effects.liveWallClockStartedAt,
+      context.runtime.get(IGoalDeadlineScheduler).now(),
     );
   }
   return state.wallClockMs;
@@ -1094,8 +1085,7 @@ function computeBudgetReport(state: GoalState, wallClockMs: number): GoalBudgetR
     wallClockBudgetMs,
     remainingTokens: tokenBudget === null ? null : Math.max(0, tokenBudget - state.tokensUsed),
     remainingTurns: turnBudget === null ? null : Math.max(0, turnBudget - state.turnsUsed),
-    remainingWallClockMs:
-      wallClockBudgetMs === null ? null : Math.max(0, wallClockBudgetMs - wallClockMs),
+    remainingWallClockMs: remainingMs(wallClockBudgetMs, wallClockMs),
     tokenBudgetReached,
     turnBudgetReached,
     wallClockBudgetReached,

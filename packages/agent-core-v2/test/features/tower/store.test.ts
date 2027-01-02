@@ -220,6 +220,30 @@ describe('init in a non-git directory', () => {
 });
 
 describe('init', () => {
+  it('shares one clock across re-init, exit, restore and teardown', async () => {
+    const deadline = '2030-10-20T15:00:00+08:00';
+    await store.init('a', undefined, { workBudgetMs: 60000, deadline, referencePaths: ['human.rep'] });
+    const first = (await store.load()).time!;
+    await store.init('a');
+    expect((await store.load()).time).toEqual(first);
+    await store.release('a');
+    const paused = (await store.load()).time!;
+    expect(paused.running).toBeUndefined();
+    expect(paused.deadline).toBe(deadline);
+    await store.adopt('b');
+    const resumed = await store.load();
+    expect(resumed.time!.running).toBeDefined();
+    expect(resumed.time!.spentMs).toBe(paused.spentMs);
+    expect(resumed.referencePaths).toEqual(['human.rep']);
+    await store.init('b', undefined, { deadline: null });
+    expect((await store.load()).time).toMatchObject({ deadline: null, workBudgetMs: 60000 });
+    await store.teardown({ dryRun: true });
+    expect((await store.load()).time).toBeDefined();
+    await store.teardown();
+    expect((await store.load()).time).toBeUndefined();
+    expect((await store.load()).referencePaths).toBeUndefined();
+  });
+
   it('creates the directory skeleton, state.json, and the git exclude entry', async () => {
     const result = await store.init();
     expect(result).toEqual({
@@ -5026,7 +5050,12 @@ describe('state lock recovery and prepared writes', () => {
 
   it('shares the protocol lock between real and symlink checkout aliases', async () => {
     const alias = `${repo}-alias`;
-    await symlink(repo, alias, 'dir');
+    try {
+      await symlink(repo, alias, 'dir');
+    } catch (error) {
+      if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+      await symlink(repo, alias, 'junction');
+    }
     const lockPath = `${store.abs(STATE_FILE)}.lock`;
     const aliasLockPath = `${join(alias, '.tower/comms')}/state.json.lock`;
     const realDriver = store as unknown as LockDriver;

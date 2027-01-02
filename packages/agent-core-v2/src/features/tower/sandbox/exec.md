@@ -8,6 +8,8 @@ Run an async JavaScript script in the Tower sandbox (main agent only). All tower
 - `sleep(ms)` is only for short transient retries such as `worker-busy` or a branch lease (max 5,000ms per call, 15,000ms cumulative between tower actions). Never poll `status`/`gate`/`inbox.list` for workers or messages — end your turn; inbox, abnormal-death, and missing-completion wakes resume you automatically.
 - All protocol gates and human-approval rules still apply; never use a script to bypass or infer acceptance.
 
+The main agent records user limits with `tower.init({ workBudgetMs: 7200000, deadline: "2030-05-01T18:00:00+08:00" })`. Either limit can stand alone. Repeating init preserves elapsed work and omitted fields. Only clear a limit with null or replace it when authorized. Work measures shared elapsed time while Tower is enabled, including waits, once across parallel agents. Exiting pauses work, never an absolute deadline. A restart without a clean exit counts the intervening time. Use `referencePaths` for supplied evidence only, or [] to clear the list. These are paths, not permission grants. Read `(await tower.status()).time` for UTC now, workElapsedMs, workRemainingMs, deadlineRemainingMs and the smaller applicable remainingMs. Missing limits are null. Zero means expired. No automatic cancellation or phase change.
+
 ## Read API (no inbox-ack side effects)
 
 State view shared by `tower.status()` and `tower.missions()`: `{ base, mode: "branch" | "pr", recoveredAt?, missions: Mission[], roster: { agents: RosterAgent[] }, missionCounts: { total, open, closed }, rosterCounts: { total, shown } }`, where `Mission` is `{ id, title, branch, worktree, kind: "build" | "survey" | "artifact", status: "planned" | "active" | "completed" | "blocked" | "paused" | "merged" | "abandoned", owner?, scope: string[], deps: string[], tasks: Array<{ text, done, dropped? }>, blockers, notes, completionTip?, keyArtifacts? }` and `RosterAgent` is `{ name, agentId, kind: "worker" | "reviewer", missionId?, reviewTarget?, branch?, spawnedAt, diedAt?, deathStatus?, deathReason? }`. Open missions only by default (dead agents of closed missions hidden); pass `{ include_closed: true }` for full history.
@@ -21,7 +23,7 @@ State view shared by `tower.status()` and `tower.missions()`: `{ base, mode: "br
 
 ## Action API
 
-- `tower.init(options?: { base?: string })` — initialize or re-anchor onto a LOCAL branch (no `origin/*` or tags); defaults to the main worktree's checked-out branch.
+- `tower.init(options?: { base?: string, workBudgetMs?: number | null, deadline?: string | null, referencePaths?: string[] })` — initialize or re-anchor onto a LOCAL branch (no `origin/*` or tags); defaults to the main worktree's checked-out branch.
 - `tower.plan(input: { missions: Array<{ title: string, scope: string[], tasks?: string[], context?: string, deps?: string[], kind?: "build" | "survey" | "artifact" }> })`
   - `missions` (≥1): `title` printable ASCII English with a unique identifier word (becomes the branch/worktree slug); `scope` non-empty picomatch globs (disjoint scopes parallelize; overlapping build/artifact scopes auto-add a merge dependency).
   - `tasks`: verifiable checklist items; `context`: the user's key sentences verbatim, including `kimi-file://` attachment refs; `deps`: mission IDs that must merge first (does not block spawning).

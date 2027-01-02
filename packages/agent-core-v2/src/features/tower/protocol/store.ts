@@ -19,6 +19,7 @@ import { replaceFile } from '@moonshot-ai/core/utils/fs';
 
 import picomatch from 'picomatch';
 
+import { pauseTime, resumeTime, type TowerLimits } from '../time';
 import { listBaseDirtyEntries, snapshotBaseWip } from './baseWip';
 import {
   mapWithConcurrency,
@@ -607,7 +608,7 @@ export class TowerStore {
     );
   }
 
-  async init(sessionId?: string, base?: string): Promise<TowerInitResult> {
+  async init(sessionId?: string, base?: string, limits: TowerLimits = {}): Promise<TowerInitResult> {
     await this.ensureRepository(base);
     if (!(await hasAnyCommit(this.repoRoot))) {
       throw new TowerProtocolError(
@@ -628,6 +629,19 @@ export class TowerStore {
           state = reanchor.state;
         }
         const retiredAgents = await this.adoptForeignRoster(state, sessionId);
+        if (
+          !state.time ||
+          limits.workBudgetMs !== undefined ||
+          limits.deadline !== undefined ||
+          limits.referencePaths !== undefined
+        ) {
+          const time = resumeTime(state.time);
+          if (limits.workBudgetMs !== undefined) time.workBudgetMs = limits.workBudgetMs;
+          if (limits.deadline !== undefined) time.deadline = limits.deadline;
+          state.time = time;
+          if (limits.referencePaths !== undefined) state.referencePaths = limits.referencePaths;
+          await this.save(state);
+        }
         return {
           base: state.base,
           created: false,
@@ -664,6 +678,8 @@ export class TowerStore {
         mode: 'branch',
         createdAt: new Date().toISOString(),
         sessionId,
+        time: resumeTime({ spentMs: 0, workBudgetMs: limits.workBudgetMs, deadline: limits.deadline }),
+        referencePaths: limits.referencePaths,
         roster: { agents: [] },
         missions: [],
       };
@@ -743,6 +759,7 @@ export class TowerStore {
       ...state.roster.agents.filter((agent) => agent.sessionId === sessionId),
     );
     state.sessionId = sessionId;
+    if (state.time) state.time = resumeTime(state.time);
     await this.save(state);
     await this.appendLog(TOWER_NAME, 'adopt', {
       session: sessionId,
@@ -770,6 +787,7 @@ export class TowerStore {
     await this.withStateLock(async () => {
       const state = await this.load();
       if (state.sessionId !== sessionId) return;
+      if (state.time) state.time = pauseTime(state.time);
       state.sessionId = undefined;
       await this.save(state);
       await this.appendLog(TOWER_NAME, 'release', { session: sessionId });
@@ -3197,12 +3215,14 @@ export class TowerStore {
       excluded.set(short, raw);
     }
     const report: string[] = [];
+    let incomplete = false;
     const kept = async (
       mission: TowerMission,
       rel: string,
       reason: string,
       log: Record<string, string | number | undefined>,
     ): Promise<void> => {
+      incomplete = true;
       report.push(`${dryRun ? 'would keep' : 'kept'} ${rel} (${reason})`);
       if (!dryRun) {
         await this.appendLog(TOWER_NAME, 'worktree.keep', {
@@ -3257,6 +3277,7 @@ export class TowerStore {
         await this.appendLog(TOWER_NAME, 'worktree.remove', { worktree: mission.worktree });
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
+        incomplete = true;
         report.push(`failed to remove ${rel}: ${reason}`);
         await this.appendLog(TOWER_NAME, 'worktree.remove.failed', {
           worktree: mission.worktree,
@@ -3268,6 +3289,15 @@ export class TowerStore {
       report.push(`excluded worktree "${original}" matched no mission worktree`);
     }
     if (!dryRun) {
+      if (excluded.size === 0 && !incomplete) {
+        await this.withStateLock(async () => {
+          const current = await this.load();
+          if (current.sessionId !== state.sessionId || current.missions.some(isOpenMission)) return;
+          delete current.time;
+          delete current.referencePaths;
+          await this.save(current);
+        });
+      }
       await this.appendLog(TOWER_NAME, 'teardown', { force: force ? 'yes' : undefined });
     }
     return report;

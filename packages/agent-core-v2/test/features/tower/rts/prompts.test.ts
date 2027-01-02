@@ -68,6 +68,7 @@ describe('RTS prompt composer', () => {
     ['2', '50fa64d69debb8feb0ba983d37719ed77f385d3aeba7fa90a3d54df07c6db8aa'],
     ['3', '95e7f07e8f656a53d0f61df2f37e256240d414cfebce2dc756c0be557d65d0dc'],
     ['4', 'e0081c0a931990361a8daa93d631bf547db86f1dbc18a71f0e80f62812482e71'],
+    ['5', 'eff240443b941dcde6a8b5265218d6029dc562d92bc8100752fc6b31d01be615'],
   ])('never changes published prompt version %s — add a version instead', (version, expected) => {
     const hashes = Object.fromEntries(
       MATRIX.map(([role, profile]) => [`${role}/${profile}`, promptConfigHash(config(role, profile, version))]),
@@ -109,8 +110,15 @@ describe('RTS prompt composer', () => {
     }
   });
 
+  it.each(MATRIX)('grounds %s in optional human evidence with %s', (role, profile) => {
+    const layers = composeRtsLayers(config(role, profile));
+    expect(layers).toContain('explicit paths from Tower');
+    expect(layers).toContain('If no files were provided');
+    expect(layers).toContain('counterexamples');
+  });
+
   it('defaults to claude-inspired-v1 and refuses profiles and versions it cannot reproduce', () => {
-    expect(config('strategy')).toEqual({ role: 'strategy', profile: 'claude-inspired-v1', version: '4' });
+    expect(config('strategy')).toEqual({ role: 'strategy', profile: 'claude-inspired-v1', version: '5' });
     expect(resolvePromptConfig({ role: 'strategy', profile: 'none' })).toMatchObject({ ok: false });
     expect(resolvePromptConfig({ role: 'strategy', version: '9' })).toMatchObject({ ok: false });
   });

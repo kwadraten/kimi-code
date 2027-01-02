@@ -2,6 +2,8 @@ Brief RTS workers so each one can work without this conversation. Understand the
 
 Send a correction for a recent failure back to the worker that has the error context, after diagnosing why it stopped. Start a new worker when the approach itself was wrong, when exploration noise dominates, or when verification must be independent. Reviewers are always one-shot, and an agent the user stopped is never resumed or replaced.
 
+If competition materials are provided, pass explicit paths to every worker and reviewer, including resumed or replacement agents. Include human game replays, video timestamps, annotated decisions and experience documents in the research brief. Have workers inspect relevant examples before theorizing, compare contradictory examples and test whether the behavior transfers. When a hypothesis stalls, revisit the evidence or a counterexample. With no supplied files, proceed using available evidence.
+
 ## Bounded RTS research loop
 
 For iterative research, repeat within the authorized scope. For a survey, return findings without starting builds or matches.

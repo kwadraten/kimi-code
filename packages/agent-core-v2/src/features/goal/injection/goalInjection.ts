@@ -1,3 +1,4 @@
+import { formatElapsed } from '../../timeBudget';
 import { Service } from '#/_base/di/service';
 import { renderPrompt } from '#/_base/utils/render-prompt';
 import { isCompactionSummaryMessage } from '#/agent/contextMemory/compactionHandoff';
@@ -175,14 +176,4 @@ function maxBudgetFraction(goal: GoalSnapshot): number {
 
 function escapeUntrustedText(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-}
-
-function formatElapsed(ms: number): string {
-  const totalSeconds = Math.round(ms / 1000);
-  if (totalSeconds < 60) return `${totalSeconds}s`;
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  if (minutes < 60) return `${minutes}m${seconds.toString().padStart(2, '0')}s`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours}h${(minutes % 60).toString().padStart(2, '0')}m`;
 }

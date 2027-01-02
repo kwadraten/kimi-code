@@ -718,10 +718,18 @@ describe('first slice: from a registered method to a release snapshot', () => {
   it('reads results only from the results directory', async () => {
     await writeFile(join(repo, 'outside.json'), '{}');
     await mkdir(store.abs(RTS_RESULTS_DIR), { recursive: true });
-    await symlink(join(repo, 'outside.json'), store.abs(join(RTS_RESULTS_DIR, 'link.json')));
+    let linkedFile = 'link.json';
+    try {
+      await symlink(join(repo, 'outside.json'), store.abs(join(RTS_RESULTS_DIR, linkedFile)));
+    } catch (error) {
+      if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+      // A directory junction exercises the same real-path boundary without symlink privileges.
+      await symlink(repo, store.abs(join(RTS_RESULTS_DIR, 'via-junction')), 'junction');
+      linkedFile = 'via-junction/outside.json';
+    }
     const lease = { jobId: 'a'.repeat(64), leaseId: 'lease' };
     await expect(rts('rts.settle', { ...lease, resultsFile: '../../../outside.json' })).rejects.toThrow(/outside/);
-    await expect(rts('rts.settle', { ...lease, resultsFile: 'link.json' })).rejects.toThrow(/outside/);
+    await expect(rts('rts.settle', { ...lease, resultsFile: linkedFile })).rejects.toThrow(/outside/);
     await expect(rts('rts.settle', { ...lease, resultsFile: 'missing.json' })).rejects.toThrow(/does not exist/);
   });
 });

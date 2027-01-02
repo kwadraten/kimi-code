@@ -1,3 +1,5 @@
+import type { TowerTime } from '../time';
+
 export type TowerAgentKind = 'worker' | 'reviewer';
 
 export interface TowerRosterEntry {
@@ -76,6 +78,8 @@ export interface TowerState {
   readonly mode: 'branch' | 'pr';
   readonly createdAt: string;
   recoveredAt?: string;
+  time?: TowerTime;
+  referencePaths?: string[];
   sessionId?: string;
   inboxAckIds?: string[];
   roster: TowerRoster;

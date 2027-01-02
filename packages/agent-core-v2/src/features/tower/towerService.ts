@@ -48,6 +48,7 @@ import { ISessionMetadata } from '#/session/sessionMetadata/sessionMetadata';
 import { isUntitled } from '#/session/sessionMetadata/promptMetadata';
 import { SubagentStarted } from '#/features/subagent/session/mirrorAgentRun';
 import { ISessionPermissionModeCoordinator } from '#/session/permissionMode/sessionPermissionModeCoordinator';
+import { towerTimeInjection } from './time';
 import { TowerModeInjection } from './injection/towerModeInjection';
 import {
   BROADCAST_NAME,
@@ -213,6 +214,18 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
       );
     }
     this._register(new TowerModeInjection(reminder, this, context, this.flags));
+    this._register(
+      reminder.register<{ at: number; signature: string }>('tower_time', async (injection) => {
+        if (!this.flags.enabled(TOWER_FLAG_ID)) return undefined;
+        const active = this.agentCtx.agentId === 'main'
+          ? this.isActive
+          : this.agentLifecycle?.handleOf('main')?.accessor.get(IAgentTowerService).isActive;
+        if (!active) return undefined;
+        const state = await newTowerStore(this.sessionCtx).load().catch(() => undefined);
+        if (!state?.time || state.sessionId !== this.sessionCtx.sessionId) return undefined;
+        return towerTimeInjection(state.time, state.referencePaths, injection);
+      }),
+    );
     this._register(
       eventBus.subscribe(TaskTerminatedNotice, (event) => {
         if (this.agentCtx.agentId !== 'main') return;

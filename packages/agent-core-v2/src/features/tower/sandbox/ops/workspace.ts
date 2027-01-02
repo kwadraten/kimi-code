@@ -77,7 +77,7 @@ export class TowerInitOp implements AgentCoreTool<TowerInitInput> {
           `tower workspace is owned by a live session (${owner}) — adopting it would retire that session's roster. Use the tower from that session, or close it first.`,
       );
       await keepRunOutcomes(store);
-      const result = await store.init(this.sessionContext.sessionId, args.base);
+      const result = await store.init(this.sessionContext.sessionId, args.base, args);
       return textToolReturn([
         result.created
           ? 'tower workspace initialized'

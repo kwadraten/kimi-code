@@ -45,6 +45,7 @@ const DISABLED_EDIT = 'Tool "Edit" is disabled by the active tool policy';
 type TowerRules = Parameters<typeof permissionRulesServices>[0];
 const TOWER_ALLOW_RULES: TowerRules = [
   { decision: 'allow', pattern: 'TowerExec', scope: 'user' },
+  { decision: 'allow', pattern: 'TowerInit', scope: 'user' },
   { decision: 'allow', pattern: 'TowerSpawn', scope: 'user' },
 ];
 
@@ -346,7 +347,7 @@ describe('tower worker tool policy inheritance', () => {
       await waitForWorkerDone(session, workerAgentId);
 
       const requests = model.requests('subagent');
-      const layers = composeRtsLayers({ role: 'strategy', profile: 'claude-inspired-v1', version: '4' });
+      const layers = composeRtsLayers({ role: 'strategy', profile: 'claude-inspired-v1', version: '5' });
       for (const request of requests) {
         expect(request.view.system).toContain(TOWER_WORKER_ROLE);
         expect(request.view.system).toContain(layers);
@@ -371,14 +372,49 @@ describe('tower worker tool policy inheritance', () => {
     });
   }, 90_000);
 
-  it('sends the original prompt to a worker without a role', async (context) => {
+  it('shares time and human sources with an independent reviewer', async (context) => {
     await withTowerSession(context, async (session) => {
+      const state = await session.store.load();
+      await session.store.init(state.sessionId, undefined, { workBudgetMs: 60_000, referencePaths: ['final.rep'] });
+      session.model.lane('subagent').script(say('done'));
+      const output = await runMainTool(session.agent, 'TowerExec', {
+        code: `const r = await tower.spawn({name: 'reader', kind: 'reviewer', review_target: ${JSON.stringify(state.missions[0]!.branch)}});
+          if (!r.detached) throw new Error(JSON.stringify(r)); console.log('detached=true');`,
+      }, 'spawn-reader');
+      expect(output, output).toContain('detached=true');
+      const entry = (await session.store.load()).roster.agents.find((agent) => agent.name === 'reader');
+      await waitForWorkerDone(session, entry!.agentId);
+      const request = session.model.requests('subagent')[0]!;
+      const text = request.view.messages.map((message) => message.text).join('\n');
+      expect(text).toContain('Work remaining');
+      expect(text).toContain('final.rep');
+    });
+  }, 90_000);
+
+  it('shares time and paths with the main agent and a worker without an RTS role', async (context) => {
+    await withTowerSession(context, async (session) => {
+      const result = await runMainTool(session.agent, 'TowerExec', {
+        code: `const r = await tower.init({workBudgetMs: 3600000, deadline: '2035-04-01T12:00:00Z', referencePaths: ['docs/players.md']});
+          if (!r.ok) throw new Error(r.output);
+          console.log(JSON.stringify((await tower.status()).time));`,
+      }, 'time-budget');
+      expect(result).toContain('3600000');
+      session.model.script(say('time received'));
+      await session.agent.rpc.prompt({ input: [{ type: 'text', text: 'check the clock' }] });
+      await session.agent.untilTurnEnd();
+      const main = session.model.requests('main').at(-1)!.view.messages.map((message) => message.text).join('\n');
+      expect(main).toContain('Effective time left');
+      expect(main).toContain('docs/players.md');
       session.model.lane('subagent').script(say('done'));
       await waitForWorkerDone(session, await spawnWorker(session, 'w-plain'));
 
       const [request] = session.model.requests('subagent');
       expect(request!.view.system).toContain(TOWER_WORKER_ROLE);
       expect(request!.view.system).not.toContain(CORE_DISCIPLINES_PROMPT);
+      const text = request!.view.messages.map((message) => message.text).join('\n');
+      expect(text).toContain('Work remaining');
+      expect(text).toContain('2035-04-01T12:00:00Z');
+      expect(text).toContain('docs/players.md');
     });
   }, 90_000);
 });

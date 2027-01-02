@@ -27,3 +27,5 @@ Run an async JavaScript script in the Tower worker sandbox (`tower.*` is the onl
   - Refuses `"clean"` while any of your background tasks are still running — wait for every verification process you launched and confirm its exit result first.
   - `findings`: Markdown body of `## Findings` — a STRING, NOT an array (`"None"` when clean). `checks`: verified items rendered as `- [x] ...`. `decision`: Markdown body of `## Decision`.
 - `tower.complete(input: { report: string, key_artifacts?: string[] })` — workers only; `report` must be non-empty; refuses while unread inbox messages remain. `key_artifacts` (committed repo-relative file paths) is required for artifact missions.
+
+Use `(await tower.status()).time` for fresh shared work and deadline balances, including after long commands. Report risks to Tower and respect user limits. Tower decides when to integrate. If human evidence was supplied, use the exact referencePaths from status and your briefing. Report unreadable files or missing paths to Tower. Never guess their contents.
