@@ -1,4 +1,4 @@
-// Builds the headless engine (Rust) and the match judge (.NET 10 SDK) from third_party/ra-arena.
+// Builds the headless engine (Rust) and the match judge (.NET 8 SDK) from third_party/ra-arena.
 import { spawnSync } from 'node:child_process';
 import process from 'node:process';
 
@@ -14,7 +14,7 @@ run('cargo', ['build', '--release', '--locked', '-p', 'ra-arena-vera'], 'cargo i
 run(
   'dotnet',
   ['publish', 'dotnet/Arena', '-c', 'Release', '-o', 'runtime/judge', '--nologo', '-v', 'quiet'],
-  'dotnet is not installed: the match judge needs the .NET 10 SDK',
+  'dotnet is not installed: the match judge needs the .NET 8 SDK',
 );
 const { engineVersion } = await describeEngine(DEFAULT_HOST);
 process.stdout.write(`engine  ${DEFAULT_HOST}\njudge   ${DEFAULT_JUDGE}\nversion ${engineVersion}\n`);

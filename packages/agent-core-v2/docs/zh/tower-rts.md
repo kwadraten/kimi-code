@@ -92,7 +92,7 @@ node scripts/sync-ra-arena.mjs <仓库> <commit>
 
 脚本先筛选文件再导入，因此 VERA20K 法律声明中保留权利的图像不会进入 Git 历史。
 
-构建引擎需要 Rust 和 .NET 10 SDK。构建后即可执行一个已领取的 job：
+构建引擎需要 Rust 和 .NET 8 SDK。构建后即可执行一个已领取的 job：
 
 ```sh
 node scripts/rts-engine/build.mjs
@@ -148,7 +148,7 @@ agent ID 只在一个会话内唯一，因此用会话加 agent ID 来标识一�
 | 来源 | commit | 许可证 | 用途 |
 | --- | --- | --- | --- |
 | [Kimi Code](https://github.com/kwadraten/kimi-code) | `f1919722ee9915f665cb41f746c6fb9c0a9b0f45` | MIT；从本仓库起为 GPL-3.0-only | 直接扩展 |
-| [RA Arena](https://github.com/kwadraten/ra-arena)，Ares 0.1.0 位于 `sparring/rust/ares` | `94dbd216c92aca9256e42ec7de7ae4a0a63e520a` | GPL-3.0 | 无头主机、裁判和协议位于 `third_party/ra-arena`。不包含 Ares，只读取它的结果文件 |
+| [RA Arena](https://github.com/kwadraten/ra-arena) | `54611fa2c662e100f9633c92f912af234fdfaed0` | GPL-3.0 | 无头主机、裁判、协议及 C++ SDK 源文件位于 `third_party/ra-arena`。不包含 Ares，只读取它的结果文件 |
 | VERA20K 0.5.0，位于 RA Arena 的 `third_party/vera20k` | 同上 | GPL-3.0-only 及附加条款 | RA Arena 中的修改版属于同一个 subtree，作为独立进程运行 |
 
 ## 不包含的内容

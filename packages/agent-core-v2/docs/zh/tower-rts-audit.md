@@ -19,7 +19,7 @@
 
 | 来源 | 版本 | 许可证 | 边界 |
 | --- | --- | --- | --- |
-| RA Arena | `94dbd216c92aca9256e42ec7de7ae4a0a63e520a` | GPL-3.0 | 以 git subtree 放在 `third_party/ra-arena`，共 2,702 个文件：无头主机、对局裁判、协议及其依赖。它们可以单独构建，并作为独立进程运行 |
+| RA Arena | `54611fa2c662e100f9633c92f912af234fdfaed0` | GPL-3.0 | 以 git subtree 放在 `third_party/ra-arena`，共 2,711 个文件：无头主机、对局裁判、协议及其依赖。它们可以单独构建，并作为独立进程运行 |
 | Ares，位于 `sparring/rust/ares` | 0.1.0 | GPL-3.0 | 不包含在本仓库。独立进程，通过 stdin 和 stdout 传输 JSON 行 |
 | VERA20K，位于 `third_party/vera20k` | 0.5.0（`f13dd5b2`），补丁见 RA Arena 的 `docs/vera-patches.md` | GPL-3.0-only 及附加条款 | 独立进程，使用 `ra-arena-vera run` 和 `verify` |
 

@@ -92,7 +92,7 @@ node scripts/sync-ra-arena.mjs <repository> <commit>
 
 The script filters the tree before the import, so the artwork that the legal notice of VERA20K reserves never enters the history.
 
-Build the engine with Rust and the .NET 10 SDK, then play one claimed job:
+Build the engine with Rust and the .NET 8 SDK, then play one claimed job:
 
 ```sh
 node scripts/rts-engine/build.mjs
@@ -148,7 +148,7 @@ Apart from recognizing stops from `/tasks`, agents without a role keep the behav
 | Source | Commit | License | Use |
 | --- | --- | --- | --- |
 | [Kimi Code](https://github.com/kwadraten/kimi-code) | `f1919722ee9915f665cb41f746c6fb9c0a9b0f45` | MIT, GPL-3.0-only from this repository on | Extended in place |
-| [RA Arena](https://github.com/kwadraten/ra-arena), with Ares 0.1.0 in `sparring/rust/ares` | `94dbd216c92aca9256e42ec7de7ae4a0a63e520a` | GPL-3.0 | The headless host, the judge, and the protocol are in `third_party/ra-arena`. Ares is not included; only its result files are read |
+| [RA Arena](https://github.com/kwadraten/ra-arena) | `54611fa2c662e100f9633c92f912af234fdfaed0` | GPL-3.0 | The headless host, the judge, the protocol and C++ SDK sources are in `third_party/ra-arena`. Ares is not included; only its result files are read |
 | VERA20K 0.5.0, in `third_party/vera20k` of RA Arena | same commit | GPL-3.0-only with additional terms | The modified version in RA Arena is part of the same subtree, and runs as a separate process |
 
 ## What is not here

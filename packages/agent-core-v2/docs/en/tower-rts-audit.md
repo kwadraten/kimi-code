@@ -19,7 +19,7 @@ The assumptions of the plan about Tower therefore still hold.
 
 | Source | Version | License | Boundary |
 | --- | --- | --- | --- |
-| RA Arena | `94dbd216c92aca9256e42ec7de7ae4a0a63e520a` | GPL-3.0 | 2,702 files are in `third_party/ra-arena` as a git subtree: the headless host, the match judge, the protocol, and what they need. They build on their own and run as separate processes |
+| RA Arena | `54611fa2c662e100f9633c92f912af234fdfaed0` | GPL-3.0 | 2,711 files are in `third_party/ra-arena` as a git subtree: the headless host, the match judge, the protocol, and what they need. They build on their own and run as separate processes |
 | Ares, in `sparring/rust/ares` | 0.1.0 | GPL-3.0 | Not included. Separate process that speaks JSON lines on stdin and stdout |
 | VERA20K, in `third_party/vera20k` | 0.5.0 (`f13dd5b2`) with the patches listed in `docs/vera-patches.md` of RA Arena | GPL-3.0-only with additional terms | Separate process, `ra-arena-vera run` and `verify` |
 
