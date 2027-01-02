@@ -941,7 +941,13 @@ describe('tower status', () => {
 
     towerActive = false;
     const inactiveStatus = await readStatus();
-    expect(inactiveStatus).toEqual({ ...activeStatus, active: false });
+    if (!activeStatus.initialized) throw new Error('expected initialized status');
+    // Both reads sample the live clock independently, even while the budget is paused.
+    expect(inactiveStatus).toEqual({
+      ...activeStatus,
+      active: false,
+      time: { ...activeStatus.time, now: expect.any(String), workElapsedMs: expect.any(Number) },
+    });
     expect(inactiveStatus).toMatchObject({
       initialized: true,
       base: 'main',
