@@ -27,7 +27,7 @@ internal sealed record NativeAiProof(int NonPassiveHouses, bool? Human, string? 
 internal interface IEngineBackend : IDisposable
 {
     string Engine { get; }
-    MatchLimits Limits(ArenaConfig cfg);
+    MatchLimits Limits(ArenaConfig cfg, TimingSettings? timing = null, int externalSeats = 0);
     string EffectiveTiming(string requested);
     string TraceMap { get; }
     Task PrepareAsync(ArenaConfig cfg, string output, Dictionary<string, object?> manifest, CancellationToken ct);
@@ -39,6 +39,7 @@ internal sealed class RoundBots(ArenaConfig cfg, TimingSettings timing, int coun
 {
     private readonly BotSession?[] _sessions = new BotSession?[count];
     private readonly Dictionary<int, string>[] _aliases = Enumerable.Range(0, count).Select(_ => new Dictionary<int, string>()).ToArray();
+    private readonly IdentityHistory[] _identity = Enumerable.Range(0, count).Select(_ => new IdentityHistory()).ToArray();
     private readonly EnemyAliases[] _visible = Enumerable.Range(0, count).Select(_ => new EnemyAliases()).ToArray();
     internal MatchInfo? Opening { get; set; }
     private readonly PublicRuleCache[] _rules = Enumerable.Range(0, count).Select(_ => new PublicRuleCache()).ToArray();
@@ -51,6 +52,7 @@ internal sealed class RoundBots(ArenaConfig cfg, TimingSettings timing, int coun
     }
 
     internal int[] PlaceableSeats => Enumerable.Range(0, count).Where(i => _sessions[i]?.WantsPlaceable == true).ToArray();
+    internal int[] IdentitySeats => Enumerable.Range(0, count).Where(i => _sessions[i]?.WantsIdentity == true).ToArray();
     internal int[] CommandEventSeats => Enumerable.Range(0, count).Where(i => _sessions[i]?.WantsCommandEvents == true).ToArray();
     internal int? TraceSeat => trace?.Seat;
     internal PipelineProfile? Profile => profile;
@@ -95,7 +97,8 @@ internal sealed class RoundBots(ArenaConfig cfg, TimingSettings timing, int coun
         {
             var contacts = visibleAliases ?? _visible[seat];
             long filterStarted = profile is null ? 0 : Stopwatch.GetTimestamp();
-            botView = view.Filter(tick, cfg.Rally, _aliases[seat], contacts, cfg.MaxOrdersPerStep);
+            botView = view.Filter(tick, cfg.Rally, _aliases[seat], contacts, cfg.MaxOrdersPerStep,
+                view.IdentityEnabled ? _identity[seat] : null);
             if (_sessions[seat]!.WantsMatchInfo && _rules[seat].ForDelivery() is { } update)
                 botView = botView with { MatchInfo = update };
             if (profile is not null) profile.FilterMs += PipelineProfile.Elapsed(filterStarted);
@@ -225,7 +228,8 @@ internal static class Tournament
         string timingMode = backend.EffectiveTiming(timing.Mode);
         bool hasCpp = plan.Bots.Values.Any(bot => bot.Cpp);
         bool ranked = options.IsRanked(plan);
-        var limits = backend.Limits(plan.Settings);
+        int externalSeats = plan.Rounds.Max(r => r.BotSeats(plan.Settings));
+        var limits = backend.Limits(plan.Settings, timing, externalSeats);
         var manifest = new Dictionary<string, object?>
         {
             ["product"] = "ra-arena", ["engine"] = backend.Engine, ["runner"] = "dotnet",

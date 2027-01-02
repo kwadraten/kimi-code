@@ -620,6 +620,49 @@ internal static class SelfTest
             catch (InvalidDataException) { continue; }
             throw new InvalidOperationException("Malformed mobile state accepted");
         }
+        var history = new IdentityHistory();
+        var seat = new Dictionary<int, string>();
+        BotView Snapshot(int tick, string rows, bool complete = true) =>
+            NativeView.ParseVera($"VR1\t{tick * 16}\tplaying\t0\nv\t6\n" + rows + (complete ? "Z\n" : ""),
+                mapObjects: true, unitState: true, identity: true).Filter(tick, [10,10], seat, history: history);
+        const string trucks = "o\t30\t11\t10\tvehicle\tAMCV\t1\t2\no\t40\t11\t11\tvehicle\tAMCV\t1\t2\n";
+        const string bases = "o\t50\t11\t10\tbuilding\tGACNST\t1\t2\no\t60\t11\t11\tbuilding\tGACNST\t1\t2\n";
+        Require(Snapshot(0, trucks).IdentityEvents is [{ Kind: "snapshot" }], "fresh seat identity");
+        var yards = Snapshot(1, bases + "Z\t8\t40\t50\tdeploy\nZ\t9\t30\t60\tdeploy\n");
+        Require(yards.IdentityEvents is [{ Kind: "interval", Frame: 0 },
+            { FromId: "u2", ToId: "u3", Frame: 8 }, { FromId: "u1", ToId: "u4", Frame: 9 }],
+            "adjacent conversions use engine pairs");
+        var packed = Snapshot(2, "o\t70\t11\t10\tvehicle\tAMCV\t1\t2\nZ\t32\t60\t70\tundeploy\n");
+        Require(packed.IdentityEvents is [_, { Cause: "undeploy", FromId: "u4", ToId: "u5" }], "pack");
+        Require(Snapshot(3, bases.Replace("50", "80").Replace("60", "90")).IdentityEvents is [{ Kind: "interval" }],
+            "no inference from type and location");
+        var garrison = Snapshot(4, "o\t99\t10\t10\tbuilding\tCAHSE07\t1\t2\tgarrison\t1\t5\nG\t99\t3\n");
+        Require(garrison.Buildings is [{ Passengers: ["u9"] }] && NativeView.ResolveRequest(garrison, "r:4:march:u9:10:11") is null,
+            "garrison is memory only");
+        Require(Snapshot(5, conscript, false) is { Units: [{ Id: "u9" }], IdentityEvents: [{ Kind: "gap" }] },
+            "missing batch retains stable own alias");
+        Require(Snapshot(6, "o\t99\t10\t10\tbuilding\tCAHSE07\t1\t2\tgarrison\t0\t5\n").Buildings[0].Passengers is [],
+            "confirmed empty garrison");
+        foreach (var invalid in new[] { "Z\t96\t99\t3\tdeploy\n", "Z\t100\t3\t99\tdeploy\n", "G\t3\t99\n" })
+        {
+            try { Snapshot(7, conscript + invalid); }
+            catch (InvalidDataException) { continue; }
+            throw new InvalidOperationException("Invalid identity accepted");
+        }
+        var transfer = Snapshot(7, "o\t100\t10\t10\tbuilding\tYAPOWR\t1\t2\nB\t100\t3\nZ\t98\t99\t0\tlost\nZ\t99\t0\t100\tgained\n");
+        Require(transfer.IdentityEvents is [_, { Kind: "lost", FromId: "u8", ToId: null },
+            { Kind: "gained", FromId: null, ToId: "u10" }] && transfer.Buildings[0].Passengers is ["u9"],
+            "ownership emits only own endpoints and reactor occupants");
+        Require(Snapshot(8, "Z\t115\t100\t0\tsold\n").IdentityEvents is [_, { Kind: "sold", FromId: "u10" }],
+            "sale is distinct from destruction");
+        var simultaneous = Snapshot(9, "o\t101\t1\t2\tinfantry\tE2\t1\t2\no\t102\t1\t2\tinfantry\tE2\t1\t2\n" +
+            "K\t1\t129\tinfantry\tE2\treleased\t102\nK\t2\t129\tbuilding\tGAPOWR\tready\t0\n");
+        Require(simultaneous.ProductionJobs is [{ JobId: "j1", Products: ["u12"] }, { JobId: "j2", Products: [] }],
+            "only the confirmed delivery is linked, never the other same-type object");
+        var retry = Snapshot(10, "o\t103\t1\t2\tbuilding\tGAPOWR\t1\t2\nK\t2\t129\tbuilding\tGAPOWR\tplaced\t103\n" +
+            "K\t3\t145\tinfantry\tE2\tcancelled\t0\nK\t4\t146\tinfantry\tE2\tqueued\t0\n");
+        Require(retry.ProductionJobs is [{ JobId: "j2", Products: ["u13"] }, { State: "cancelled" }, { JobId: "j4" }],
+            "placement retry, cancellation and requeue");
         string furniture = head + "o\t5\t13\t12\tbuilding\tCAHSE07\t100\t100\tgarrison\t2\t5\n" +
             "t\t10\t10\t0\tobject\tTREE01\nt\t11\t10\t5\tgems\toverlay\tGASAND\nt\t13\t12\t0\nt\t14\t12\t0\n" +
             "n\t7\t14\t12\tbuilding\tCAHSE07\t100\tgarrison\t5\n";
@@ -675,7 +718,7 @@ internal static class SelfTest
         Reject(fixture.Replace("vehicle\tFV", "vehicle\tMTNK"));
 
         var defaults = OptionsFor(new());
-        Require(defaults is { Engine: "vera", Timing: { Mode: "lockstep", Ranked: true, BotCpuMs: 400, BotWallMs: 2000 } },
+        Require(defaults is { Engine: "vera", Timing: { Mode: "lockstep", Ranked: true, BotCpuMs: 800, BotWallMs: 8000 } },
             "default engine and timing");
         var cppPlan = new MatchPlan(new(), new() { ["bot"] = new("cpp", "staged") }, []);
         var exePlan = cppPlan with { Bots = new() { ["bot"] = new("exe", "development") } };
@@ -692,6 +735,33 @@ internal static class SelfTest
             throw new InvalidOperationException("Expected review rejection");
         }
         var cppGate = OptionsFor(new(), "--ranked-cpp");
+        Require(cppGate.UsesCompetitionLimits(cppPlan) && defaults.Timing == CompetitionLimits.Clock,
+            "practice, mixed and C++ ranking share a clock");
+        foreach (var (option, value) in new[] { ("--bot-cpu-ms", "600"), ("--bot-cpu-bank", "20"),
+            ("--bot-cpu-ms", "2000"), ("--bot-cpu-bank", "0"),
+            ("--bot-wall-ms", "4000"), ("--bot-hard-wall-ms", "33000") })
+        {
+            var changed = OptionsFor(new(), "--ranked-cpp", option, value);
+            Require(!changed.Timing.Ranked && !changed.IsRanked(cppPlan), $"custom timing cannot rank: {option}");
+            try { changed.ValidateCppRun(cppPlan, false, false); }
+            catch (ArgumentException e) when (e.Message.StartsWith("--ranked-cpp requires botMs=", StringComparison.Ordinal)) { continue; }
+            throw new InvalidOperationException($"ranked clock override accepted: {option}");
+        }
+        Require(!cppGate.UsesCompetitionLimits(cppPlan with { Settings = new() { BotMs = 600 } }),
+            "legacy room cannot hide a different budget");
+        Require(!cppGate.UsesCompetitionLimits(cppPlan with { Settings = new() { IntervalFrames = 8 } }),
+            "more frequent decisions cannot double a ranked clock");
+        Require(!cppGate.UsesCompetitionLimits(cppPlan with { Settings = new() { WorkerMemoryMb = 512 } }) &&
+            !cppGate.UsesCompetitionLimits(cppPlan with { Settings = new() { WorkerMemoryMb = 128 } }),
+            "ranked rooms cannot change the per-seat memory limit");
+        Require(!cppGate.UsesCompetitionLimits(cppPlan with { Settings = new() { MatchSeconds = 5 } }) &&
+            !cppGate.UsesCompetitionLimits(cppPlan with { Settings = new() { LoadSeconds = 300 } }),
+            "ranked rooms cannot override the match wall");
+        Require(OptionsFor(new(), "--bot-cpu-bank", "0").Timing is { BotCpuBankSeconds: null, BotCpuPeakMs: null } &&
+            OptionsFor(new(), "--no-cpu-limit").Timing is { BotCpuBankSeconds: null, BotCpuPeakMs: null },
+            "disabling the reserve or CPU checks clears the peak");
+        Require(OptionsFor(new() { BotMs = 600 }).Timing is { BotCpuMs: 600, BotWallMs: 2400, BotCpuBankSeconds: null },
+            "unranked legacy experiments retain their own CPU limits");
         Require(!defaults.IsRanked(exePlan) && !cppGate.IsRanked(exePlan) && !defaults.IsRanked(cppPlan) &&
             cppGate.IsRanked(cppPlan) && !cppGate.IsRanked(cppPlan with { Settings = new() { TrustedBots = true } }),
             "only explicit staged C++ runs can rank without a mixed policy");
@@ -726,8 +796,26 @@ internal static class SelfTest
         Require(budget.Remaining == Ms(6) && budget.Exceeded(Ms(11)) && !budget.Exceeded(Ms(10)), "bank exhaustion");
         Require(new CpuBudget(Ms(5), null).Exceeded(Ms(6)), "limit without a bank");
         var timingDefaults = OptionsFor(new()).Timing;
-        Require(timingDefaults is { BotCpuMs: 400, BotWallMs: 2000, BotFirstWallMs: 4000, BotHardWallMs: 10000, MaxPlatformStalls: 3 },
+        Require(timingDefaults is { BotCpuMs: 800, BotCpuBankSeconds: 30, BotCpuPeakMs: 4000,
+            BotWallMs: 8000, BotFirstWallMs: 16000, BotHardWallMs: 32000, MaxPlatformStalls: 3 },
             "lockstep budget defaults");
+        var seatBudget = CpuBudget.From(timingDefaults);
+        RejectOptions(new(), "--bot-cpu-ms", "2001");
+        Require(!seatBudget.Exceeded(Ms(4000)) && seatBudget.Exceeded(Ms(4001)) &&
+            DecisionLimits.Classify(seatBudget, Ms(4001), Ms(33000), 8000, true) == DecisionBudget.CpuLimit,
+            "a fresh bank cannot hide a single CPU spike, even during a platform stall");
+        var bursts = seatBudget;
+        for (int i = 0; i < 9; ++i)
+        {
+            Require(!bursts.Exceeded(Ms(4000)), "short burst covered by the remaining reserve");
+            bursts = bursts.Charge(Ms(4000));
+        }
+        Require(bursts.Remaining == Ms(1200) && bursts.Exceeded(Ms(4000)), "a tenth full burst exhausts the reserve");
+        for (int i = 0; i < 24; ++i) seatBudget = seatBudget.Charge(Ms(2000));
+        Require(seatBudget.Remaining == Ms(1200) && seatBudget.Charge(Ms(1)) == seatBudget &&
+            !seatBudget.Exceeded(Ms(1999)) && seatBudget.Exceeded(Ms(2000)) &&
+            CpuBudget.From(timingDefaults).Remaining == Ms(30000),
+            "reserve belongs to one seat in one game, charges only overages and does not refill");
         Require(DecisionLimits.Classify(budget, Ms(5), Ms(600), 600, false) == DecisionBudget.WithinBudget &&
             DecisionLimits.Classify(budget, Ms(10), Ms(601), 600, false) == DecisionBudget.PlatformStall &&
             DecisionLimits.Classify(budget, Ms(11), Ms(601), 600, true) == DecisionBudget.CpuLimit &&
@@ -749,7 +837,7 @@ internal static class SelfTest
     {
         var cppSpec = new BotSpec("cpp", "staged");
         var linuxCgroup = BotLaunch.Resolve(cppSpec, windows: false, linux: true);
-        Require(linuxCgroup is { WorkerKind: "cpp-cgroup", Sandbox: BotSandbox.LinuxCgroup, LinuxCgroup: true, Isolated: true, AppContainer: false, ChargeBetweenRequests: true, CanNegotiateBinary: true },
+        Require(linuxCgroup is { WorkerKind: "cpp-cgroup", Sandbox: BotSandbox.LinuxCgroup, LinuxCgroup: true, Isolated: true, AppContainer: false, CanNegotiateBinary: true },
             "Linux C++ bots default to cgroups isolation");
         var linuxUnsandboxed = BotLaunch.Resolve(cppSpec with { AllowUnsandboxedCpp = true }, windows: false, linux: true);
         Require(linuxUnsandboxed is { WorkerKind: "cpp-unsandboxed", Sandbox: BotSandbox.None, Isolated: false },
@@ -858,7 +946,8 @@ internal static class SelfTest
         var bad = await Run("invalid", new("lockstep", 400, null, 1000, false));
         Require(bad.Result is { Status: "invalid" } && bad.Result.Reason.Contains("RESULT"), "reject inconsistent RESULT");
         var wall = await Run("wall", new("lockstep", 400, null, 1000, false));
-        Require(wall.Result is { Status: "timeout", Winner: null, Reason: "VERA matchSeconds reached" } && wall.Decisions == 1,
+        Require(wall.Result is { Status: "timeout", Winner: null, Reason: "VERA matchSeconds reached" } &&
+            wall.TimingFault == "match_wall" && wall.Decisions == 1,
             $"VERA wall cap stops an otherwise responsive round without awarding a draw: {wall.Result}");
         var score = new Score { Bot = "first" };
         score.Add(wall.Result, 0);
@@ -1262,6 +1351,24 @@ internal static class SelfTest
             "VERA full default uses the host replay clock, not gameSpeed");
         Require(vera.Limits(new()).MaxFrames == 4500 && yr.Limits(new()).MaxFrames == 4500,
             "tactical frame cap stays short");
+        var ladder = full with { MaxFrames = 60000 };
+        var clock = CompetitionLimits.Clock;
+        Require(vera.Limits(ladder, clock, 0).MatchSeconds == 4045 &&
+            vera.Limits(ladder, clock, 1).MatchSeconds == 4409 &&
+            vera.Limits(ladder, clock, 2).MatchSeconds == 7439 &&
+            vera.Limits(ladder with { MaxFrames = 60001 }, clock, 2).MatchSeconds == 7440 &&
+            vera.Limits(ladder with { MaxFrames = 108000 }, clock, 2).MatchSeconds == 13305,
+            "allow each sequential external seat, its reserve, and the engine");
+        Require(TimingSettings.VeraReplaySeconds(4500) == 600 &&
+            TimingSettings.VeraReplaySeconds(22434) == 1043 &&
+            TimingSettings.VeraReplaySeconds(60000) == 2712 &&
+            TimingSettings.VeraReplaySeconds(108000) == 4845,
+            "review and verification have their own deadline based on played frames");
+        Require(vera.Limits(ladder with { MatchSeconds = 9 }, clock, 2).MatchSeconds == 9 &&
+            vera.Limits(ladder, clock with { Mode = "realtime" }, 2).MatchSeconds == 4045 &&
+            vera.Limits(ladder, clock with { NoCpuLimit = true }, 2).MatchSeconds == 4045 &&
+            yr.Limits(ladder, clock, 2) == yr.Limits(ladder),
+            "leave explicit wall limits, realtime and CnCNet unchanged");
 
         int[] network = [60, 45, 30, 20, 15, 12, 10], skirmish = [60, 60, 30, 20, 15, 12, 10];
         for (int speed = 0; speed < network.Length; speed++)
