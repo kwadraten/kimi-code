@@ -1,4 +1,4 @@
-import { userCancellationReason } from '#/_base/utils/abort';
+import { isUserStopReason } from '#/_base/utils/abort';
 
 import type { TowerMission, TowerRosterEntry, TowerState } from './protocol/types';
 
@@ -6,7 +6,12 @@ export const TOWER_RECONCILE_TICK_MS = 60_000;
 export const TOWER_RECONCILE_SENDER = 'tower-reconcile';
 export const TOWER_RECONCILE_ALERT_LIMIT = 200;
 
-export type TowerReconcileReason = 'ended-without-complete' | 'ended-without-review' | 'unassigned-review' | 'died';
+export type TowerReconcileReason =
+  | 'ended-without-complete'
+  | 'ended-without-review'
+  | 'unassigned-review'
+  | 'unclosed-survey'
+  | 'died';
 
 export interface TowerReconcileLoopView {
   readonly idle: boolean;
@@ -28,7 +33,7 @@ function matchesReviewerTarget(agent: TowerRosterEntry, mission: TowerMission): 
 }
 
 export function isTowerAgentStoppedByUser(agent: Pick<TowerRosterEntry, 'deathReason'>): boolean {
-  return agent.deathReason?.trim() === userCancellationReason().message;
+  return isUserStopReason(agent.deathReason);
 }
 
 export function towerDeathWakeGap(
@@ -121,6 +126,20 @@ export function collectTowerReconcileGaps(input: {
       agentId: `mission:${mission.id}:unassigned-review`,
       missionId: mission.id,
       subject: `${mission.id} is completed with no review and no reviewer assigned — rebase if needed and spawn a reviewer via tower.spawn (or check tower.gate for ${mission.branch})`,
+    });
+  }
+  for (const mission of open) {
+    if (mission.kind !== 'survey' || mission.status !== 'completed' || mission.blockers.length > 0) continue;
+    const workers = state.roster.agents.filter((agent) => agent.kind === 'worker' && agent.missionId === mission.id);
+    if (!workers.some((agent) => agent.role !== undefined)) continue;
+    if (workers.some((agent) => runningAgentIds.has(agent.agentId) || isTowerAgentStoppedByUser(agent))) continue;
+    const key = `${mission.id}:unclosed-survey:${String(mission.notes.length)}`;
+    if (alerted.has(key)) continue;
+    gaps.push({
+      key,
+      agentId: `mission:${mission.id}:unclosed-survey`,
+      missionId: mission.id,
+      subject: `survey ${mission.id} is completed and its worker has finished — route its findings, then close it with tower.merge`,
     });
   }
   return gaps;

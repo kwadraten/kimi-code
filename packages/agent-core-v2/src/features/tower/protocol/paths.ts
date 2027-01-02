@@ -7,6 +7,12 @@ export const MISSIONS_DIR = `${COMMS_DIR}/missions`;
 export const LOG_DIR = `${COMMS_DIR}/log`;
 export const WORKTREES_DIR = `${TOWER_ROOT}/worktrees`;
 
+export const RTS_DIR = `${TOWER_ROOT}/rts`;
+export const RTS_REGISTRY_FILE = `${RTS_DIR}/registry.json`;
+export const RTS_PROMPTS_DIR = `${RTS_DIR}/prompts`;
+export const RTS_RESULTS_DIR = `${RTS_DIR}/results`;
+export const RTS_JOBS_DIR = `${RTS_DIR}/jobs`;
+
 export const STATE_FILE = `${COMMS_DIR}/state.json`;
 export const ACTIVITY_LOG = `${LOG_DIR}/activity.log`;
 export const MISSIONS_INDEX = `${COMMS_DIR}/MISSIONS.md`;

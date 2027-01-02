@@ -14,8 +14,15 @@ import { IAgentPermissionModeService } from '#/agent/permissionMode/permissionMo
 import type { PermissionMode } from '#/agent/permissionPolicy/types';
 import type { AgentContext } from '#/agent/agentContext/agentContext';
 import { IAgentScopeContext } from '#/agent/scopeContext/scopeContext';
-import { STATE_FILE, TowerProtocolError, TowerStore } from '#/features/tower/protocol/index';
-import type { TowerState } from '#/features/tower/protocol/index';
+import {
+  ACTIVITY_LOG,
+  RTS_PROMPTS_DIR,
+  STATE_FILE,
+  TowerProtocolError,
+  TowerStore,
+} from '#/features/tower/protocol/index';
+import type { TowerRosterEntry, TowerState } from '#/features/tower/protocol/index';
+import { USER_STOP_REASON, userCancellationReason } from '#/_base/utils/abort';
 import { IAgentTowerService } from '#/features/tower/tower';
 import { ITowerRateLimitService } from '#/features/tower/towerRateLimit';
 import type { ProfileUpdateData } from '#/agent/profile/profile';
@@ -28,7 +35,14 @@ import type { ToolExecutionResponse } from '@moonshot-ai/core/tool/types';
 import { runNativeTool } from '../../../tools/fixtures/execute-tool';
 import type { TowerSpawnInput } from '#/features/tower/sandbox/schemas';
 import { TowerSpawnOp } from '#/features/tower/sandbox/ops/spawn';
-import { TOWER_WORKER_PROFILE_DEF } from '#/features/tower/workerProfile';
+import {
+  composeRtsLayers,
+  CORE_DISCIPLINES_PROMPT,
+  RTS_PROMPT_PACKAGES,
+} from '#/features/tower/rts/prompts/index';
+import { RtsRegistry } from '#/features/tower/rts/registry';
+import type { RtsRunRecord } from '#/features/tower/rts/registryState';
+import { TOWER_WORKER_PROFILE_DEF, TOWER_WORKER_ROLE } from '#/features/tower/workerProfile';
 import { TOWER_MODE_USER_ENABLED_ONLY } from '#/features/tower/sandbox/ops/support';
 import { IConfigService } from '#/app/config/config';
 import { IEventBus } from '#/app/event/eventBus';
@@ -77,6 +91,9 @@ describe('TowerSpawnOp', () => {
   let store: TowerStore;
 
   let towerActive: boolean;
+  let lastUserPromptAt: string | undefined;
+  let startedAt: string | undefined;
+  let userStopsShownAt: string | undefined;
   let branchLeaseError: string | undefined;
   let gate: { readonly ok: true } | { readonly ok: false; readonly reason: string };
   let acquire: Mock<() => typeof gate>;
@@ -99,6 +116,7 @@ describe('TowerSpawnOp', () => {
   let createdThinkingEffort: string;
   let createdLoopStub: unknown;
   let liveRunningAgentIds: string[];
+  let createdSystemPrompt: string;
 
   async function git(cwd: string, ...args: string[]): Promise<void> {
     await execFileAsync('git', args, { cwd });
@@ -117,6 +135,9 @@ describe('TowerSpawnOp', () => {
     await store.plan([{ title: 'Build gemm', scope: ['src/**'] }]);
 
     towerActive = true;
+    lastUserPromptAt = undefined;
+    startedAt = undefined;
+    userStopsShownAt = undefined;
     branchLeaseError = undefined;
     gate = { ok: true };
     acquire = vi.fn(() => gate);
@@ -133,14 +154,20 @@ describe('TowerSpawnOp', () => {
     callerDisallowedTools = [];
     createdThinkingEffort = 'off';
     liveRunningAgentIds = [];
+    createdSystemPrompt = `intro\n\n${TOWER_WORKER_ROLE}\n\noutro`;
     createdLoopStub = {
       data: () => ({
         profileName: 'tower-worker',
+        systemPrompt: createdSystemPrompt,
         modelAlias: callerModelAlias,
         thinkingLevel: 'off',
         activeToolNames: TOWER_WORKER_PROFILE_DEF.tools,
         disallowedTools: [],
+        ...Object.assign({}, ...createdLoopUpdate.mock.calls.map(([changed]) => changed as object)),
       }),
+      getModel: () => callerModelAlias,
+      hasProvider: () => true,
+      resolveModelContext: () => ({ model: { provider: 'kimi', name: `${callerModelAlias}-served` } }),
       update: createdLoopUpdate,
       settledTools: () => undefined,
       getEffectiveThinkingLevel: () => createdThinkingEffort,
@@ -166,6 +193,18 @@ describe('TowerSpawnOp', () => {
     ix.stub(IAgentTowerService, {
       get isActive() {
         return towerActive;
+      },
+      get lastUserPromptAt() {
+        return lastUserPromptAt;
+      },
+      get startedAt() {
+        return startedAt;
+      },
+      get userStopsShownAt() {
+        return userStopsShownAt;
+      },
+      noteUserStopsShown: () => {
+        userStopsShownAt ??= new Date().toISOString();
       },
       enter: () => Promise.resolve({ entered: true as const }),
       exit: () => {},
@@ -556,6 +595,114 @@ describe('TowerSpawnOp', () => {
     liveRunningAgentIds = [];
     const reassigned = await execute({ name: 'w-second', kind: 'worker', mission_id: 'M1' });
     expect(reassigned.isError, JSON.stringify(reassigned)).toBeUndefined();
+  });
+
+  describe('research continuity', () => {
+    const rival = (override: Partial<TowerRosterEntry> = {}): TowerRosterEntry => ({
+      name: 'w-rival',
+      kind: 'worker',
+      agentId: 'agent-9',
+      missionId: 'M1',
+      worktree: 'wt-1',
+      branch: 'feat/build-gemm',
+      role: 'strategy',
+      spawnedAt: new Date().toISOString(),
+      ...override,
+    });
+
+    it.each([
+      { spawned: 'strategy', rival: 'strategy', started: false },
+      { spawned: 'strategy', rival: undefined, started: false },
+      { spawned: undefined, rival: 'strategy', started: false },
+      { spawned: undefined, rival: undefined, started: true },
+    ] as const)('spawn role $spawned against a rival with role $rival that registers meanwhile', async (row) => {
+      createAgent.mockImplementationOnce(async () => {
+        await store.registerSpawnedAgent(rival({ role: row.rival }), { id: 'M1', owner: 'w-rival' });
+        return stubAgentContext('agent-7', 1);
+      });
+      const result = await execute({ ...WORKER_ARGS, role: row.spawned });
+      expect(result.isError === undefined, JSON.stringify(result)).toBe(row.started);
+      expect(runAgent).toHaveBeenCalledTimes(row.started ? 1 : 0);
+      if (row.started) return;
+      expect(result.output).toContain('was given to worker "w-rival"');
+      expect(removeAgent).toHaveBeenCalledTimes(1);
+      const state = await store.load();
+      expect(state.missions[0]?.owner).toBe('w-rival');
+      expect(state.roster.agents.map((agent) => agent.name)).toEqual(['w-rival']);
+    });
+
+    it.each([userCancellationReason().message, USER_STOP_REASON])('does not replace a worker the user stopped ("%s") until the user writes again', async (reason) => {
+      await store.registerSpawnedAgent(rival(), { id: 'M1', owner: 'w-rival' });
+      lastUserPromptAt = new Date(Date.now() - 1000).toISOString();
+      await store.markAgentDied('agent-9', 'killed', reason);
+      const refused = await execute({ ...WORKER_ARGS, role: 'strategy' });
+      expect(refused.output).toContain('the user stopped worker "w-rival"');
+      expect(createAgent).not.toHaveBeenCalled();
+
+      lastUserPromptAt = new Date(Date.now() + 1000).toISOString();
+      expect((await execute({ ...WORKER_ARGS, role: 'strategy' })).isError).toBeUndefined();
+    });
+
+    const at = (offset: number) => new Date(Date.now() + offset).toISOString();
+    const stoppedRun = (override: Partial<RtsRunRecord>) =>
+      new RtsRegistry(store).update((registry) => {
+        const hash = 'a'.repeat(64);
+        registry.runs.push({
+          sessionId: 'session-before', agentId: 'agent-9', name: 'w-before', role: 'strategy', tower: 'lost', missionId: 'M7',
+          promptProfile: 'tower-core', promptVersion: '3', promptConfigHash: hash, layersHash: hash, briefingHash: hash,
+          interfaceVersion: null, model: 'm', thinking: 'on', tools: null, disallowedTools: [], systemPromptHash: hash,
+          spawnedAt: at(-60_000), outcome: 'user-stopped', ...override,
+        });
+      });
+
+    it('asks about a stop from before this process even when the user wrote first', async () => {
+      await store.registerSpawnedAgent(rival(), { id: 'M1', owner: 'w-rival' });
+      await store.markAgentDied('agent-9', 'killed', USER_STOP_REASON);
+      startedAt = at(1000);
+      lastUserPromptAt = at(2000);
+      const refused = await execute({ ...WORKER_ARGS, role: 'strategy' });
+      expect(refused.output).toContain('the user stopped worker "w-rival"');
+      expect(refused.output).toContain('a general request to continue does not answer this');
+      expect(userStopsShownAt).toBeDefined();
+
+      userStopsShownAt = at(3000);
+      expect((await execute({ ...WORKER_ARGS, role: 'strategy' })).isError).toBe(true);
+      lastUserPromptAt = at(4000);
+      expect((await execute({ ...WORKER_ARGS, role: 'strategy' })).isError).toBeUndefined();
+    });
+
+    it.each(['strategy', 'counter', undefined] as const)(
+      'after a lost state, starts no worker (role %s) until the user answers about the stopped one',
+      async (role) => {
+        await stoppedRun({});
+        lastUserPromptAt = at(0);
+        userStopsShownAt = at(1000);
+        const refused = await execute({ ...WORKER_ARGS, role });
+        expect(refused.output).toContain('the user stopped strategy "w-before" before this session');
+        expect(createAgent).not.toHaveBeenCalled();
+
+        lastUserPromptAt = at(2000);
+        expect((await execute({ ...WORKER_ARGS, role })).isError).toBeUndefined();
+        const before = (await new RtsRegistry(store).load()).runs.find((run) => run.name === 'w-before');
+        expect(before).toMatchObject({ outcome: 'user-stopped', userDecidedAt: expect.any(String) });
+      },
+    );
+
+    it('guards only the mission whose worker the user stopped in an earlier session', async () => {
+      const { createdAt } = await store.load();
+      await stoppedRun({ tower: createdAt, missionId: 'M1' });
+      await store.plan([{ title: 'Other work', scope: ['docs/**'] }]);
+      lastUserPromptAt = at(0);
+      expect((await execute({ ...WORKER_ARGS, name: 'w-other', mission_id: 'M2' })).isError).toBeUndefined();
+      expect((await execute(WORKER_ARGS)).output).toContain('the user stopped strategy "w-before"');
+    });
+
+    it('keeps replacing a user-stopped worker that has no role as before', async () => {
+      await store.registerSpawnedAgent(rival({ role: undefined }), { id: 'M1', owner: 'w-rival' });
+      await store.markAgentDied('agent-9', 'killed', userCancellationReason().message);
+      startedAt = at(1000);
+      expect((await execute(WORKER_ARGS)).isError).toBeUndefined();
+    });
   });
 
   it('persists the reviewer roster entry before its first turn so an immediate tower.review succeeds', async () => {
@@ -1256,6 +1403,109 @@ describe('TowerSpawnOp', () => {
     expect(task?.kind === 'agent' ? task.stopReason : undefined).toBe('worker lost');
     expect(cancellations).toContainEqual({ promptId: 'queued-steer' });
     expect(cancellations).toContain(undefined);
+  });
+
+  describe('with an RTS role', () => {
+    const RTS_ARGS: TowerSpawnInput = { ...WORKER_ARGS, role: 'strategy' };
+    const spawnLog = async () =>
+      (await readFile(store.abs(ACTIVITY_LOG), 'utf8')).split('\n').filter((line) => line.includes(' spawn '));
+
+    it('changes nothing for a worker without a role', async () => {
+      await execute(WORKER_ARGS);
+
+      expect(createdLoopUpdate).not.toHaveBeenCalled();
+      expect(lastPrompt()).not.toContain('RTS');
+      expect(new RtsRegistry(store).exists()).toBe(false);
+      const [entry] = (await store.load()).roster.agents;
+      expect(entry).not.toHaveProperty('role');
+      expect((await spawnLog()).join('\n')).not.toContain('prompt_profile');
+    });
+
+    it('puts the disciplines into the system prompt and records the exact prompt', async () => {
+      const result = await execute({ ...RTS_ARGS, instructions: 'Focus on tank rushes.' });
+
+      expect(result.isError).toBeUndefined();
+      expect(result.output).toContain('role: strategy (claude-inspired-v1 v3)');
+      const layers = composeRtsLayers({ role: 'strategy', profile: 'claude-inspired-v1', version: '3' });
+      const changed = createdLoopUpdate.mock.calls[0]![0];
+      expect(changed.systemPrompt).toBe(`intro\n\n${TOWER_WORKER_ROLE}\n\n${layers}\n\noutro`);
+      expect(changed.disallowedTools).toEqual(['CronCreate', 'CronDelete', 'CronList']);
+      expect(changed.activeToolNames).toEqual(expect.arrayContaining(['TowerExec', 'Edit', 'Write']));
+      expect(createdLoopUpdate.mock.invocationCallOrder[0]).toBeLessThan(runAgent.mock.invocationCallOrder[0]!);
+
+      const prompt = lastPrompt();
+      const order = ['# RTS research context', '# Additional instructions from the tower', '# Precedence'].map((part) => prompt.indexOf(part));
+      expect(order[0]).toBeGreaterThan(0);
+      expect(order).toEqual(order.toSorted((left, right) => left - right));
+
+      expect((await store.load()).roster.agents[0]).toMatchObject({
+        role: 'strategy', promptProfile: 'claude-inspired-v1', promptVersion: '3',
+      });
+      const [run] = (await new RtsRegistry(store).load()).runs;
+      expect(run).toMatchObject({
+        agentId: 'agent-7', role: 'strategy', missionId: 'M1', interfaceVersion: null,
+        model: 'kimi-code', providerModel: 'kimi-code-served', thinking: 'off',
+        tools: expect.arrayContaining(['Edit', 'TowerExec']), disallowedTools: ['CronCreate', 'CronDelete', 'CronList'],
+      });
+      expect(run!.tools).not.toContain('CronCreate');
+      expect(await readFile(store.abs(join(RTS_PROMPTS_DIR, `${run!.systemPromptHash}.md`)), 'utf8')).toBe(changed.systemPrompt);
+      expect(await readFile(store.abs(join(RTS_PROMPTS_DIR, `${run!.briefingHash}.md`)), 'utf8')).toBe(prompt);
+      expect(await readFile(store.abs(join(RTS_PROMPTS_DIR, `${run!.layersHash}.md`)), 'utf8')).toBe(layers);
+      expect((await spawnLog()).join('\n')).toContain(`prompt_config=${run!.promptConfigHash}`);
+    });
+
+    it('records the thinking level the worker really runs with', async () => {
+      createdThinkingEffort = 'low';
+      await execute(RTS_ARGS);
+      expect((await new RtsRegistry(store).load()).runs[0]).toMatchObject({ thinking: 'low' });
+    });
+
+    it('takes the prompt profile for the A arm of an experiment', async () => {
+      await execute({ ...RTS_ARGS, prompt_profile: 'tower-core' });
+
+      const { systemPrompt } = createdLoopUpdate.mock.calls[0]![0];
+      expect(systemPrompt).toContain(CORE_DISCIPLINES_PROMPT);
+      expect(systemPrompt).not.toContain(RTS_PROMPT_PACKAGES['claude-inspired-v1']);
+    });
+
+    it('picks up the role of the mission when a later session respawns it, and pairs it with an RTS reviewer', async () => {
+      await execute(RTS_ARGS);
+      completion.resolve({ summary: 'stopped' });
+      await lastHandler?.wait();
+      await store.markAgentDied('agent-7', 'failed', 'connection lost');
+
+      ix.stub(ISessionContext, { cwd: repo, sessionId: 'session-2' } as unknown as ISessionContext);
+      executor = new HandlerToolExecutor<AgentToolContext>([]);
+      executor.addExecute(ix.createInstance(TowerSpawnOp));
+      await store.adopt('session-2');
+      const respawned = await execute({ ...WORKER_ARGS, name: 'agent-build-2' });
+      expect(respawned.output).toContain('role: strategy — picked up from mission M1');
+      expect((await new RtsRegistry(store).load()).runs.map((run) => [run.sessionId, run.agentId, run.role])).toEqual([
+        ['session-spawn-test', 'agent-7', 'strategy'],
+        ['session-2', 'agent-7', 'strategy'],
+      ]);
+
+      const reviewer = await execute({ name: 'critic', kind: 'reviewer', review_target: 'feat/build-gemm' });
+      expect(reviewer.output).toContain('role: reviewer');
+      expect(createdLoopUpdate.mock.calls.at(-1)![0].disallowedTools).toEqual(expect.arrayContaining(['Edit', 'Write']));
+    });
+
+    it.each([
+      [{ ...WORKER_ARGS, prompt_profile: 'tower-core' }, 'need a role'],
+      [{ ...RTS_ARGS, prompt_profile: 'other' }, 'prompt_profile must be equal to one of the allowed values'],
+      [{ ...RTS_ARGS, prompt_version: '9' }, 'version'],
+    ] as [TowerSpawnInput, string][])('refuses %o before any side effect', async (args, reason) => {
+      const result = await execute(args);
+      expect(result.isError).toBe(true);
+      expect(result.output).toContain(reason);
+      await expectNoWorkerSpawnSideEffects();
+    });
+
+    it('refuses a role that does not fit the kind', async () => {
+      const result = await execute({ ...WORKER_ARGS, role: 'reviewer' });
+      expect(result.isError).toBe(true);
+      await expectNoWorkerSpawnSideEffects();
+    });
   });
 
   it('registers a reviewer without a worktree', async () => {

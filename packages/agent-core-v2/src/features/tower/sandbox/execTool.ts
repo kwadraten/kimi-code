@@ -60,7 +60,15 @@ import {
   TowerWorkerTranscriptInputSchema,
 } from './schemas';
 import { TowerMergeOp, TowerRebaseOp } from './ops/integration';
-import { TowerCompleteOp, TowerReviewOp, TowerSendOp } from './ops/messaging';
+import {
+  callRts,
+  isRtsMethod,
+  isRtsMutation,
+  RTS_MAIN_METHODS,
+  RTS_WORKER_METHODS,
+} from '../rts/service';
+import { isRtsSubject } from '../rts/events';
+import { deliverTowerMessage, TowerCompleteOp, TowerReviewOp, TowerSendOp } from './ops/messaging';
 import { TowerSpawnOp } from './ops/spawn';
 import { TowerFindingOp, TowerMissionOp } from './ops/tracking';
 import { TowerInitOp, TowerPlanOp, TowerTeardownOp } from './ops/workspace';
@@ -69,6 +77,8 @@ import { readTowerWorkerTranscript } from './ops/transcript';
 import {
   callerName,
   newTowerStore,
+  liveRunUsage,
+  runningTowerAgentIds,
   runTowerTool,
   TOWER_MODE_USER_ENABLED_ONLY,
 } from './ops/support';
@@ -89,8 +99,15 @@ const MAIN_READ_METHODS = [
   'worker.transcript',
   'inbox.list',
   'inbox.ack',
+  ...RTS_MAIN_METHODS,
 ] as const;
-const WORKER_READ_METHODS = ['status', 'missions', 'inbox.list', 'inbox.ack'] as const;
+const WORKER_READ_METHODS = [
+  'status',
+  'missions',
+  'inbox.list',
+  'inbox.ack',
+  ...RTS_WORKER_METHODS,
+] as const;
 const PROGRESS_ACTIONS: ReadonlySet<string> = new Set([
   'plan',
   'spawn',
@@ -107,6 +124,7 @@ const PASSIVE_READ_METHODS: ReadonlySet<string> = new Set([
   'gate',
   'worker.transcript',
   'inbox.list',
+  'rts.status',
 ]);
 type ReadMethod = (typeof MAIN_READ_METHODS)[number];
 
@@ -234,6 +252,7 @@ export class TowerExecTool implements ITowerExecTool {
     const inflight = new Set<AgentToolExecutionHandler>();
     const callerStep = ctx.context.step;
     const step = callerStep === undefined ? -1 : -(callerStep + 1);
+    const refusedRts: string[] = [];
     let ops = 0;
     let sequence = 0;
 
@@ -263,6 +282,9 @@ export class TowerExecTool implements ITowerExecTool {
           return `${toolCallId}:${String(sequence)}`;
         },
       );
+      if (!outcome.ok && method === 'send' && isRtsSubject((payload as { subject: string }).subject)) {
+        refusedRts.push(outcome.output);
+      }
       if (
         !this.isWorker &&
         outcome.ok &&
@@ -301,6 +323,9 @@ export class TowerExecTool implements ITowerExecTool {
     if (result.stdout.length > 0) sections.push(result.stdout);
     if (result.returnValue !== undefined) sections.push(`return: ${result.returnValue}`);
     if (result.errorMessage !== undefined) sections.push(`Error: ${result.errorMessage}`);
+    const shown = sections.join('\n\n');
+    const unseen = refusedRts.filter((text) => !shown.includes(text) && !shown.includes(JSON.stringify(text).slice(1, -1)));
+    if (unseen.length > 0) sections.push(`Refused RTS messages (the script did not print them):\n${unseen.map((text) => `- ${text}`).join('\n')}`);
     if (sections.length === 0) sections.push('(no output)');
     const output = sections.join('\n\n');
     if (result.truncated) ctx.set({ truncated: true });
@@ -310,7 +335,7 @@ export class TowerExecTool implements ITowerExecTool {
   private async read(method: ReadMethod, input: unknown): Promise<unknown> {
     if (method === 'status') {
       const options = parseTowerInput(method, TowerStateReadInputSchema, input);
-      return readTowerStatus({
+      const status = await readTowerStatus({
         active: this.isWorker ? true : this.tower.isActive,
         cwd: this.sessionContext.cwd,
         agentId: this.scopeContext.agentId,
@@ -319,6 +344,10 @@ export class TowerExecTool implements ITowerExecTool {
         includeClosed: options.include_closed,
         ...(this.isWorker ? {} : { autoWakes: this.tower.autoWakeState() }),
       });
+      if (status.initialized && status.rtsRecovery?.some((step) => step.userStopped !== undefined) === true) {
+        this.tower.noteUserStopsShown?.();
+      }
+      return status;
     }
     if (method === 'missions') {
       const options = parseTowerInput(method, TowerStateReadInputSchema, input);
@@ -353,6 +382,29 @@ export class TowerExecTool implements ITowerExecTool {
     const store = newTowerStore(this.sessionContext);
     const state = await store.load();
     const caller = callerName(this.scopeContext.agentId, store, state);
+    if (isRtsMethod(method)) {
+      const value = await callRts(method, input, {
+        store,
+        caller,
+        runningAgentIds: runningTowerAgentIds(this.toolExecutor),
+        usageOf: (run) => liveRunUsage(this.agentLifecycle, this.sessionContext, run),
+        onUserStopsShown: () => this.tower.noteUserStopsShown?.(),
+        notify: async (to, subject, body) => {
+          const sent = await store.sendDetailed(caller, { to, subject, body });
+          deliverTowerMessage(
+            {
+              sessionBus: undefined,
+              toolExecutor: this.toolExecutor,
+              agentLifecycle: this.agentLifecycle,
+              state,
+            },
+            sent,
+          );
+        },
+      });
+      if (!this.isWorker && isRtsMutation(method)) this.tower.noteProgress();
+      return value;
+    }
     if (method === 'inbox.list') {
       const options = parseTowerInput(method, TowerInboxListInputSchema, input);
       const limit = options.limit ?? 20;

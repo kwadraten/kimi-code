@@ -411,13 +411,17 @@ export class TowerStore {
     return this.withProtocolLock(`${this.abs(INBOX_DIR)}.lock`, 'inbox publication', fn);
   }
 
+  async withSidecarLock<T>(rel: string, fn: () => Promise<T>): Promise<T> {
+    return this.withProtocolLock(`${this.abs(rel)}.lock`, 'sidecar', fn);
+  }
+
   private async withCompletionLock<T>(fn: () => Promise<T>): Promise<T> {
     return this.withStateLock(() => this.withInboxPublicationLock(fn));
   }
 
   private async withProtocolLock<T>(
     lockPath: string,
-    kind: 'state' | 'inbox publication',
+    kind: 'state' | 'inbox publication' | 'sidecar',
     fn: () => Promise<T>,
   ): Promise<T> {
     const deadline = Date.now() + this.stateLockTimeoutMs;
@@ -438,13 +442,14 @@ export class TowerStore {
           sameProcess = Number(/^pid=(\d+)\b/.exec(content)?.[1]) === process.pid;
         } catch {
         }
+        const activity = {
+          state: 'writing state.json',
+          'inbox publication': 'publishing an inbox message',
+          sidecar: 'writing this file',
+        }[kind];
         const explanation = sameProcess
-          ? kind === 'state'
-            ? 'another tower tool call in this process is writing state.json; wait for it to finish'
-            : 'another tower tool call in this process is publishing an inbox message; wait for it to finish'
-          : kind === 'state'
-            ? 'another tower process may be writing state.json; a confirmed dead holder is reclaimed automatically, so inspect the holder if this persists'
-            : 'another tower process may be publishing an inbox message; a confirmed dead holder is reclaimed automatically, so inspect the holder if this persists';
+          ? `another tower tool call in this process is ${activity}; wait for it to finish`
+          : `another tower process may be ${activity}; a confirmed dead holder is reclaimed automatically, so inspect the holder if this persists`;
         throw new TowerProtocolError(
           `timed out after ${String(this.stateLockTimeoutMs)}ms waiting for the tower ${kind} lock "${lockPath}"${holder} — ${explanation}`,
         );
@@ -986,9 +991,12 @@ export class TowerStore {
   async registerSpawnedAgent(
     entry: TowerRosterEntry,
     mission?: { readonly id: string; readonly owner: string },
+    refuse?: (current: TowerState) => string | undefined,
   ): Promise<void> {
     await this.withStateLock(async () => {
       const state = await this.load();
+      const refusal = refuse?.(state);
+      if (refusal !== undefined) throw new TowerProtocolError(refusal);
       this.registerAgentLocked(entry, state);
       if (mission === undefined) {
         await this.save(state);

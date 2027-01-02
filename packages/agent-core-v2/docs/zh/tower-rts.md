@@ -1,0 +1,111 @@
+# Tower RTS 研究模块指南
+
+`src/features/tower/rts/` 为 Tower 增加即时战略（RTS）游戏 AI 的研究能力。LLM worker 负责构思方法和转换，确定性搜索负责组合，发布门禁决定哪些组合可以升级。最终得到的游戏 AI 独立运行，不依赖本模块，也不依赖 LLM。
+
+## 边界
+
+1. **Tower 仍是控制面。** mission、branch、inbox、review、rebase 和 `tower.merge` 的行为不变。RTS 状态不写入 `.tower/comms/state.json`，而是保存在 `.tower/rts/registry.json`，使用单独的锁。
+2. **不带 `role` 的 spawn 没有变化。** system prompt、任务说明、工具、roster 条目和日志都与原来相同，也不会创建 registry。`TowerSendInputSchema` 和 `evaluateMissionGate` 未改动。
+3. **本模块从不启动引擎。** Tower 领取 job 后，在正常权限下通过 `Bash` 运行项目自己的引擎命令，再登记结果文件。这样审批、沙箱和后台任务仍由原有机制统一处理。
+4. **发布门禁排在合并门禁之后。** 它不能合并 branch，也不会补写 Tower 已丢失的 mission 状态。
+
+## 文件
+
+| 文件 | 职责 |
+| --- | --- |
+| `contracts.ts` | schema 与哈希：内核、方法包、转换、方法库、genome、评测键、证据、发布快照 |
+| `roles.ts` | 角色、各角色可发送的事件，以及要移除的工具 |
+| `prompts/` | 核心规范、`claude-inspired-v1` 提示词包和组合器 |
+| `events.ts`、`intake.ts` | `rts.*` 消息：严格解析、登记、路由和完成检查 |
+| `registry.ts`、`registryState.ts` | 带锁和修订号的存储及其 schema |
+| `runner.ts` | 评测 job：去重、租约、预算台账、重试 |
+| `statistics.ts`、`aresAdapter.ts` | 配对差值、序贯停止、逐次减半，以及导入 Ares 结果行 |
+| `l0.ts`、`genetic.ts` | 结构检查与修复、遗传 actor |
+| `execution.ts`、`kernel.ts`、`conformance.ts` | 方法在运行时的含义、K0 参考内核，以及用同一套规则检查真实 bot 的 trace |
+| `issues.ts` | 哪些问题会阻止完成或升级，以及谁可以关闭它们 |
+| `engineModes.ts` | 快速引擎模式能否使用、能用于什么 |
+| `releaseGate.ts` | 发布检查和不可变快照 |
+| `recovery.ts`、`continuity.ts` | 中断后如何处理每个 agent，以及哪些派生和恢复会被拒绝 |
+| `experiment.ts` | 提示词 A/B 实验的条件、预算和比较 |
+| `service.ts`、`rts-api.md` | `TowerExec` 的 `tower.rts.*` 方法及其说明 |
+
+## 提示词
+
+RTS worker 的 system prompt 按以下顺序组合：Tower 执行层和协议层、核心规范、提示词包、角色。mission 内容和 Tower 的补充说明在后面的第一条用户消息中，并以优先级说明结尾。`prompt_profile` 可选 `claude-inspired-v1`（默认）或 `tower-core`，后者是不含提示词包的对照组。每次运行实际使用的提示词层和任务说明按哈希保存在 `.tower/rts/prompts/`，registry 的 `runs` 记录这些哈希、模型、实际生效的 thinking 级别、工具和接口版本。worker 完成时，Tower 会补上运行时统计的 token 用量。
+
+修改提示词时，请在 `prompts/index.ts` 中新增版本，不要直接改已发布的版本，否则以前的运行无法复现。`prompt_version` 可以用旧版本派生 worker，每个已发布版本的文本都由快照测试固定。
+
+## 消息
+
+RTS 消息使用 `tower.send`。subject 是事件名，body 是 `{ "schemaVersion": 1, "eventId": "...", "payload": { ... } }`。格式错误或发送者角色无权发送的事件，会在保存和投递之前被拒绝。重复的事件不会再次登记或投递；同一个 `eventId` 携带不同内容时会被拒绝。`tower.rts.help({ event })` 的 `output` 是一个有效示例和 schema 无法表达的规则，`payloadSchema` 是 schema。payload 被拒绝时，会指出出错的字段并给出它们的有效写法。如果脚本没有处理被拒绝的 RTS 消息的返回值，`TowerExec` 也会输出拒绝原因。
+
+`rts.discipline-report.v1` 携带核心规范的证据：数据来源与复用的 API、性能数据、画面检查。`tower.complete` 要求有针对当前 branch tip 的报告、该角色的交付物、（需要研究对局的角色）replay 分析，并且每个 blocker 级缺口都已得到答复。如果方法的子任务使用了 kernel 中不存在的任务，它也会拒绝完成。counter 可以在 `counterMethod` 中写明用来应对的方法，但该方法必须先登记，因此同样要经过这项检查。
+
+## 评测
+
+job ID 是评测键的哈希，评测键包括 genome、方法库、转换集、commit、构建、基线、接口版本、引擎版本、引擎模式、面板、地图、对手、seed、配对方式和保真度。其中任何一项改变，之前的证据就不再适用。
+
+| 级别 | 能证明什么 |
+| --- | --- |
+| L0 | 结构合法，不进行对局 |
+| L1 | 用基线和候选分别重放已记录的状态，指令发生了变化；只有检查通过的结果会被拒绝 |
+| L2 | 在抽象模型或已通过校准的近似引擎上的初筛 |
+| L3 | 从同一个引擎 checkpoint 分支 |
+| L4 | 仅限正式引擎，也是唯一能支持发布的级别 |
+
+每份证据都绑定候选 commit、构建、方法库、转换集、接口版本和引擎版本。发布门禁对 L1 至 L4 都检查这项绑定，遗传 actor 也只读取绑定相同的训练证据，并按排名从最优前沿中抽取亲本。
+
+统计方法遵循 Ares 使用的定义：按地图、阵营、对手和 seed 配对；区间按 seed 聚类；序贯判定使用 empirical Bernstein 界。Ares 采用 GPL-3.0，因此这里根据定义重新实现。
+
+默认发布策略（64 个 seed 聚类、alpha 0.05、最差对手不低于 -0.1、无效格不超过 2%、决策耗时 p95 为 200 ms、不允许超时）只是起点，尚未用真实对局校准。可以传入 `policy` 覆盖。
+
+## 方法的运行时含义
+
+`execution.ts` 用一个状态机处理资源、所有权、前置条件、持续条件、中断点、退出状态、桥接和到达状态。`kernel.ts` 用它规划，`conformance.ts` 用它检查 trace，因此两者不会产生偏差。`rts.conform` 检查真实 bot 导出的 trace。发布门禁要求同一构建有一份无违规的 trace，并且用到所选的每个方法和转换。
+
+## 提示词实验
+
+`rts.experiment` 固定实验条件，`rts.compare` 评判各次运行。A 组是 `tower-core`，B 组是 `claude-inspired-v1`。模型、thinking 级别、工具、提示词、token 和对局数都从 registry 读取，不采用调用方填写的值。固定对局预算和固定 token 预算分开报告。
+
+## 恢复
+
+agent ID 只在一个会话内唯一，因此用会话加 agent ID 来标识一次运行。
+
+| 情况 | 处理方式 |
+| --- | --- |
+| 同一会话，worker 正在运行 | 让它继续运行，用消息沟通 |
+| 同一会话，worker 已终止或提前空闲 | 先诊断，再恢复同一个 agent ID |
+| 同一会话，reviewer 已终止 | 先诊断，仍需要时派生新的 reviewer |
+| mission 由另一个会话运行过 | 派生新的 worker，角色从 registry 继承 |
+| Tower 状态丢失 | 核对 Git、日志和 registry，不虚构完成记录 |
+| 用户停止了 agent | 询问用户，之后的会话也一样 |
+| survey 已完成，worker 也已结束 | 用 `tower.merge` 关闭；reconcile 监视会为此唤醒空闲的 tower |
+
+只要存在 `.tower/rts/registry.json`，`tower.init()` 和 `tower.status()` 就会显示待处理的步骤，因此只调用这两个方法的 tower 也能看到。没有该文件时，两者的行为不变。
+
+重新创建丢失的状态时，`tower.init()` 会清空活动日志。在此之前，日志中显示已合并或被用户停止的运行会先在 registry 中标记。丢失状态中的运行会一直列在步骤中，直到其分支已合并，或新状态有了自己的运行。被用户停止的运行则保留到出现相同角色的新运行为止，或者保留到用户答复之后有 worker 启动为止。
+
+停止原因是 `isUserStopReason` 认可的两种之一时，视为用户停止：核心的取消文本，或终端中 `/tasks` 发送的 `USER_STOP_REASON`。这适用于所有 Tower agent，无论是否带角色。
+
+对于带角色的 agent，其中三条规则由代码强制执行，不只写在提示词里：
+
+- reviewer 永远不会被恢复。
+- 用户停止的 agent，在用户再次发送消息之前，既不能恢复，也不能由别的 agent 替代。代码无法判断那条消息是否同意恢复，因此提示词仍要求先询问用户。
+- 如果停止发生在打开会话之前，用户的消息必须晚于 tower 得知这次停止的时间。得知的途径是 `tower.init()`、`tower.status()`、`tower.rts.status()` 或被拒绝的派生。否则，新会话中的第一句“继续工作”就会被当成答复。这条规则保护被停止 agent 的 mission。Tower 状态丢失后，mission ID 不再对应，因此所有新 worker 都要等待，无论是否带角色。所以，即使用户在第一条消息中就要求重新启动，也会再被询问一次。
+- 一个 mission 不会有两个同时存活的 worker。这包括在已有 worker 运行时恢复另一个，以及两次派生同时准备的情况。
+
+除了能识别来自 `/tasks` 的停止之外，不带角色的 agent 行为与以前相同。
+
+## 基线
+
+| 来源 | commit | 许可证 | 用途 |
+| --- | --- | --- | --- |
+| [Kimi Code](https://github.com/kwadraten/kimi-code) | `f1919722ee9915f665cb41f746c6fb9c0a9b0f45` | MIT | 直接扩展 |
+| [RA Arena](https://github.com/kwadraten/ra-arena)，Ares 0.1.0 位于 `sparring/rust/ares` | `94dbd216c92aca9256e42ec7de7ae4a0a63e520a` | GPL-3.0 | 只读取结果文件，不复制源码 |
+| VERA20K 0.5.0，位于 RA Arena 的 `third_party/vera20k` | 同上 | GPL-3.0-only 及附加条款 | 只作为外部进程，不复制源码 |
+
+## 不包含的内容
+
+- 引擎工作：性能分析、Exact Fast 与 Approx Fast 模式、引擎 checkpoint。`rts.qualify` 只评判这些模式的测量结果。发布门禁只接受正式引擎的 L4 结果，因此快速模式不能支持发布。
+- 游戏 bot。`kernel.ts` 是一个小型参考实现。bot 需要在自己的运行时中实现相同语义，并用 trace 证明。
+- 实验结果。目前来自真实对局的证据只涉及一组 bot 参数，也没有用本模块跑过提示词实验或 K1 发布。[审计文档](tower-rts-audit.md)列出了已验证和受阻的内容。

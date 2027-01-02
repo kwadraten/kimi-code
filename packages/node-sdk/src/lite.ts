@@ -5,6 +5,8 @@ export { KimiAuthFacade } from '#/auth';
 export { SDKRpcClientBase } from '#/rpc';
 export type { ConfigSectionChange } from '#/rpc';
 
+export { USER_STOP_REASON } from '@moonshot-ai/agent-core-v2/_base/utils/abort';
+
 export {
   applyCatalogProvider,
   catalogBaseUrl,

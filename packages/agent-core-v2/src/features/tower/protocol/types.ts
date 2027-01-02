@@ -12,6 +12,9 @@ export interface TowerRosterEntry {
   readonly worktree?: string;
   readonly branch?: string;
   readonly spawnedAt: string;
+  readonly role?: string;
+  readonly promptProfile?: string;
+  readonly promptVersion?: string;
   readonly lastInboxReadAt?: string;
   readonly inboxAckIds?: string[];
   readonly diedAt?: string;

@@ -21,7 +21,18 @@ import {
 } from '#/agent/toolExecutor/toolPrepared';
 import { ISessionEventBus } from '#/app/event/eventBus';
 import { BROADCAST_NAME, TOWER_NAME, TowerProtocolError } from '#/features/tower/protocol/index';
-import type { TowerSendResult, TowerState } from '#/features/tower/protocol/index';
+import type { TowerSendResult, TowerState, TowerStore } from '#/features/tower/protocol/index';
+import { branchTip, branchExists } from '#/features/tower/protocol/git';
+import {
+  isRtsSubject,
+  parseRtsEvent,
+  renderRtsBody,
+  senderProblem,
+} from '#/features/tower/rts/events';
+import { completionProblems, recordEvent, routeEvent } from '#/features/tower/rts/intake';
+import { REVIEW_DISCIPLINE_TAGS } from '#/features/tower/rts/prompts/index';
+import { missionRunRole, recordRunUsage, RtsRegistry } from '#/features/tower/rts/registry';
+import { rosterRole } from '#/features/tower/rts/roles';
 import { TowerInboxSent } from '#/features/tower/towerOps';
 import { IAgentLifecycleService } from '#/session/agentLifecycle/agentLifecycle';
 import { ISessionContext } from '#/session/sessionContext/sessionContext';
@@ -35,7 +46,7 @@ import {
   type TowerReviewInput,
   type TowerSendInput,
 } from '../schemas';
-import { runTowerCallerTool, runTowerMessagingTool, runningTowerAgentIds, towerOpPreparation } from './support';
+import { liveRunUsage, runTowerCallerTool, runTowerMessagingTool, runningTowerAgentIds, towerOpPreparation } from './support';
 
 function notificationToolReturn(output: string, ...errors: (string | undefined)[]): ToolReturn {
   return errors.some((error) => error !== undefined) ? failedToolReturn(output) : textToolReturn(output);
@@ -43,14 +54,14 @@ function notificationToolReturn(output: string, ...errors: (string | undefined)[
 
 const STEER_SUBJECT_PREVIEW_MAX = 120;
 
-interface TowerDeliveryServices {
+export interface TowerDeliveryServices {
   readonly sessionBus: ISessionEventBus | undefined;
   readonly toolExecutor: IAgentToolExecutorService | undefined;
   readonly agentLifecycle: IAgentLifecycleService;
   readonly state: TowerState;
 }
 
-function deliverTowerMessage(
+export function deliverTowerMessage(
   services: TowerDeliveryServices,
   sent: TowerSendResult,
 ): string {
@@ -146,6 +157,9 @@ export class TowerSendOp implements AgentCoreTool<TowerSendInput> {
     return runTowerMessagingTool(this.sessionContext, this.scopeContext.agentId, async ({ store, resolved }) => {
       const caller = resolved.caller;
       const to = args.to.trim();
+      if (isRtsSubject(args.subject)) {
+        return this.sendRtsEvent(args, store, resolved.state, caller, to);
+      }
       const sent = await store.sendDetailed(caller, {
         to,
         subject: args.subject,
@@ -174,6 +188,84 @@ export class TowerSendOp implements AgentCoreTool<TowerSendInput> {
       }
       return notificationToolReturn(lines.join('\n'), sent.activityLogError);
     });
+  }
+
+  private async sendRtsEvent(
+    args: TowerSendInput,
+    store: TowerStore,
+    state: TowerState,
+    caller: string,
+    to: string,
+  ): Promise<ToolReturn> {
+    const parsed = parseRtsEvent(args.subject, args.body);
+    if (!parsed.ok) throw new TowerProtocolError(`${parsed.reason} — nothing was sent or registered`);
+    const { event } = parsed;
+    const entry = caller === TOWER_NAME ? undefined : store.findAgent(state, caller);
+    const problem = senderProblem(
+      event,
+      caller === TOWER_NAME ? { kind: 'tower' } : { kind: 'agent', role: rosterRole(entry) },
+    );
+    if (problem !== undefined) throw new TowerProtocolError(problem);
+    if (to !== TOWER_NAME && to !== BROADCAST_NAME && store.findAgent(state, to) === undefined) {
+      throw new TowerProtocolError(`unknown recipient "${to}" — nothing was sent or registered`);
+    }
+    if (to === caller) throw new TowerProtocolError('cannot send an inbox message to yourself');
+
+    const registry = new RtsRegistry(store);
+    const { intake, recipients } = await registry.update((draft) => {
+      const recorded = recordEvent(draft, event, {
+        from: caller,
+        role: rosterRole(entry),
+        tower: state.createdAt,
+        missionId: entry?.missionId ?? entry?.reviewMissionId,
+        now: new Date(),
+      });
+      return {
+        intake: { ...recorded, delivered: { ...recorded.delivered } },
+        recipients: routeEvent(event, { to, from: caller, state, registry: draft }),
+      };
+    });
+    const lines = [
+      intake.duplicate
+        ? `${event.type} ${event.eventId} was already registered; no second record was made`
+        : `${event.type} ${event.eventId} registered`,
+    ];
+    if (intake.submitted !== undefined) {
+      const { jobId, outcome, evidenceHash } = intake.submitted;
+      lines.push(
+        `evaluation job: ${jobId} (${outcome})${evidenceHash === undefined ? '' : ` — evidence ${evidenceHash} already exists; read it with tower.rts.get({ kind: "evidence", id: "${evidenceHash}" })`}`,
+      );
+    }
+    const errors: string[] = [];
+    for (const recipient of recipients) {
+      if (intake.delivered[recipient] !== undefined) {
+        lines.push(`already delivered to ${recipient}`);
+        continue;
+      }
+      const sent = await store.sendDetailed(caller, {
+        to: recipient,
+        subject: event.type,
+        body: renderRtsBody(event),
+        scope: args.scope,
+        action: args.action,
+        consentRef: args.consent_ref,
+      });
+      await registry.update((draft) => {
+        draft.events[event.eventId]!.delivered[recipient] = sent.item.messageId;
+      });
+      const delivery = deliverTowerMessage(
+        {
+          sessionBus: this.sessionBus,
+          toolExecutor: this.tasks,
+          agentLifecycle: this.agentLifecycle,
+          state,
+        },
+        sent,
+      );
+      lines.push(`message sent to ${recipient}\nfile: ${sent.item.file}${delivery}`);
+      if (sent.activityLogError !== undefined) errors.push(`activity log error: ${sent.activityLogError}`);
+    }
+    return notificationToolReturn([...lines, ...errors].join('\n'), errors[0]);
   }
 }
 
@@ -216,6 +308,18 @@ export class TowerReviewOp implements AgentCoreTool<TowerReviewInput> {
             `cannot submit a clean review for "${args.target}" while ${String(pending.length)} background task(s) are still running (${pending.join('; ')}) — wait for verification tasks to finish (TaskOutput with a positive timeout) and confirm their exit codes, or stop tasks you no longer need (TaskStop), then retry tower.review`,
           );
         }
+      }
+      const reviewer = caller === TOWER_NAME ? undefined : store.findAgent(state, caller);
+      if (args.status === 'clean' && rosterRole(reviewer) === 'reviewer') {
+        const missing = REVIEW_DISCIPLINE_TAGS.filter(
+          (tag) => !(args.checks ?? []).some((check) => check.startsWith(tag) && check.length > tag.length + 1),
+        );
+        if (missing.length > 0) {
+          throw new TowerProtocolError(
+            `cannot submit a clean review for "${args.target}": this branch is RTS research, so checks must include an entry starting with ${missing.join(', ')} that says what you verified or why it does not apply`,
+          );
+        }
+        await assertRtsReviewEvidence(store, state, args.target, args.reviewed_tip ?? reviewer?.reviewTargetTip);
       }
       const artifactMission = state.missions.find(
         (mission) =>
@@ -302,6 +406,46 @@ export class TowerReviewOp implements AgentCoreTool<TowerReviewInput> {
   }
 }
 
+async function assertRtsReviewEvidence(
+  store: TowerStore,
+  state: TowerState,
+  target: string,
+  reviewedTip: string | undefined,
+): Promise<void> {
+  const mission = state.missions.findLast((candidate) => candidate.branch === target);
+  if (mission === undefined) return;
+  const registry = await new RtsRegistry(store).load();
+  const role =
+    rosterRole(state.roster.agents.findLast((agent) => agent.kind === 'worker' && agent.missionId === mission.id)) ??
+    missionRunRole(registry, state, mission.id);
+  if (role === undefined) return;
+  const problems = completionProblems({ role, mission, state, registry, branchTip: reviewedTip });
+  if (problems.length === 0) return;
+  throw new TowerProtocolError(
+    `cannot submit a clean review for "${target}": the registered evidence does not cover this tip: ${problems.join('; ')}. Submit findings instead, or wait until the worker registers it`,
+  );
+}
+
+async function assertRtsCompletion(store: TowerStore, state: TowerState, caller: string): Promise<void> {
+  const entry = store.findAgent(state, caller);
+  const role = rosterRole(entry);
+  const mission = state.missions.find((candidate) => candidate.id === entry?.missionId);
+  if (role === undefined || mission === undefined) return;
+  const problems = completionProblems({
+    role,
+    mission,
+    state,
+    registry: await new RtsRegistry(store).load(),
+    branchTip: (await branchExists(store.repoRoot, mission.branch))
+      ? await branchTip(store.repoRoot, mission.branch)
+      : undefined,
+  });
+  if (problems.length === 0) return;
+  throw new TowerProtocolError(
+    `mission ${mission.id} cannot complete as ${role} research yet: ${problems.join('; ')}. Register what is missing with tower.send, or record a mission blocker with tower.mission if you cannot`,
+  );
+}
+
 export class TowerCompleteOp implements AgentCoreTool<TowerCompleteInput> {
   readonly name = 'TowerComplete' as const;
   readonly description = 'Complete a tower mission and store its notification';
@@ -319,16 +463,29 @@ export class TowerCompleteOp implements AgentCoreTool<TowerCompleteInput> {
     return towerOpPreparation(this.name, 'Completing tower mission and storing its notification');
   }
 
+  private async recordUsage(store: TowerStore): Promise<void> {
+    const run = { sessionId: this.sessionContext.sessionId, agentId: this.scopeContext.agentId };
+    const registry = new RtsRegistry(store);
+    const { runs } = await registry.load();
+    if (!runs.some((item) => item.sessionId === run.sessionId && item.agentId === run.agentId)) return;
+    const usage = liveRunUsage(this.agentLifecycle, this.sessionContext, run);
+    await registry.update((draft) => {
+      recordRunUsage(draft, run, usage);
+    });
+  }
+
   execute(
     ctx: ToolExecuteContext<TowerCompleteInput, AgentToolContext, AgentToolFields, AgentToolPrepared>,
   ): Promise<ToolReturn> {
     const { args } = ctx;
     return runTowerMessagingTool(this.sessionContext, this.scopeContext.agentId, async ({ store, resolved }) => {
+      await assertRtsCompletion(store, resolved.state, resolved.caller);
       const result = await store.complete(
         resolved.caller,
         args.report.trim(),
         args.key_artifacts,
       );
+      await this.recordUsage(store);
       const delivery =
         result.message !== undefined
           ? deliverTowerMessage(

@@ -101,6 +101,7 @@ import {
   TOWER_RECONCILE_TICK_MS,
   towerDeathWakeGap,
 } from './reconcileWatch';
+import { resumeProblem } from './rts/continuity';
 import { TowerInboxSent, TowerModeEnter, TowerModeExit, towerKey, towerOwnerKey } from './towerOps';
 import { newTowerStore, runningTowerAgentIds } from './sandbox/ops/support';
 import {
@@ -280,13 +281,14 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
     this._register(
       eventBus.subscribe(PromptSubmitted, (event) => {
         if (this.agentCtx.agentId !== 'main') return;
-        if (!this.isActive) return;
         if (event.agentId !== this.agentCtx.agentId) return;
         const userInitiated =
           event.origin.kind === 'user' ||
           event.origin.kind === 'plugin_command' ||
           (event.origin.kind === 'skill_activation' && event.origin.trigger === 'user-slash');
         if (!userInitiated) return;
+        this.lastUserPromptAt = new Date().toISOString();
+        if (!this.isActive) return;
         this.consecutiveAutoWakes = 0;
         this.autoWakePaused = false;
         this.autoWakePausedAt = undefined;
@@ -377,11 +379,25 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
                 entry.branch ??
                 entry.reviewTarget ??
                 state.missions.find((mission) => mission.id === entry.missionId)?.branch;
-              return { entry, branch };
+              const problem = resumeProblem(entry, {
+                state,
+                runningAgentIds: () => runningTowerAgentIds(this.toolExecutor),
+                lastUserPromptAt: this.lastUserPromptAt,
+                startedAt: this.startedAt,
+                userStopsShownAt: this.userStopsShownAt,
+              });
+              if (problem !== undefined) this.noteUserStopsShown();
+              return { entry, branch, problem };
             },
             () => undefined,
           );
           if (resolved === undefined) return undefined;
+          if (resolved.problem !== undefined) {
+            return rejectToolCall(
+              context,
+              denyToolExecution(this.toolApproval.formatDenyMessage(`Cannot resume: ${resolved.problem}`)),
+            );
+          }
           if (resolved.branch !== undefined && this.isBranchLeased(resolved.branch)) {
             return rejectToolCall(
               context,
@@ -825,6 +841,9 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
   private wakeTurnId: number | undefined;
   private wakeTurnBatch: InboxWakeBatch | undefined;
   private wakeAbortedForUserPrompt = false;
+  lastUserPromptAt: string | undefined;
+  readonly startedAt = new Date().toISOString();
+  userStopsShownAt: string | undefined;
   private consecutiveAutoWakes = 0;
   private autoWakePaused = false;
   private autoWakePausedAt: number | undefined;
@@ -843,6 +862,10 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
         ? { resumeAt: new Date(this.autoWakePausedAt + TOWER_AUTO_WAKE_COOLDOWN_MS).toISOString() }
         : {}),
     };
+  }
+
+  noteUserStopsShown(): void {
+    this.userStopsShownAt ??= new Date().toISOString();
   }
 
   noteProgress(): void {

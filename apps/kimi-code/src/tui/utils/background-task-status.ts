@@ -1,12 +1,10 @@
-import type { BackgroundTaskInfo, BackgroundTaskStatus } from '@moonshot-ai/kimi-code-sdk';
+import { USER_STOP_REASON, type BackgroundTaskInfo, type BackgroundTaskStatus } from '@moonshot-ai/kimi-code-sdk/lite';
 
 import type { BackgroundAgentStatusData, BackgroundAgentStatusPhase } from '@/tui/types';
 
 import { t, type LocalizedText } from '#/tui/i18n';
 
 const MAX_DETAIL_LENGTH = 240;
-
-export const USER_STOP_REASON = 'User initiated stop';
 
 const SUBJECT: Record<BackgroundTaskInfo['kind'], LocalizedText> = {
   agent: { en: 'agent task', zh: '智能体任务' },

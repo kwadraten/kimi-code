@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { USER_STOP_REASON, userCancellationReason } from '#/_base/utils/abort';
 import {
   collectTowerReconcileGaps,
   type TowerReconcileLoopView,
@@ -46,6 +47,7 @@ function collect(input: {
   roster?: TowerRosterEntry[];
   hasReviewFor?: (candidate: TowerMission) => boolean;
   alerted?: ReadonlySet<string>;
+  running?: ReadonlySet<string>;
 }) {
   const target = input.mission;
   const state: TowerState = {
@@ -59,7 +61,7 @@ function collect(input: {
   const idleView: TowerReconcileLoopView = { idle: true, fingerprint: '1:1' };
   return collectTowerReconcileGaps({
     state,
-    runningAgentIds: new Set(),
+    runningAgentIds: input.running ?? new Set(),
     loopView: () => idleView,
     hasReviewBy: () => true,
     hasReviewFor: input.hasReviewFor ?? (() => false),
@@ -127,5 +129,47 @@ describe('collectTowerReconcileGaps unassigned review', () => {
         g.key.includes('unassigned-review'),
       ),
     ).toBe(true);
+  });
+});
+
+describe('collectTowerReconcileGaps dead worker', () => {
+  it.each([
+    ['provider blew up', 1],
+    [USER_STOP_REASON, 0],
+    [userCancellationReason().message, 0],
+  ])('wakes the tower for a worker that ended with "%s": %i', (deathReason, count) => {
+    const worker: TowerRosterEntry = {
+      name: 'w1', agentId: 'agent-w1', kind: 'worker', missionId: 'M1', spawnedAt: '2026-12-24T00:00:00.000Z',
+      diedAt: '2026-12-24T01:00:00.000Z', deathStatus: 'killed', deathReason,
+    };
+    expect(collect({ mission: mission({ status: 'active', owner: 'w1' }), roster: [worker] })).toHaveLength(count);
+  });
+});
+
+describe('collectTowerReconcileGaps unclosed survey', () => {
+  const survey = mission({ kind: 'survey' });
+  const surveyor = (overrides: Partial<TowerRosterEntry> = {}): TowerRosterEntry => ({
+    name: 'w1',
+    agentId: 'agent-w1',
+    kind: 'worker',
+    missionId: 'M1',
+    role: 'architecture',
+    spawnedAt: '2026-12-24T00:00:00.000Z',
+    ...overrides,
+  });
+
+  it('reports a completed research survey once its worker has finished', () => {
+    const roster = [surveyor()];
+    expect(collect({ mission: survey, roster, running: new Set(['agent-w1']) })).toEqual([]);
+    const [gap] = collect({ mission: survey, roster });
+    expect(gap).toMatchObject({ missionId: 'M1', subject: expect.stringContaining('tower.merge') });
+    expect(collect({ mission: survey, roster, alerted: new Set([gap!.key]) })).toEqual([]);
+  });
+
+  it('leaves surveys without a role, blocked surveys, and surveys the user stopped alone', () => {
+    expect(collect({ mission: survey, roster: [surveyor({ role: undefined })] })).toEqual([]);
+    expect(collect({ mission: { ...survey, blockers: ['waiting'] }, roster: [surveyor()] })).toEqual([]);
+    const stopped = surveyor({ diedAt: '2026-12-24T01:00:00.000Z', deathReason: userCancellationReason().message });
+    expect(collect({ mission: survey, roster: [stopped] })).toEqual([]);
   });
 });

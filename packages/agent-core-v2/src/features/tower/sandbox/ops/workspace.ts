@@ -19,7 +19,8 @@ import {
 } from '#/agent/toolExecutor/toolPrepared';
 import { mainAgentOnlyPreparation } from '#/agent/tools/mainAgentOnly';
 import { ISessionManager } from '#/app/sessionManager/sessionManager';
-import type { TowerReanchorMissionDigest } from '#/features/tower/protocol/index';
+import type { TowerReanchorMissionDigest, TowerStore } from '#/features/tower/protocol/index';
+import { keepRunOutcomes, pendingRecovery } from '#/features/tower/rts/recovery';
 import { IAgentTowerService } from '#/features/tower/tower';
 import { ISessionContext } from '#/session/sessionContext/sessionContext';
 import { toInputJsonSchema } from '#/tool/input-schema';
@@ -52,6 +53,7 @@ export class TowerInitOp implements AgentCoreTool<TowerInitInput> {
     @IAgentTowerService private readonly tower: IAgentTowerService,
     @ISessionManager private readonly sessions: ISessionManager,
     @IAgentScopeContext private readonly scopeContext: IAgentScopeContext,
+    @IAgentToolExecutorService private readonly toolExecutor: IAgentToolExecutorService,
   ) {}
 
   prepare(_context: ToolPrepareContext<TowerInitInput>): ToolPreparation<AgentToolPrepared> {
@@ -74,6 +76,7 @@ export class TowerInitOp implements AgentCoreTool<TowerInitInput> {
         (owner) =>
           `tower workspace is owned by a live session (${owner}) — adopting it would retire that session's roster. Use the tower from that session, or close it first.`,
       );
+      await keepRunOutcomes(store);
       const result = await store.init(this.sessionContext.sessionId, args.base);
       return textToolReturn([
         result.created
@@ -105,11 +108,25 @@ export class TowerInitOp implements AgentCoreTool<TowerInitInput> {
                 'Their agents belong to the dead session and cannot be resumed; missions and worktrees are preserved — tower.spawn fresh workers to continue them.',
             ]
           : []),
+        ...(await this.rtsRecoveryLines(store)),
         '',
         'Tower mode is active and the tower tool set is enabled.',
         'Next: split the work with tower.plan (one mission per disjoint file scope), then tower.spawn a worker per mission. Assign independent reviewers for their branches, and merge with tower.merge only after a clean review with merge verdict "merge".',
       ].join('\n'));
     });
+  }
+
+  private async rtsRecoveryLines(store: TowerStore): Promise<string[]> {
+    const steps = await pendingRecovery(store, runningTowerAgentIds(this.toolExecutor));
+    if (steps.length === 0) return [];
+    if (steps.some((step) => step.userStopped !== undefined)) this.tower.noteUserStopsShown?.();
+    return [
+      'RTS research was interrupted here. Settle these steps before you plan or spawn; `ask-human` means the user decides:',
+      ...steps.map(({ action, agent, missionId, role, reason }) => {
+        const subject = [agent, missionId, role].filter((part) => part !== undefined).join(', ');
+        return `- ${action}${subject.length === 0 ? '' : ` (${subject})`}: ${reason}`;
+      }),
+    ];
   }
 }
 

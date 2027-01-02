@@ -102,3 +102,10 @@ export function createDeadlineAbortSignal(
     },
   };
 }
+
+export const USER_STOP_REASON = 'User initiated stop';
+
+export function isUserStopReason(reason: string | undefined): boolean {
+  const normalized = reason?.trim();
+  return normalized === USER_STOP_REASON || normalized === userCancellationReason().message;
+}

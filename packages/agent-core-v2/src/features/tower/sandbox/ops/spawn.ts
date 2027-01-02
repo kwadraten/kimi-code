@@ -48,7 +48,26 @@ import {
 } from '#/features/tower/protocol/index';
 import { IAgentTowerService, TOWER_WORKER_PROFILE } from '#/features/tower/tower';
 import { ITowerRateLimitService } from '#/features/tower/towerRateLimit';
-import { intersectTowerWorkerToolPolicy } from '#/features/tower/workerProfile';
+import {
+  composeInstructions,
+  composeRtsBriefing,
+  composeRtsLayers,
+  injectRtsLayers,
+  promptConfigHash,
+  resolvePromptConfig,
+  type RtsPromptConfig,
+} from '#/features/tower/rts/prompts/index';
+import {
+  assignmentProblem,
+  concurrentAssignmentProblem,
+  earlierStop,
+  earlierStopProblem,
+} from '#/features/tower/rts/continuity';
+import { readRecovery, settleLostStops } from '#/features/tower/rts/recovery';
+import { missionRunRole, recordRun, RtsRegistry } from '#/features/tower/rts/registry';
+import type { RtsRunRecord } from '#/features/tower/rts/registryState';
+import { narrowRoleToolPolicy, resolveSpawnRole, RTS_ROLE_DEFINITIONS } from '#/features/tower/rts/roles';
+import { intersectTowerWorkerToolPolicy, TOWER_WORKER_ROLE } from '#/features/tower/workerProfile';
 import { IConfigService } from '#/app/config/config';
 import { IEventDispatcher } from '#/state/eventDispatcher';
 import { toInputJsonSchema } from '#/tool/input-schema';
@@ -257,6 +276,44 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
           return timedToolReturn(ctx, failedToolReturn('reviewer spawns require review_target'));
         }
       }
+      const registry = new RtsRegistry(store);
+      const reviewMission =
+        reviewTarget !== undefined ? resolveMissionByBranch(state, reviewTarget) : undefined;
+      const resolvedRts = await this.resolveRtsPrompt(
+        args,
+        registry,
+        state,
+        (mission ?? reviewMission)?.id,
+      );
+      if (!resolvedRts.ok) return timedToolReturn(ctx, failedToolReturn(resolvedRts.reason));
+      const rts = resolvedRts.config;
+      const target = {
+        kind: args.kind,
+        missionId: (mission ?? reviewMission)?.id,
+        worktree: mission?.worktree,
+        role: rts?.role,
+      };
+      const turns = {
+        lastUserPromptAt: this.tower.lastUserPromptAt,
+        startedAt: this.tower.startedAt,
+        userStopsShownAt: this.tower.userStopsShownAt,
+      };
+      const earlier = earlierStop(
+        target,
+        (await readRecovery(store, runningTowerAgentIds(this.tasks)))?.steps ?? [],
+      );
+      const stopped =
+        assignmentProblem(target, { state, ...turns }) ??
+        (earlier === undefined ? undefined : earlierStopProblem(earlier, turns));
+      if (stopped !== undefined) {
+        this.tower.noteUserStopsShown?.();
+        return timedToolReturn(ctx, failedToolReturn(stopped));
+      }
+      if (earlier?.userStopped === 'lost-tower') {
+        await registry.update((draft) => {
+          settleLostStops(draft, state.createdAt, new Date().toISOString());
+        });
+      }
       const own = this.profile.data();
       if (args.model !== undefined && own.modelAlias === undefined) {
         return timedToolReturn(ctx, failedToolReturn('Caller agent has no model bound'));
@@ -315,8 +372,9 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
     }
   }
 
-  const reviewMission =
-    reviewTarget !== undefined ? resolveMissionByBranch(state, reviewTarget) : undefined;
+  if (rts !== undefined && resolvedRts.inherited) {
+    notes.push(`role: ${rts.role} — picked up from mission ${(mission ?? reviewMission)?.id ?? ''}, which already runs as RTS research`);
+  }
   const reviewTargetTip =
     reviewTarget === undefined
       ? undefined
@@ -329,6 +387,7 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
     reviewTarget,
     reviewMission,
     reviewTargetTip,
+    rts,
   );
   const description =
     mission !== undefined
@@ -346,7 +405,7 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
     const controller = new AbortController();
     let createdContext: AgentContext;
     try {
-      createdContext = await this.createWorker(binding);
+      createdContext = await this.createWorker(binding, rts);
     } catch (error) {
       return timedToolReturn(ctx, failedToolReturn(`tower spawn failed: ${error instanceof Error ? error.message : String(error)}`));
     }
@@ -366,9 +425,22 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
           worktree: mission?.worktree,
           branch: mission?.branch,
           spawnedAt: new Date().toISOString(),
+          ...(rts === undefined
+            ? {}
+            : { role: rts.role, promptProfile: rts.profile, promptVersion: rts.version }),
         },
         mission === undefined ? undefined : { id: mission.id, owner: args.name },
+        (current) => concurrentAssignmentProblem(target, state, current),
       );
+      const rtsRun =
+        rts === undefined
+          ? undefined
+          : await this.recordRtsRun(registry, state, rts, {
+              agentId: createdAgentId,
+              name: args.name,
+              missionId: (mission ?? reviewMission)?.id,
+              prompt,
+            });
       await store.appendLog(
         TOWER_NAME,
         'spawn',
@@ -379,6 +451,15 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
           mission: mission?.id,
           target: reviewTarget,
           model: binding?.model,
+          ...(rtsRun === undefined
+            ? {}
+            : {
+                role: rtsRun.role,
+                prompt_profile: rtsRun.promptProfile,
+                prompt_version: rtsRun.promptVersion,
+                prompt_config: rtsRun.promptConfigHash,
+                prompt_briefing: rtsRun.briefingHash,
+              }),
         },
         mission !== undefined
           ? join(MISSIONS_DIR, missionFileName(mission.id, mission.slug))
@@ -516,6 +597,7 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
       `task_id: ${taskId}`,
       'status: running',
       ...(binding !== undefined ? [`model: ${binding.model}`] : []),
+      ...(rts !== undefined ? [`role: ${rts.role} (${rts.profile} v${rts.version})`] : []),
       ...(mission !== undefined
         ? [
             `mission: ${mission.id} — ${mission.title}`,
@@ -568,7 +650,80 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
     loop.cancel(undefined, reason);
   }
 
-  private async createWorker(binding: SubagentBinding | undefined): Promise<AgentContext> {
+  private async resolveRtsPrompt(
+    args: TowerSpawnInput,
+    registry: RtsRegistry,
+    state: TowerState,
+    missionId: string | undefined,
+  ): Promise<
+    | { readonly ok: true; readonly config?: RtsPromptConfig; readonly inherited: boolean }
+    | { readonly ok: false; readonly reason: string }
+  > {
+    const missionRole = registry.exists()
+      ? missionRunRole(await registry.load(), state, missionId)
+      : undefined;
+    const resolved = resolveSpawnRole({ kind: args.kind, requested: args.role, missionRole });
+    if (!resolved.ok) return resolved;
+    if (resolved.role === undefined) {
+      return args.prompt_profile === undefined && args.prompt_version === undefined
+        ? { ok: true, inherited: false }
+        : { ok: false, reason: 'prompt_profile and prompt_version need a role — without one the worker keeps the original Tower prompt' };
+    }
+    const prompt = resolvePromptConfig({
+      role: resolved.role,
+      profile: args.prompt_profile,
+      version: args.prompt_version,
+    });
+    return prompt.ok ? { ...prompt, inherited: resolved.inherited } : prompt;
+  }
+
+  private async recordRtsRun(
+    registry: RtsRegistry,
+    state: TowerState,
+    config: RtsPromptConfig,
+    run: {
+      readonly agentId: string;
+      readonly name: string;
+      readonly missionId: string | undefined;
+      readonly prompt: string;
+    },
+  ): Promise<RtsRunRecord> {
+    const worker = this.agentLifecycle.handleOf(run.agentId)!.accessor.get(IAgentLoopService);
+    const profile = worker.data();
+    const tools = worker.settledTools()?.map((tool) => tool.name) ?? profile.activeToolNames;
+    const { kernel } = await registry.load();
+    const record: RtsRunRecord = {
+      sessionId: this.sessionContext.sessionId,
+      agentId: run.agentId,
+      name: run.name,
+      role: config.role,
+      tower: state.createdAt,
+      missionId: run.missionId,
+      branch: state.missions.find((mission) => mission.id === run.missionId)?.branch,
+      promptProfile: config.profile,
+      promptVersion: config.version,
+      promptConfigHash: promptConfigHash(config),
+      layersHash: await registry.savePromptText(composeRtsLayers(config)),
+      briefingHash: await registry.savePromptText(run.prompt),
+      interfaceVersion: kernel?.interfaceVersion ?? null,
+      model: worker.getModel(),
+      ...(worker.hasProvider() ? { providerModel: worker.resolveModelContext().model.name } : {}),
+      thinking: worker.getEffectiveThinkingLevel(),
+      tools: tools === undefined ? null : [...tools].toSorted(),
+      disallowedTools: [...(profile.disallowedTools ?? [])].toSorted(),
+      systemPromptHash: await registry.savePromptText(profile.systemPrompt),
+      spawnedAt: new Date().toISOString(),
+    };
+    await registry.update((draft) => {
+      recordRun(draft, record);
+    });
+    return record;
+  }
+
+  private async createWorker(
+    binding: SubagentBinding | undefined,
+    rts: RtsPromptConfig | undefined,
+  ): Promise<AgentContext> {
     try {
       const createdContext = await this.agentLifecycle.create({
         binding: {
@@ -581,7 +736,11 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
       const handle = this.agentLifecycle.handleOf(createdContext.agentId)!;
       const workerLoop = handle.accessor.get(IAgentLoopService);
       const workerData = workerLoop.data();
-      const next = intersectTowerWorkerToolPolicy(this.profile.data(), workerData);
+      const inherited = intersectTowerWorkerToolPolicy(this.profile.data(), workerData);
+      const next =
+        rts === undefined
+          ? inherited
+          : narrowRoleToolPolicy(inherited, RTS_ROLE_DEFINITIONS[rts.role].disallowedTools);
       const disallowedTools = next.disallowedTools;
       const changed: ProfileUpdateData = {};
       if (
@@ -593,9 +752,18 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
       if (!sameToolList(disallowedTools, workerData.disallowedTools ?? [])) {
         changed.disallowedTools = disallowedTools;
       }
-      if (changed.activeToolNames !== undefined || changed.disallowedTools !== undefined) {
+      const toolsChanged = changed.activeToolNames !== undefined || changed.disallowedTools !== undefined;
+      if (rts !== undefined) {
+        changed.systemPrompt = injectRtsLayers(
+          workerData.systemPrompt,
+          TOWER_WORKER_ROLE,
+          composeRtsLayers(rts),
+        );
+        changed.environmentDisclosure = workerData.environmentDisclosure;
+      }
+      if (toolsChanged || rts !== undefined) {
         workerLoop.update(changed);
-        if (workerLoop.settledTools() !== undefined && workerLoop.loop.state.status === 'idle') {
+        if (toolsChanged && workerLoop.settledTools() !== undefined && workerLoop.loop.state.status === 'idle') {
           const tools = handle
             .accessor.get(IAgentToolActivationService)
             .activeToolDescriptions();
@@ -686,11 +854,11 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
     reviewTarget: string | undefined,
     targetMission: TowerMission | undefined,
     reviewTargetTip?: string,
+    rts?: RtsPromptConfig,
   ): Promise<string> {
     const extra =
-      args.instructions !== undefined && args.instructions.trim().length > 0
-        ? `\n\n# Additional instructions from the tower\n${args.instructions.trim()}`
-        : '';
+      (rts === undefined ? '' : `\n\n${composeRtsBriefing(rts, mission?.kind)}`) +
+      composeInstructions(args.instructions, rts !== undefined);
     if (mission !== undefined) {
       const missionText = await readFile(
         store.abs(join(MISSIONS_DIR, missionFileName(mission.id, mission.slug))),

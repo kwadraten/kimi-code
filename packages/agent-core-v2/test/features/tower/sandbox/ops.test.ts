@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DisposableStore } from '#/_base/di/lifecycle';
 import { createServices, type TestInstantiationService } from '#/_base/di/test';
-import { userCancellationReason } from '#/_base/utils/abort';
+import { USER_STOP_REASON, userCancellationReason } from '#/_base/utils/abort';
 import { IAgentScopeContext } from '#/agent/scopeContext/scopeContext';
 import { IAgentTaskService, type AgentTaskInfo } from '#/features/task/agent/task';
 import { IAgentToolExecutorService } from '#/agent/toolExecutor/toolExecutor';
@@ -39,6 +39,8 @@ import { TowerMergeOp, TowerRebaseOp } from '#/features/tower/sandbox/ops/integr
 import { TowerCompleteOp, TowerReviewOp, TowerSendOp } from '#/features/tower/sandbox/ops/messaging';
 import { TowerMissionOp } from '#/features/tower/sandbox/ops/tracking';
 import { TowerInitOp, TowerPlanOp, TowerTeardownOp } from '#/features/tower/sandbox/ops/workspace';
+import { recordRun, RtsRegistry } from '#/features/tower/rts/registry';
+import type { RtsRunRecord } from '#/features/tower/rts/registryState';
 import { readTowerMissions, readTowerStatus, readTowerStatusSummary } from '#/features/tower/sandbox/ops/statusReader';
 import { readTowerWorkerTranscript } from '#/features/tower/sandbox/ops/transcript';
 import type { ContextMessage } from '#/agent/contextMemory/types';
@@ -73,6 +75,7 @@ let repo: string;
 let disposables: DisposableStore;
 let ix: TestInstantiationService;
 let towerActive: boolean;
+const noteUserStopsShown = vi.fn();
 let currentAgentId: string;
 let currentSessionId: string;
 let liveSessionIds: string[];
@@ -166,6 +169,7 @@ beforeEach(async () => {
         withBranchLease: <T>(_branch: string, execute: () => Promise<T>) => execute(),
         autoWakeState: () => ({ consecutive: 0, limit: 8, paused: false }),
         noteProgress: () => {},
+        noteUserStopsShown,
       });
       reg.defineInstance(ISessionManager, {
         get: (id: string) => (liveSessionIds.includes(id) ? {} : undefined),
@@ -300,6 +304,43 @@ describe('TowerInitOp', () => {
     expect(result.output).toBe(TOWER_MODE_USER_ENABLED_ONLY);
     expect(towerActive).toBe(false);
     expect((await stat(join(repo, '.tower')).catch(() => undefined))).toBeUndefined();
+  });
+
+  it('reports an RTS worker the user stopped when the tower state is lost and created again', async () => {
+    const first = await initViaTool();
+    expect(first.output).not.toContain('RTS research');
+    expect(await readStatus()).not.toHaveProperty('rtsRecovery');
+    const store = new TowerStore(repo);
+    const [mission] = await store.plan([{ title: 'Rush method', scope: ['src/**'] }]);
+    const spawnedAt = new Date().toISOString();
+    const { createdAt, sessionId = '' } = await store.load();
+    await store.registerSpawnedAgent(
+      { name: 'strategist', agentId: 'agent-7', sessionId, kind: 'worker', role: 'strategy', missionId: mission!.id, branch: mission!.branch, spawnedAt },
+      { id: mission!.id, owner: 'strategist' },
+    );
+    const hash = 'a'.repeat(64);
+    await new RtsRegistry(store).update((registry) => {
+      recordRun(registry, {
+        sessionId, agentId: 'agent-7', name: 'strategist', role: 'strategy', tower: createdAt, missionId: mission!.id,
+        branch: mission!.branch, promptProfile: 'tower-core', promptVersion: '3', promptConfigHash: hash, layersHash: hash,
+        briefingHash: hash, interfaceVersion: null, model: 'm', thinking: 'on', tools: null, disallowedTools: [],
+        systemPromptHash: hash, spawnedAt,
+      } satisfies RtsRunRecord);
+    });
+    await store.markAgentDied('agent-7', 'killed', USER_STOP_REASON, sessionId);
+    expect(await readStatus()).toMatchObject({ rtsRecovery: [{ action: 'ask-human', agent: 'strategist' }] });
+
+    await rm(join(repo, '.tower/comms/state.json'));
+    noteUserStopsShown.mockClear();
+    const again = await initViaTool();
+    expect(again.output).toMatch(/- ask-human \(strategist, M1, strategy\): the user stopped this strategy agent/);
+    expect(noteUserStopsShown).toHaveBeenCalledTimes(1);
+    expect(await readStatus()).toMatchObject({
+      rtsRecovery: [{ action: 'reconcile' }, { action: 'ask-human', agent: 'strategist', role: 'strategy' }],
+    });
+
+    await writeFile(join(repo, '.tower/rts/registry.json'), '{');
+    expect(await readStatus()).toMatchObject({ initialized: true, rtsRecovery: [{ reason: expect.stringContaining('cannot be read') }] });
   });
 
   it('creates .tower when tower mode is active', async () => {

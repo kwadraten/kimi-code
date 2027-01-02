@@ -102,6 +102,18 @@ For a build or artifact mission, after the base advances, if the worker is idle 
 
 Let Tower handle merges and rebases; do not run additional Git integration commands yourself. Do not edit files under `.tower/comms/` directly: status, notifications, and merge checks depend on these records. You can inspect branches and worktrees read-only.
 
+## Research RTS game AI
+
+Tower can also run research on real-time-strategy (RTS) game AI: workers develop tactics as versioned method packages, a deterministic search combines them, and a release gate decides which combination may be promoted. Describe the research goal in a normal message and say that it is RTS AI research. Missions without this purpose are not affected.
+
+For such missions, Tower gives each worker a role: architecture, strategy, counter-strategy, transition, or validation. The role adds four fixed disciplines to the worker's system prompt: build on the shared architecture and game data, analyze complete replays of both sides, state and measure performance cost, and check building placement, facing, and formation by looking at frames. A worker cannot complete its mission before it has handed in the evidence for these disciplines, and the reviewer checks them again.
+
+Registered methods, evaluation results, budgets, and release snapshots are kept in `.tower/rts/`. Like the rest of `.tower/`, this directory is not tracked by Git, so back it up if you need to keep the results. Do not edit `.tower/rts/registry.json` by hand.
+
+::: warning
+Tower does not include a game engine. It plans, deduplicates, and records evaluations, but your project must provide the command that plays the matches, and Tower runs it with your permissions. Your game AI must also export a trace of its decisions, because the release gate checks that it really follows the selected methods. Set the match and time budget before you start, because evaluations can use a lot of CPU time.
+:::
+
 ## Stop, teardown, and restart
 
 These actions clean up different things:
